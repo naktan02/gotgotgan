@@ -5,7 +5,7 @@ import { matchingCatalogDocuments, queryParameters } from './postgres-catalog-ma
 
 type GroupRow = {
   key: string; count: number; latitude: number; longitude: number
-  west: number; east: number; south: number; north: number; first_id: string; group_count: number
+  west: number; east: number; south: number; north: number; first_id: string; cell_pixels: number
 }
 type PointRow = {
   group_key: string; place_id: string; display_name: string; latitude: number; longitude: number
@@ -18,22 +18,38 @@ const point = (row: PointRow): MapPoint => ({
     : { primaryTaxonomy: { key: row.primary_taxonomy_key, label: row.primary_taxonomy_label }, rootTaxonomy: null },
 })
 
-async function groups(client: PoolClient, query: CatalogPlaceMapQueryV3, cellPixels: number, budget: number) {
-  return (await client.query<GroupRow>(`${matchingCatalogDocuments(query)}, positioned AS (
+async function groups(client: PoolClient, query: CatalogPlaceMapQueryV3, budget: number) {
+  return (await client.query<GroupRow>(`${matchingCatalogDocuments(query, true)}, coordinates AS (
     SELECT place_id, ST_Y(location) AS latitude,
       CASE WHEN $2::float8 > $4::float8 AND ST_X(location) < $2::float8 THEN ST_X(location) + 360 ELSE ST_X(location) END AS longitude
     FROM matching WHERE $10::uuid IS NULL OR place_id <> $10::uuid
+  ), positioned AS MATERIALIZED (
+    SELECT *, (longitude + 180) / 360 * $8::float8 AS px,
+      greatest(0, least($8::float8,
+        (1 - ln(tan(pi()/4 + radians(greatest(-85.05112878, least(85.05112878, latitude)))/2))/pi())/2 * $8::float8)) AS py
+    FROM coordinates
+  ), levels AS (
+    SELECT $9::float8 AS cell_pixels, NULL::int AS group_count
+    UNION ALL
+    SELECT CASE WHEN count_by_cell.total <= $11::int THEN level.cell_pixels
+      ELSE level.cell_pixels * 2 ^ greatest(1, ceil(log(2::numeric, sqrt(count_by_cell.total::numeric / $11::int))))::float8 END,
+      count_by_cell.total
+    FROM levels level
+    CROSS JOIN LATERAL (
+      SELECT count(*)::int AS total FROM (
+        SELECT 1 FROM positioned GROUP BY floor(px / level.cell_pixels), floor(py / level.cell_pixels)
+      ) occupied
+    ) count_by_cell
+    WHERE level.group_count IS NULL OR level.group_count > $11::int
   ), cells AS (
-    SELECT *, floor((longitude + 180) / 360 * $8::float8 / $9::float8)::bigint AS x,
-      floor(greatest(0, least($8::float8,
-        (1 - ln(tan(pi()/4 + radians(greatest(-85.05112878, least(85.05112878, latitude)))/2))/pi())/2 * $8::float8)) / $9::float8)::bigint AS y
-    FROM positioned
+    SELECT positioned.*, cell_pixels, floor(px / cell_pixels)::bigint AS x, floor(py / cell_pixels)::bigint AS y
+    FROM positioned CROSS JOIN levels WHERE group_count <= $11::int
   ) SELECT x::text || ':' || y::text AS key, count(*)::int AS count,
     avg(latitude)::float8 AS latitude, avg(longitude)::float8 AS longitude,
     min(longitude) AS west, max(longitude) AS east, min(latitude) AS south, max(latitude) AS north,
-    min(place_id::text) AS first_id, count(*) OVER()::int AS group_count
-  FROM cells GROUP BY x,y ORDER BY x,y LIMIT $11::int`,
-  [...queryParameters(query), mapWorldPixels(query.zoom), cellPixels, query.selectedPlaceId ?? null, budget + 1])).rows
+    min(place_id::text) AS first_id, cell_pixels
+  FROM cells GROUP BY x,y,cell_pixels ORDER BY x,y`,
+  [...queryParameters(query), mapWorldPixels(query.zoom), minimumMapCellPixels, query.selectedPlaceId ?? null, budget])).rows
 }
 
 async function readPoints(client: PoolClient, query: CatalogPlaceMapQueryV3, rows: readonly GroupRow[]) {
@@ -67,12 +83,7 @@ export class PostgresCatalogMapSearchV3 implements CatalogPlaceMapSourceV3 {
       // A one-feature budget cannot reserve a separate selection; coverage takes precedence.
       const effective = query.maxFeatures === 1 ? { ...query, selectedPlaceId: undefined } : query
       const budget = query.maxFeatures - (effective.selectedPlaceId === undefined ? 0 : 1)
-      let cellPixels = minimumMapCellPixels
-      let rows = await groups(client, effective, cellPixels, budget)
-      while (rows.length > budget) {
-        cellPixels *= 2 ** Math.max(1, Math.ceil(Math.log2(Math.sqrt((rows[0]?.group_count ?? rows.length) / budget))))
-        rows = await groups(client, effective, cellPixels, budget)
-      }
+      const rows = await groups(client, effective, budget)
       const points = await readPoints(client, effective, rows)
       const byGroup = new Map<string, MapPoint[]>()
       for (const row of points) byGroup.set(row.group_key, [...(byGroup.get(row.group_key) ?? []), point(row)])
@@ -85,7 +96,7 @@ export class PostgresCatalogMapSearchV3 implements CatalogPlaceMapSourceV3 {
         }
         const coincident = row.west === row.east && row.south === row.north
         const padding = 0.00001
-        features.push({ kind: 'cluster', clusterId: `p${cellPixels}-z${query.zoom}-${row.key}`, count: row.count,
+        features.push({ kind: 'cluster', clusterId: `p${row.cell_pixels}-z${query.zoom}-${row.key}`, count: row.count,
           location: coincident ? { latitude: row.south, longitude: normalizeMapLongitude(row.west) }
             : { latitude: row.latitude, longitude: normalizeMapLongitude(row.longitude) },
           bounds: { west: normalizeMapLongitude(row.west - (row.west === row.east ? padding : 0)),

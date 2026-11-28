@@ -164,37 +164,45 @@ export class ImportPlanProjection {
        ORDER BY list.source_position, list.source_list_id`,
       [planId, plan.snapshot_id],
     )
+    const { rows: items } = await client.query<{
+      source_list_id: string
+      source_item_id: string
+      provider_place_id: string | null
+      observed_name: string
+      observed_address: string | null
+      resolved_place_id: string | null
+      preview_status: 'add' | 'already-present' | 'unresolved' | 'skipped'
+      decision_kind: 'snapshot-match' | 'policy-create' | 'link' | 'skip' | 'none'
+      provider_detail_status: 'pending' | 'available' | 'unavailable' | null
+    }>(
+      `SELECT planned.source_list_id, planned.source_item_id, snapshot_item.provider_place_id,
+              snapshot_item.observed_name, snapshot_item.observed_address,
+              planned.resolved_place_id, planned.preview_status, planned.decision_kind,
+              detail_status.status AS provider_detail_status
+       FROM transfers.import_plan_items AS planned
+       JOIN transfers.source_snapshot_items AS snapshot_item
+         ON snapshot_item.snapshot_id = $3::uuid
+        AND snapshot_item.source_list_id = planned.source_list_id
+        AND snapshot_item.source_item_id = planned.source_item_id
+       LEFT JOIN ingestion.provider_place_detail_statuses AS detail_status
+         ON detail_status.provider_key = $4
+        AND detail_status.provider_place_id = snapshot_item.provider_place_id
+       WHERE planned.plan_id = $1::uuid AND planned.source_list_id = ANY($2::text[])
+       ORDER BY planned.source_list_id, snapshot_item.source_position, planned.source_item_id`,
+      [planId, mappings.rows.map((mapping) => mapping.source_list_id), plan.snapshot_id, plan.provider_key],
+    )
+    const itemsByList = new Map<string, typeof items>()
+    for (const item of items) {
+      const group = itemsByList.get(item.source_list_id)
+      if (group === undefined) itemsByList.set(item.source_list_id, [item])
+      else group.push(item)
+    }
     const projectedMappings: ImportPlanV3['mappings'][number][] = []
     for (const mapping of mappings.rows) {
-      const items = await client.query<{
-        source_item_id: string
-        provider_place_id: string | null
-        observed_name: string
-        observed_address: string | null
-        resolved_place_id: string | null
-        preview_status: 'add' | 'already-present' | 'unresolved' | 'skipped'
-        decision_kind: 'snapshot-match' | 'policy-create' | 'link' | 'skip' | 'none'
-        provider_detail_status: 'pending' | 'available' | 'unavailable' | null
-      }>(
-        `SELECT planned.source_item_id, snapshot_item.provider_place_id,
-                snapshot_item.observed_name, snapshot_item.observed_address,
-                planned.resolved_place_id, planned.preview_status, planned.decision_kind,
-                detail_status.status AS provider_detail_status
-         FROM transfers.import_plan_items AS planned
-         JOIN transfers.source_snapshot_items AS snapshot_item
-           ON snapshot_item.snapshot_id = $3::uuid
-          AND snapshot_item.source_list_id = planned.source_list_id
-          AND snapshot_item.source_item_id = planned.source_item_id
-         LEFT JOIN ingestion.provider_place_detail_statuses AS detail_status
-           ON detail_status.provider_key = $4
-          AND detail_status.provider_place_id = snapshot_item.provider_place_id
-         WHERE planned.plan_id = $1::uuid AND planned.source_list_id = $2
-         ORDER BY snapshot_item.source_position, planned.source_item_id`,
-        [planId, mapping.source_list_id, plan.snapshot_id, plan.provider_key],
-      )
+      const items = itemsByList.get(mapping.source_list_id) ?? []
       const counts = (status: string) =>
-        items.rows.filter((item) => item.preview_status === status).length
-      if (contractMajor === 2 && items.rows.some(
+        items.filter((item) => item.preview_status === status).length
+      if (contractMajor === 2 && items.some(
         (item) => item.decision_kind === 'policy-create',
       )) {
         throw new Error('import-plan-contract-major-mismatch')
@@ -214,14 +222,14 @@ export class ImportPlanProjection {
               collectionId: mapping.target_collection_id,
               expectedCollectionRevision: mapping.expected_collection_version!,
             },
-        itemCount: items.rows.length,
+        itemCount: items.length,
         unresolvedItemCount: counts('unresolved'),
         preview: {
           addCount: counts('add'),
           alreadyPresentCount: counts('already-present'),
           unresolvedCount: counts('unresolved'),
           skippedCount: counts('skipped'),
-          items: items.rows.map((item) => ({
+          items: items.map((item) => ({
             sourceItemId: item.source_item_id,
             providerPlaceId: item.provider_place_id,
             observedName: item.observed_name,

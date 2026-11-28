@@ -26,12 +26,12 @@ type ClusterRow = Readonly<{
   place_count: number
 }>
 
-export function matchingCatalogDocuments(query: CatalogPlaceMapQuery): string {
+export function matchingCatalogDocuments(query: CatalogPlaceMapQuery, recursive = false): string {
   const textMatch = query.intent === 'name'
     ? "lower(normalize(document.display_name, NFKC)) % $1::text OR strpos(lower(normalize(document.display_name, NFKC)), $1::text) > 0"
     : "document.search_text % $1::text OR document.search_text LIKE '%' || $1::text || '%'"
   return `
-  WITH matching AS (
+  WITH ${recursive ? 'RECURSIVE ' : ''}matching AS (
     SELECT
       document.place_id,
       document.display_name,
