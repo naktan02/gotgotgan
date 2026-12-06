@@ -1,5 +1,6 @@
 'use client'
 
+import { SignInLink } from '../../platform/auth/login-return/login-link'
 import { useRef, useState } from 'react'
 
 import {
@@ -46,7 +47,7 @@ export function PublishedCollectionActions({
         </button>
       )}
       {state.kind === 'authentication-required' && (
-        <p role="alert">로그인이 필요합니다. <a href="/api/auth/oidc/start">로그인하고 계속</a></p>
+        <p role="alert">로그인이 필요합니다. <SignInLink>로그인하고 계속</SignInLink></p>
       )}
       {state.kind === 'failed' && <p role="alert">지금은 복사할 수 없습니다. 잠시 후 다시 시도해 주세요.</p>}
     </section>

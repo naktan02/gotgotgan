@@ -40,9 +40,17 @@ export const systemAndBrowserPaths = {
   '/api/auth/oidc/start': { get: operation('startPlaceBrowserLogin', {
     '302': described('Redirect to the configured Identity authorization endpoint'),
     '503': ref('responses', 'BrowserAuthUnavailable'),
+  }, {
+    parameters: [{
+      name: 'returnTo',
+      in: 'query',
+      required: false,
+      description: 'An allowlisted member Web page to reopen after sign-in. The callback uses the configured local destination when this value is absent or invalid.',
+      schema: { type: 'string', maxLength: 255 },
+    }],
   }) },
   '/api/auth/oidc/callback': { get: operation('completePlaceBrowserLogin', {
-    '303': described('Create an opaque browser session and redirect locally'),
+    '303': described('Create an opaque browser session and redirect to the requested local page or configured fallback'),
     '400': ref('responses', 'BrowserAuthRejected'),
     '503': ref('responses', 'BrowserAuthUnavailable'),
   }) },

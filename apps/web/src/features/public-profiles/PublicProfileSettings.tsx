@@ -1,5 +1,6 @@
 'use client'
 
+import { SignInLink } from '../../platform/auth/login-return/login-link'
 import { usePublicProfileSettings, type PublicProfileSettingsWorkflow } from './public-profile-settings'
 import styles from './public-profiles.module.css'
 
@@ -16,7 +17,7 @@ export function PublicProfileSettingsView({ workflow }: Readonly<{ workflow: Pub
     return <section aria-labelledby="profile-settings-title" className={styles.settings}>
       <h1 id="profile-settings-title">공개 프로필</h1>
       <p>프로필을 만들거나 숨기려면 로그인이 필요합니다.</p>
-      <a className={styles.primaryLink} href="/api/auth/oidc/start">로그인하고 계속</a>
+      <SignInLink className={styles.primaryLink}>로그인하고 계속</SignInLink>
     </section>
   }
   if (workflow.loadState === 'unavailable') {

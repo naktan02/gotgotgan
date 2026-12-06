@@ -27,3 +27,12 @@ test('browser authentication fails closed while the source-only runtime is inact
   const unsafeLogout = await request.get('/api/auth/logout')
   expect(unsafeLogout.status()).toBe(405)
 })
+
+test('the login link carries the settings route and its active tab', async ({ page }) => {
+  await page.goto('/settings?tab=history')
+  const login = page.getByRole('banner').getByRole('link', { name: '로그인', exact: true })
+  await expect(login).toHaveAttribute('href', '/api/auth/oidc/start?returnTo=%2Fsettings')
+  const started = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/auth/oidc/start')
+  await login.click()
+  expect(new URL((await started).url()).searchParams.get('returnTo')).toBe('/settings?tab=history')
+})

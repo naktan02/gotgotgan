@@ -1,5 +1,6 @@
 'use client'
 
+import { SignInLink } from '../../../platform/auth/login-return/login-link'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
 import type { PlaceMapRenderer } from '@/platform/maps/public'
@@ -81,7 +82,7 @@ export function CollectionLibraryView({ mapRenderer: MapRenderer, workflow, scop
     return <section className={styles.gate}>
       <p>내 곳곳간</p><h1>내 목록을 보려면 로그인이 필요합니다.</h1>
       <span>카테고리와 개인 기록은 로그인한 본인에게만 표시됩니다.</span>
-      <a href="/api/auth/oidc/start">로그인하고 계속</a>
+      <SignInLink>로그인하고 계속</SignInLink>
     </section>
   }
   if (workflow.pageStatus !== 'loading' && workflow.pageStatus !== 'ready') {

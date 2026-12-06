@@ -1,5 +1,6 @@
 'use client'
 
+import { SignInLink } from '../../platform/auth/login-return/login-link'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import styles from './place-workspace-shell.module.css'
@@ -45,7 +46,7 @@ export function WorkspaceHeader({ title, account, operationStatus, attentionCoun
           <span className={styles.userCopy}><strong>{account.label}</strong><small>프로필 · 계정</small></span>
         </Link>
         <form action="/api/auth/logout" method="post"><button aria-label="로그아웃" className={styles.logout} type="submit"><span className={styles.logoutText}>로그아웃</span><span aria-hidden="true" className={styles.logoutIcon}>↪</span></button></form>
-      </> : <a className={styles.loginLink} href="/api/auth/oidc/start">로그인</a>}
+      </> : <SignInLink className={styles.loginLink}>로그인</SignInLink>}
     </div>
   </header>
 }

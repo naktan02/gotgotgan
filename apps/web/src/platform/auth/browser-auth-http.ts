@@ -1,4 +1,5 @@
 import { placeWebBrowserAuth } from './place-browser-auth-application.ts'
+import { createPlaceLogin } from './login-return/http.ts'
 
 export {
   createBrowserAuthHttp,
@@ -7,3 +8,4 @@ export {
 } from '@place/browser-auth'
 
 export const browserAuthHttp = placeWebBrowserAuth.http
+export const placeLogin = createPlaceLogin(browserAuthHttp)

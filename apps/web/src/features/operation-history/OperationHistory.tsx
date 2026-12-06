@@ -1,5 +1,6 @@
 'use client'
 
+import { SignInLink } from '../../platform/auth/login-return/login-link'
 import Link from 'next/link'
 
 import type {
@@ -95,7 +96,7 @@ function LoadPanel({ state, onRetry }: Readonly<{
   onRetry: () => void
 }>) {
   if (state === 'loading') return <section className={styles.statePanel} aria-live="polite"><strong>작업 내역을 불러오는 중입니다.</strong></section>
-  if (state === 'authentication-required') return <section className={styles.statePanel}><strong>로그인이 필요합니다.</strong><p>내 작업 기록은 로그인한 사용자만 볼 수 있습니다.</p><a href="/api/auth/oidc/start">로그인</a></section>
+  if (state === 'authentication-required') return <section className={styles.statePanel}><strong>로그인이 필요합니다.</strong><p>내 작업 기록은 로그인한 사용자만 볼 수 있습니다.</p><SignInLink>로그인</SignInLink></section>
   if (state === 'forbidden') return <section className={styles.statePanel}><strong>작업 내역을 볼 권한이 없습니다.</strong><p>현재 계정의 접근 권한을 확인해 주세요.</p></section>
   return <section className={styles.statePanel}><strong>작업 내역 서비스를 사용할 수 없습니다.</strong><p>잠시 뒤 서버에 저장된 최신 상태를 다시 확인해 주세요.</p><button onClick={onRetry} type="button">다시 불러오기</button></section>
 }
@@ -116,7 +117,7 @@ function OperationCard({ operation, selected, onSelect }: Readonly<{
 
 function DetailState({ workflow }: Readonly<{ workflow: OperationHistoryWorkflow }>) {
   if (workflow.detailState === 'loading') return <section className={styles.detailState} aria-live="polite">선택한 작업의 서버 기록을 확인하는 중입니다.</section>
-  if (workflow.detailState === 'authentication-required') return <section className={styles.detailState}><strong>로그인이 만료되었습니다.</strong><a href="/api/auth/oidc/start">다시 로그인</a></section>
+  if (workflow.detailState === 'authentication-required') return <section className={styles.detailState}><strong>로그인이 만료되었습니다.</strong><SignInLink>다시 로그인</SignInLink></section>
   if (workflow.detailState === 'forbidden') return <section className={styles.detailState}><strong>이 작업의 상세 기록을 볼 권한이 없습니다.</strong></section>
   if (workflow.detailState === 'not-found') return <section className={styles.detailState}><strong>이 작업을 찾을 수 없습니다.</strong><p>목록을 새로 불러와 최신 상태를 확인해 주세요.</p><button onClick={workflow.retry} type="button">목록 새로고침</button></section>
   if (workflow.detailState !== 'ready') return <section className={styles.detailState}><strong>상세 기록을 불러오지 못했습니다.</strong><button onClick={workflow.reloadDetail} type="button">다시 시도</button></section>

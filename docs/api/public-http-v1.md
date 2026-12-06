@@ -266,7 +266,9 @@ The Web process owns reviewed browser-auth handlers at `GET /api/auth/oidc/start
 set no-store and browser hardening headers, return correlated safe problems, and never expose tokens,
 provider errors, credentials, or internal endpoints. With the source-only runtime disabled, all
 three return the stable `PLACE_BROWSER_AUTH_UNAVAILABLE` problem; no active Identity or Gateway flow
-is implied. Logout intentionally has no GET handler.
+is implied. `GET /api/auth/oidc/start` accepts an optional `returnTo` with a local user-facing page
+and, for Settings, an allowlisted tab. The callback uses that page on successful login and defaults
+to the configured local destination when no valid page was requested. Logout has no GET handler.
 
 The Web process also owns `GET /api/membership-consents/current` and
 `POST /api/memberships/onboarding`. These are browser-facing BFF operations, not aliases exposed by

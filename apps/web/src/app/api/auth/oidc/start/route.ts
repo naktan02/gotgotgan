@@ -1,8 +1,8 @@
-import { browserAuthHttp } from '@/platform/auth/browser-auth-http'
+import { placeLogin } from '@/platform/auth/browser-auth-http'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
-export async function GET(): Promise<Response> {
-  return browserAuthHttp.start()
+export async function GET(request: Request): Promise<Response> {
+  return placeLogin.start(request)
 }

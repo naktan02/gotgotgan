@@ -101,6 +101,18 @@
       "get": {
         "operationId": "startPlaceBrowserLogin",
         "summary": "startPlaceBrowserLogin",
+        "parameters": [
+          {
+            "name": "returnTo",
+            "in": "query",
+            "required": false,
+            "description": "An allowlisted member Web page to reopen after sign-in. The callback uses the configured local destination when this value is absent or invalid.",
+            "schema": {
+              "type": "string",
+              "maxLength": 255
+            }
+          }
+        ],
         "responses": {
           "302": {
             "description": "Redirect to the configured Identity authorization endpoint"
@@ -117,7 +129,7 @@
         "summary": "completePlaceBrowserLogin",
         "responses": {
           "303": {
-            "description": "Create an opaque browser session and redirect locally"
+            "description": "Create an opaque browser session and redirect to the requested local page or configured fallback"
           },
           "400": {
             "$ref": "#/components/responses/BrowserAuthRejected"

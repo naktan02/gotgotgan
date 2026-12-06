@@ -1,5 +1,6 @@
 'use client'
 
+import { SignInLink } from '../../platform/auth/login-return/login-link'
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
 
 import type { PlaceMapBounds, PlaceMapRenderer } from '@/platform/maps/public'
@@ -91,7 +92,7 @@ function StatePanel({
   </div>
   if (state === 'authentication-required') return <div className={styles.statePanel} role="status">
     <strong>로그인이 필요합니다</strong><p>이 작업을 계속하려면 곳곳간 계정으로 로그인해 주세요.</p>
-    <a href="/api/auth/oidc/start">로그인하고 계속</a>
+    <SignInLink>로그인하고 계속</SignInLink>
   </div>
   if (state === 'forbidden') return <div className={styles.statePanel} role="alert">
     <strong>이 목록을 볼 권한이 없습니다</strong><p>공개 상태가 바뀌었거나 계정에서 접근할 수 없는 목록입니다.</p>
@@ -126,7 +127,7 @@ function boundsFor(places: readonly DiscoveryPlace[]): PlaceMapBounds | undefine
 
 function CopyStatus({ state }: Readonly<{ state: PublicCollectionDiscoveryWorkflow['copyState'] }>) {
   if (state.kind === 'idle' || state.kind === 'copying' || state.kind === 'copied') return null
-  const message = state.kind === 'authentication-required' ? <>복사하려면 <a href="/api/auth/oidc/start">로그인</a>이 필요합니다.</>
+  const message = state.kind === 'authentication-required' ? <>복사하려면 <SignInLink>로그인</SignInLink>이 필요합니다.</>
     : state.kind === 'forbidden' ? <>이 목록을 내 곳곳간으로 복사할 권한이 없습니다.</>
       : state.kind === 'not-found' ? <>원본 목록이 삭제되었거나 더 이상 공개되어 있지 않습니다.</>
         : state.kind === 'conflict' ? <>복사 전에 원본이 변경되었습니다. 최신 내용을 확인한 뒤 다시 선택해 주세요.</>
@@ -195,7 +196,7 @@ function DetailPanel({
     {workflow.shareStatus === 'copied' && <p className={styles.actionStatus} role="status">공유 링크를 복사했습니다.</p>}
     {workflow.shareStatus === 'unavailable' && <p className={`${styles.actionStatus} ${styles.errorStatus}`} role="alert">브라우저에서 링크를 복사하지 못했습니다.</p>}
     {workflow.reportState === 'reported' && <p className={styles.actionStatus} role="status">신고가 접수되었습니다.</p>}
-    {workflow.reportState === 'authentication-required' && <p className={`${styles.actionStatus} ${styles.errorStatus}`} role="alert">신고하려면 <a href="/api/auth/oidc/start">로그인</a>이 필요합니다.</p>}
+    {workflow.reportState === 'authentication-required' && <p className={`${styles.actionStatus} ${styles.errorStatus}`} role="alert">신고하려면 <SignInLink>로그인</SignInLink>이 필요합니다.</p>}
     {workflow.reportState === 'forbidden' && <p className={`${styles.actionStatus} ${styles.errorStatus}`} role="alert">이 작성자를 신고할 수 없습니다.</p>}
     {workflow.reportState === 'conflict' && <p className={`${styles.actionStatus} ${styles.errorStatus}`} role="alert">이미 처리되었거나 본인 프로필은 신고할 수 없습니다.</p>}
     {workflow.reportState === 'unavailable' && <p className={`${styles.actionStatus} ${styles.errorStatus}`} role="alert">신고를 접수하지 못했습니다. 잠시 후 다시 시도해 주세요.</p>}

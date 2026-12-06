@@ -1,5 +1,6 @@
 'use client'
 
+import { SignInLink } from '../../platform/auth/login-return/login-link'
 import Link from 'next/link'
 import { type KeyboardEvent, type ReactNode, useRef, useState } from 'react'
 
@@ -251,7 +252,7 @@ function SimpleTab({ tab }: Readonly<{ tab: Extract<SettingsTab, 'account' | 'pr
 
 function LoadState({ workflow }: Readonly<{ workflow: DataTransferSettingsWorkflow }>) {
   if (workflow.loadState === 'loading') return <section className={styles.statePanel} aria-live="polite"><strong>설정 정보를 불러오는 중입니다.</strong></section>
-  if (workflow.loadState === 'authentication-required') return <section className={styles.statePanel}><strong>로그인이 필요합니다.</strong><p>연결 계정과 개인 컬렉션은 로그인한 사용자만 확인할 수 있습니다.</p><Link href="/api/auth/oidc/start">로그인</Link></section>
+  if (workflow.loadState === 'authentication-required') return <section className={styles.statePanel}><strong>로그인이 필요합니다.</strong><p>연결 계정과 개인 컬렉션은 로그인한 사용자만 확인할 수 있습니다.</p><SignInLink>로그인</SignInLink></section>
   if (workflow.loadState === 'forbidden') return <section className={styles.statePanel}><strong>이 설정을 볼 권한이 없습니다.</strong><p>현재 계정의 접근 권한을 확인해 주세요.</p></section>
   return <section className={styles.statePanel} role="alert"><strong>데이터 설정 정보를 불러오지 못했습니다.</strong><p>저장된 데이터가 없다는 뜻은 아닙니다. 잠시 후 다시 시도해 주세요.</p><button onClick={() => void workflow.retry()} type="button">다시 시도</button></section>
 }

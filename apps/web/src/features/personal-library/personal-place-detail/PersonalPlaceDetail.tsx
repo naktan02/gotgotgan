@@ -1,5 +1,6 @@
 'use client'
 
+import { SignInLink } from '../../../platform/auth/login-return/login-link'
 import { useCallback, useRef, useState, type Ref } from 'react'
 import { ExternalDirectionActions } from '../../../platform/maps/public'
 
@@ -143,7 +144,7 @@ export function PersonalPlaceDetail({
       {loginRequired && (
         <section className={styles.accessNotice}>
           <span>로그인하면 이 장소를 저장하고 나만의 기록을 남길 수 있어요.</span>
-          <a href="/api/auth/oidc/start">로그인하고 계속</a>
+          <SignInLink>로그인하고 계속</SignInLink>
         </section>
       )}
       {workflow.accessDenied && (
