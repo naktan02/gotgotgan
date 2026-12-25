@@ -1,59 +1,107 @@
 # 곳곳간 Backend
 
-This TypeScript package owns Place domain rules, adapters, incoming transports, and separate HTTP and
-worker process composition. The HTTP process serves interactive product behavior. The acquisition
-worker consumes durable jobs and may run continuously or on demand.
+곳곳간의 업무 규칙, HTTP API와 수집 Worker를 담는 TypeScript package다.
 
-Current state: Stage 5 source implementation complete; Stage 2 integration remains in progress. The `access` module owns verified-principal mapping,
-Place roles and tiers, authorization, centrally managed Owner projection, and audit-safe decisions. `GET /v1/me`
-is registered by the source-only production composition with the other access transports. That
-composition reads a protected runtime URL and membership-policy file, creates one bounded Pool,
-installs the OIDC resource-server verifier, reports database-backed readiness, and owns close. The
-explicit `source-only` process mode still starts only lifecycle routes for standalone verification.
-The platform database preparation command provisions
-Place-owned roles, installs PostGIS as the administrator, and runs versioned migrations as
-`place_owner`; it is not application startup and supplies no runtime connection to HTTP or Worker.
-The access module has a real PostgreSQL adapter for membership, bootstrap, authorization audit, and
-atomic authority-role changes. Its optional source-only onboarding transport verifies bearer
-evidence, rejects browser authority fields, and delegates current-consent creation to the access use
-case. When platform access is enabled, it also verifies Identity's audience-bound ES256 entitlement,
-creates the sole Owner on first consent, and replaces a previous Owner by monotonic `owner_revision`.
-The same optional route bundle publishes current consent discovery and an independently
-optional authority-role administration transport. The production composition supplies their
-verifier, deployment-owned policy, ID source, and process-owned Pool only when
-`PLACE_HTTP_RUNTIME_MODE=production` is explicitly selected with complete configuration. No deployed
-application database connection, job claim, provider, browser profile, or external integration
-exists.
+HTTP 프로세스는 사용자가 보는 기능을 처리한다.
+수집 Worker는 오래 걸리는 외부 수집 Job을 처리한다.
+두 프로세스가 같은 업무 규칙을 사용하되 시작·종료는 따로 관리할 수 있다.
 
-Provider Detail Worker composition은 별도 명령으로만 활성화된다. 배포가 버전과 SHA-256으로 지정한
-TraceForge Runner와 Provider Pack을 vendored Runner SDK를 통해 실행하고, 새 비로그인 profile의
-수명주기를 Runner client가 소유한다. 성공·실패·중단 시 Runner를 먼저 닫고 profile과 DB Pool을
-정리한다. 공개 상세 결과는 Ingestion의 immutable
-Observation/Candidate로만 들어가며 Canonical Place를 직접 수정하지 않는다. 보안 인증은 자동으로
-해제하지 않고 사용자 개입 필요 실패로 종료한다.
+## 주요 Module
 
-The `ingestion` module now records immutable observations, normalized candidates, and resolution
-decisions through one append interface. The `places` module independently applies idempotent
-canonical create/link/merge/split/retire commands and resolves redirects/provider identities. Their
-PostgreSQL adapters and migrations are source-only and have real PostGIS integration evidence; no
-HTTP or Worker transport is registered for them yet.
+`src/modules/` 아래에 기능별 Module이 있다.
 
-`library`, `visits`, `writing` 모듈은 독립적인 application interface, 최소 권한 PostgreSQL
-adapter, 모듈 소유 HTTP transport를 제공한다. production composition은 browser actor field가
-아니라 Access에서 파생한 공통 authorization 결과를 주입한다. public Collection과 Writing
-조회는 별도의 허용 목록 projection이며 Visit, Personal Rating 이력, Writing revision은
-비공개로 유지한다.
+- `access`: 회원, 역할, 권한과 동의
+- `places`: Canonical Place와 병합·분리·redirect
+- `taxonomy`: 장소 분류
+- `library`: Collection, Tag, 개인 평점
+- `visits`: 방문 기록
+- `writing`: 메모와 글
+- `profiles`: 공개 Profile
+- `search`: 검색용 읽기 데이터
+- `providers`: 외부 장소 서비스 Adapter
+- `ingestion`: 외부 관찰 자료와 후보 기록
+- `resolution`: 같은 장소인지 판단하는 근거
+- `transfers`: 가져오기·내보내기
 
-`taxonomy`는 versioned data-defined 분류 node를 소유하고 `search`는 별도 read projection과
-provider-neutral coordinator를 소유한다. 로컬 adapter는 자신의 `search` schema에서만
-`pg_trgm` text, PostGIS bounds, taxonomy와 membership signal filter를 실행한다. HTTP transport는
-익명 공개 검색을 허용하지만 개인 filter의 actor는 bearer authorization에서만 구한다. 실제
-provider 검색이나 지도 credential은 아직 연결되지 않았다.
+새 기능을 만들기 전에 [Module 안내](src/modules/README.md)를 본다.
 
-Read `src/modules/README.md` before adding a capability. A module keeps domain, application, adapters,
-transport, and tests together; root entrypoints only wire dependencies and own process lifecycle.
+## Access
+
+Access Module은 OIDC로 확인된 `(issuer, subject)`를 곳곳간 회원과 연결한다.
+
+다음을 관리한다.
+
+- Membership
+- 관리자 역할
+- User Grade
+- Product Tier
+- 동의 기록
+- 자원 권한
+- Owner 보호
+
+Identity가 사용자를 확인해도 최종 Place 권한은 Access가 판단한다.
+브라우저가 보낸 role 값을 믿지 않는다.
+
+## DB
+
+DB 준비는 애플리케이션 시작과 분리한다.
+
+- 관리자 권한: PostGIS와 DB 준비
+- `place_owner`: migration
+- runtime 계정: 필요한 DML만 수행
+
+HTTP와 Worker가 schema를 자동 생성하지 않는다.
+
+```powershell
+npm run database:prepare --workspace @place/backend
+```
+
+Migration은 `migrations/`에서 관리한다.
+
+## 외부 Provider 수집
+
+외부 장소 정보 수집은 Worker에서 실행한다.
+Provider별 파싱과 브라우저 연결은 Adapter가 맡는다.
+
+수집 결과는 먼저 Source Observation과 Candidate로 기록한다.
+그 값이 바로 Canonical Place를 덮어쓰게 하지 않는다.
+
+로그인, MFA와 보안 인증이 필요한 경우 자동으로 우회하지 않는다.
+사용자 개입이 필요한 상태로 종료한다.
+
+Provider 상세정보와 개인 Library 저장은 별도 흐름이다.
+상세 수집 실패 때문에 이미 저장한 개인 장소를 자동으로 지우지 않는다.
+
+## 개인 기능
+
+Library, Visits와 Writing은 각각 자기 DB 영역만 읽고 쓴다.
+다른 Module table을 직접 join하지 않는다.
+
+공개 화면에는 공개하기로 정한 정보만 보낸다.
+개인 평점 이력, 방문 기록과 비공개 글을 공개 Projection에 섞지 않는다.
+
+## Search
+
+Search는 검색에 필요한 별도 읽기 데이터를 관리한다.
+다른 Module table을 실시간으로 직접 join하는 대신
+정해진 갱신 흐름으로 Search Projection을 만든다.
+
+텍스트, 위치, 분류와 개인 필터를 지원할 수 있다.
+실제 외부 Provider 검색과 지도 credential은 별도 연결이다.
+
+## 프로세스 시작
+
+기본 `source-only` 모드는 독립 검증용이다.
+운영 조립은 필요한 DB, OIDC와 정책 설정이 모두 있어야 켜진다.
+
+일부 설정만 있는 경우에는 시작하지 않는다.
+
+## 검사
 
 ```powershell
 npm run check --workspace @place/backend
 npm run database:prepare --workspace @place/backend
 ```
+
+실제 DB나 Provider가 필요한 검사는 별도 통합 환경에서 실행한다.
+README의 과거 Stage 번호보다 현재 코드, migration과 테스트를 기준으로 판단한다.

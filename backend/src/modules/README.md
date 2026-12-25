@@ -1,54 +1,75 @@
-# Backend modules
+# Backend Module 안내
 
-Each direct child is a business-capability module. Initial owners are `access`, `places`, `taxonomy`, `library`,
-`visits`, `writing`, `profiles`, `search`, `providers`, `ingestion`, `resolution`, `sync`, `sharing`, and `administration`.
-Create a module directory only when its first behavior is implemented.
+`src/modules/` 아래의 각 폴더는 하나의 업무 기능을 맡는다.
+실제 기능이 생겼을 때만 새 Module을 만든다.
+
+기본 구조:
 
 ```text
 <module>/
   README.md
-  domain/          pure rules and models
-  application/     use cases and consumer-owned ports
-  adapters/        persistence or external implementations
-  transport/       HTTP, jobs, events, or tools actually exposed
-  tests/           tests through the module interface
+  domain/
+  application/
+  adapters/
+  transport/
+  tests/
 ```
 
-Create only used leaves. Persistence adapters stay in their owning module; there is no global
-repository folder. Add a port only when production and test adapters, or two real implementations,
-make the seam concrete.
+필요한 폴더만 만든다.
+모든 Module에 똑같은 빈 구조를 미리 만들지 않는다.
 
-`ingestion` records immutable observations, candidates, and accepted resolution decisions.
-`resolution` maintains replaceable comparison representations, immutable versioned pairwise Match
-Assessments, and normalized immutable shadow Place Cluster Proposals. Its small public interface hides
-the complete-pair merge policy and exposes no canonical mutation port. `places` applies canonical
-create/link/merge/split/retire commands and preserves redirects and lineage. Composition translates
-only an accepted ingestion decision into the places interface; none of these modules imports another's
-source and neither a candidate nor a Match Assessment becomes canonical merely by being recorded.
+## 주요 Module
 
-`library`는 회원 preference, Collection, Tag, Personal Rating 이력, 복사 provenance를 소유한다.
-`visits`는 변경 불가능하고 반복 가능한 Visit occurrence와 파생 summary를 소유한다.
-`writing`은 versioned Note, Entry, Place link, 공개 projection을 소유한다. 어느 모듈도 다른
-모듈을 import하거나 table을 조회하지 않는다. HTTP entrypoint composition이 각 public
-interface와 공통 authorization 결과를 주입한다.
+| Module | 맡는 일 |
+|---|---|
+| `access` | 회원, 동의, 역할과 권한 |
+| `places` | Canonical Place와 redirect·병합·분리 |
+| `taxonomy` | 장소 분류 |
+| `library` | Collection, Tag, 개인 평점 |
+| `visits` | 방문 기록 |
+| `writing` | 메모와 글 |
+| `profiles` | 공개 Profile |
+| `search` | 검색용 읽기 데이터 |
+| `providers` | 외부 장소 서비스 연결 |
+| `ingestion` | 외부 관찰 자료와 후보 기록 |
+| `resolution` | 같은 장소인지 비교하는 근거 |
+| `transfers` | 가져오기·내보내기 |
+| `administration` | 운영자 관리 흐름 |
 
-`profiles`는 고정 Public Handle, 표시 이름, hidden/public 상태와 command replay를 소유한다. 공개
-프로필에 표시할 Collection은 `library`의 좁은 owner-scoped public directory Interface를 entrypoint가
-주입한다. Profiles Adapter가 Library schema를 join하거나 owner membership ID를 익명 계약에 넣지 않는다.
+## Module 사이 규칙
 
-회원 콘텐츠 목록은 command Store의 무제한 메서드가 아니라 owner별 query Interface로 제공한다.
-Library, Visits, Writing의 PostgreSQL query Adapter는 자기 schema만 읽고 bounded keyset cursor와
-응답 projection을 감춘다. Writing list는 전체 본문을 읽기 계약으로 확산하지 않고 단건 detail과
-분리한다. Library HTTP composition은 query Interface를 필수로 받아 목록 route의 존재와 의존성이
-환경마다 달라지지 않게 한다.
+한 Module이 다른 Module의 table이나 내부 파일을 직접 사용하지 않는다.
+필요한 기능은 상대 Module의 공개 Interface를 통해 조립 코드가 연결한다.
 
-Library의 saved Place facet은 Library ID 집합과 entrypoint가 주입한 public Place summary만 조합한다.
-Library와 Search schema를 join하지 않으며 표본·결과·filter scan을 모두 제한하고 coverage를 노출한다.
+예:
 
-`taxonomy`는 provider-neutral Node version을 소유하고 식당·카페·여행지 같은 예시를 고정
-상위 enum으로 만들지 않는다. `search`는 텍스트·Taxonomy·공간·개인 filter용 Local Search
-Projection과 source-neutral 결과 envelope을 소유한다. Search는 다른 owner table을 join하지
-않고 versioned projection command만 받는다.
+```text
+Ingestion에서 후보 기록
+  -> 조립 코드가 Places 공개 Interface 호출
+  -> Canonical Place 반영
+```
 
-`access` owns membership and authorization rules. `administration` owns authorized management
-workflows and review surfaces; it does not own or duplicate access policy.
+후보나 비교 점수가 기록됐다는 이유만으로 Canonical Place를 자동 변경하지 않는다.
+
+## DB
+
+DB Adapter는 해당 Module 안에 둔다.
+저장소 전체가 공유하는 `repositories/` 폴더를 만들지 않는다.
+
+Query와 Command가 성격이 크게 다르면 공개 Interface를 나눈다.
+목록 API에는 page size와 cursor 제한을 둔다.
+
+## 공개 데이터
+
+개인 Library, Visit와 Writing 정보는 공개 화면에 자동으로 섞지 않는다.
+공개용 데이터는 별도 허용 목록 형태로 만든다.
+
+Search도 다른 Module table을 직접 join하지 않는다.
+필요한 검색용 데이터를 자기 읽기 모델로 받는다.
+
+## 새 Module을 만들기 전
+
+1. 기존 Module이 맡을 수 없는 새 업무 책임인지 확인한다.
+2. DB와 공개 Interface를 누가 관리할지 정한다.
+3. 다른 Module 내부를 직접 참조하지 않는지 확인한다.
+4. 실제 구현과 테스트가 있을 때 폴더를 만든다.

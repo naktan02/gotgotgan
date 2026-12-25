@@ -26,8 +26,8 @@
 Gateway, Identity, 외부 장소 서비스, AI 기능은
 각각 실제 환경에서 연결 검증이 더 필요하다.
 
-현재 작업 순서는 Workspace의
-`plans/place-platform-service-implementation.md`가 관리한다.
+현재 작업은 [문서 인덱스](docs/README.md)의 소유 영역에서 이어간다.
+계획의 진행 상태는 해당 영역의 코드·계약·테스트와 실제 실행 환경에서 확인한다.
 README에는 단계별 과거 기록을 쌓지 않는다.
 
 ## 폴더 구성

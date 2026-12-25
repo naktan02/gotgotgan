@@ -8,5 +8,5 @@
 - `user-journeys.md`: critical end-to-end journeys and states.
 - `ui-shell.md`: top, side, mobile, and family navigation ownership.
 
-The implementation-facing design source is `../../apps/web/DESIGN.md`; the pre-repository rationale
-is `../../../plans/place-platform-ui-design-brief.md`.
+The implementation-facing design source is [Member Web design](../../apps/web/DESIGN.md).
+External observations and accepted/rejected traits are scoped in [reference audit](reference-audit.md).

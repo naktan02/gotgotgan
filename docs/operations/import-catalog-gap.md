@@ -1,69 +1,120 @@
-# Imported places missing from Home search
+# 가져온 장소가 Home 검색에 보이지 않는 문제
 
-## Observation and boundary
+## 문제 의미
 
-On the local Compose runtime at `513896c` (2026-09-06), 827 Collection memberships referenced
-410 canonical identities, but both current profile revisions and Search documents were empty.
-Personal source fallbacks therefore displayed names/coordinates while Home could not find them.
-This is an identity → current facts → derived search publication gap, not evidence that the
-Collection relationships or original coordinates were lost.
+과거 로컬 환경에서 개인 Collection에는 장소가 있었지만 Home의 Canonical Search에는 보이지 않는 상태가 확인됐습니다.
 
-The decisive recurrence probe is
-[`minimum-place-catalog.test.mjs`](../../backend/tests/integration/minimum-place-catalog.test.mjs):
-it separates canonical publication from Search, exercises single-connection/concurrent replay,
-missing coordinates, wrong identity, private-field exclusion, and bounded projection recovery.
-It runs against a disposable PostGIS database, not the user's records.
+원인은 다음 두 경로가 분리돼 있었기 때문입니다.
 
-## Preservation and activation boundary
+```text
+개인 Import/Collection
+-> 개인 fallback 표시 가능
 
-The old NAVER parser selected a member bookmark's display name before the underlying venue name.
-Those historical strings cannot safely be classified as public venue names after the distinction
-has been discarded. Do not manufacture a name provenance or promote a list name, note, tag,
-personal rating or visit history into the shared catalog.
+Canonical Place
+-> 현재 공개 Profile
+-> Search projection
+-> Home 검색 가능
+```
 
-New server parsing preserves typed venue evidence separately from member observations. Start at
-[`shared-list-source.ts`](../../backend/src/modules/providers/adapters/naver/shared-list-source.ts)
-and the additive
-[`migration 53`](../../backend/migrations/000053_preserve_provider_listed_facts.ts).
-Legacy NULL evidence remains unknown; this migration does not publish or rewrite historical data.
+Collection 관계나 원본 좌표가 사라진 문제는 아니었습니다.
+Canonical 공개 사실과 Search projection이 비어 있던 문제였습니다.
 
-ADR 0026은 versioned source-eligibility 정책을 통과한 Provider 원본 장소 사실에 한해 가져오기에서
-공통 카탈로그로 자동 기여하는 것을 승인한다. Transfer materialization runtime은
-[`provider-listed-place-contribution.ts`](../../backend/src/entrypoints/catalog/provider-listed-place-contribution.ts)의
-좁은 port를 통해 구조화된 `providerListedFacts`만 최소 Profile·alias·Search에 기여하고, 성공한 뒤에만
-개인 membership 단계로 진행한다. disclosure-policy key는 Provider 이용 허가를 주장하는 값이 아니다.
-Provider·획득 방식별 저장·표시 제한은 계정 소유나 링크 보유 여부와 별개인 fail-closed 활성 조건으로
-유지한다.
+현재 회귀 기준은 `minimum-place-catalog.test.mjs`가 소유합니다.
 
-Current public facts and personal observations remain distinct read sources. For detail and
-Library composition, use
-[`library-place-summaries.ts`](../../backend/src/entrypoints/catalog/library-place-summaries.ts).
-It preserves exact taxonomy versions and does not depend on a completed detail-enrichment job.
-Frozen detail contracts already allowed null coordinates; only the narrower Backend DTO needed
-alignment. Never substitute zero coordinates or an address for an area identity.
+## 개인 정보와 Provider 사실을 섞지 않는다
 
-## Recovery and limits
+예전 NAVER 수집에는 사용자가 저장할 때 붙인 별칭과 실제 장소명이 구분되지 않은 자료가 있습니다.
+이런 과거 문자열을 공용 장소명으로 자동 승격하지 않습니다.
 
-[`minimum-place-publication.ts`](../../backend/src/entrypoints/catalog/minimum-place-publication.ts)
-uses the existing append-only canonical change feed. Its repair operation is deliberately limited
-to minimum-profile policy records; it skips richer profiles rather than indexing incomplete
-classification/area data as a current canonical revision. A full rich-profile projector remains
-separate work. The runtime DB role still cannot directly overwrite canonical coordinates.
+다음을 공용 Catalog 사실로 만들지 않습니다.
 
-Later eligible Provider observations add immutable assertions and searchable aliases. They create a
-new minimum-policy Profile revision only when they fill a missing address or location; a later name
-does not silently replace the selected display name. Re-projecting the same current revision is
-allowed so newly eligible aliases repair Search without inventing another Profile revision.
+- 개인 별칭
+- Collection 이름
+- Note
+- Tag
+- Personal Rating
+- Visit
 
-The historical 410 identities still have no structured `source_snapshot_items` evidence from which
-provider-listed names can be distinguished from personal display aliases. Therefore this change does
-not backfill those records. Recovery remains gated on allowed Provider revalidation plus an encrypted,
-restore-verified environment backup; unknown strings stay in the personal fallback.
+새 수집 경로는 Provider가 직접 제공한 장소 사실을 별도 typed evidence로 보존합니다.
 
-No cross-provider fuzzy auto-merge is enabled. Reuse a verified provider identity; retain
-independent observations when equivalence is uncertain. Similar names, nearby coordinates,
-transliterations, shared brands and multiple floors are candidate evidence, not identity proof.
+ADR 0026은 허용 정책을 통과한 Provider 장소 사실만 공용 Catalog에 기여할 수 있게 합니다.
 
-Before applying local migrations, retain an encrypted backup and use the
-[`database lifecycle`](database-runbook.md). Compose health, synthetic browser tests, public map
-tiles, signed-in personal editing and live provider imports are separate verification claims.
+## 현재 기여 경로
+
+Transfer materialization은 `provider-listed-place-contribution.ts`의 좁은 Port를 사용합니다.
+
+허용된 `providerListedFacts`만 다음에 기여할 수 있습니다.
+
+- 최소 Canonical Profile
+- Alias
+- Search projection
+
+공용 기여가 성공한 뒤 개인 Collection 저장을 계속합니다.
+
+Provider 이용 허가나 표시 권한은 별도 정책입니다.
+계정 연결이 있다는 이유만으로 모든 Provider 데이터를 공개 Catalog에 넣지 않습니다.
+
+## 상세 보강과 분리
+
+개인 Collection 저장은 Provider 상세 Worker 완료를 기다리지 않습니다.
+
+공개 사실과 개인 관측은 다른 읽기 Source입니다.
+Library 조합은 `library-place-summaries.ts`를 사용합니다.
+
+다음을 임의로 만들지 않습니다.
+
+- 좌표가 없는데 `0,0` 사용
+- 주소를 Area identity로 간주
+- 상세 정보가 없는데 임의 분류 생성
+
+## 최소 공개 Profile 복구
+
+`minimum-place-publication.ts`는 기존 append-only change feed를 사용합니다.
+
+복구는 최소 Profile 정책으로 제한합니다.
+이미 더 풍부한 Profile이 있으면 그것을 불완전한 최소 Profile로 덮어쓰지 않습니다.
+
+새로운 적격 Provider 관측은 빠진 주소나 위치를 채울 수 있습니다.
+단순히 나중에 다른 이름이 들어왔다고 기존 선택 이름을 자동 교체하지 않습니다.
+
+같은 Profile revision을 Search에 다시 투영해 새로 허용된 Alias를 반영할 수 있습니다.
+불필요한 Profile revision을 만들지 않습니다.
+
+## 과거 데이터 Backfill
+
+과거 일부 장소에는 Provider 장소명과 개인 별칭을 구분할 구조화 evidence가 없습니다.
+
+이런 데이터는 자동 Backfill하지 않습니다.
+잘못된 공용 장소명을 만드는 것보다 unknown으로 남기는 편을 선택합니다.
+
+복구가 필요하면 허용된 Provider에서 다시 확인하고 새 structured evidence를 만듭니다.
+
+## 장소 동일성
+
+Cross-provider 자동 fuzzy merge는 기본적으로 사용하지 않습니다.
+
+다음은 후보 근거일 뿐 같은 장소라는 확정 증거가 아닙니다.
+
+- 비슷한 이름
+- 가까운 좌표
+- 번역/음역 이름
+- 같은 브랜드
+- 같은 건물의 다른 층
+
+검증된 Provider identity는 재사용할 수 있습니다.
+동일성이 불확실하면 독립 관측으로 남깁니다.
+
+## 운영 전 확인
+
+Migration이나 복구 작업 전에는 [DB 수명주기](database-runbook.md)를 따릅니다.
+
+- 암호화 Backup
+- Restore 검증
+- Disposable DB 회귀
+- Migration 적용
+- Search projection 확인
+
+Compose health, Browser fixture, 실제 Map tile, 개인 편집, Live Provider Import는 서로 다른 검증입니다.
+하나를 통과했다고 나머지를 완료로 표시하지 않습니다.
+
+과거 2026-09-06 관측 수치와 commit은 Git/Incident 근거로 남기고 현재 운영 규칙의 정본으로 사용하지 않습니다.

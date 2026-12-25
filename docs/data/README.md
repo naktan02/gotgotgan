@@ -1,30 +1,96 @@
-# Data documentation
+# 데이터 문서
 
-- `ownership-and-isolation.md`: database and role ownership.
-- `postgresql-postgis.md`: preferred topology and Infra gate.
-- `migrations.md`: schema-change lifecycle.
-- `captures-and-retention.md`: raw evidence storage and deletion.
-- `backup-and-restore.md`: recovery ownership and proof.
+곳곳간 데이터 규칙은 **원본 관측, Canonical Place, 개인 데이터**를 분리하는 것이 핵심입니다.
 
-The source-only database declaration, preparation command, canonical Place migration, normalized
-access and membership-consent migrations, encrypted browser-auth migration, and corresponding
-persistence adapters exist. Immutable ingestion evidence/candidates/decisions and canonical
-provider-link/redirect/lineage migrations plus their PostgreSQL adapters also exist. A disposable
-Search suggestion migration owns short-lived sessions and impressions plus a replaceable Discovery
-Projection with text, spatial, and bounded-cleanup indexes. It stores no personal library state and
-does not make displayed candidates canonical. A disposable capture migration and maintenance path
-retain audit metadata while physically deleting expired encrypted artifacts from a private volume.
-A separate Fulfillment migration owns Provider Identity별 공동 job, 회원별 intent, fenced attempt와
-`enriching` progress를 추가하며 Ingestion이 Places·Library table을 직접 조회하지 않는 module 경계를
-유지한다.
-Resolution은 별도 schema에서 Provider Identity별 최신 raw-preserving comparison representation과
-append-only Match Assessment를 소유한다. text·location·phone·website 후보 index는 bounded 비교만
-지원하며 assessment에 Canonical mutation 권한을 주지 않는다.
-Versioned shadow Place Cluster Proposal은 header, Provider member, supporting assessment 관계를 별도
-table로 정규화한다. Provider별 열은 read projection에서만 동적으로 만들며 저장 schema에는 없다.
-Library/Visits/Writing의 member-scoped 목록은 owner schema의 bounded keyset index와 별도 query
-Interface를 사용한다. Visit 내부 fingerprint/evidence와 Writing 전체 본문은 목록 projection에
-포함하지 않는다.
-A disposable two-runtime rehearsal verifies database-level backup,
-isolated restore, credential rotation, spatial contract recovery, and matching browser-session key
-recovery. No Place application process is connected to a provisioned database.
+## 먼저 읽을 문서
+
+### [Migrations](migrations.md)
+
+DB role, Migration 실행, 주요 Schema 변화 원칙을 설명합니다.
+
+### [Canonical Place](../domain/canonical-place.md)
+
+장소 identity와 merge/split/retire 규칙을 설명합니다.
+
+### [Ingestion / Resolution](../domain/ingestion-and-resolution.md)
+
+Provider 관측을 어떻게 후보와 검토 근거로 보존하는지 설명합니다.
+
+### [Personal Library](../domain/personal-library.md)
+
+Collection, Tag, Rating 같은 개인 데이터를 설명합니다.
+
+## 기본 데이터 경계
+
+```text
+Provider / Import
+-> Source Observation
+-> Candidate / Resolution evidence
+-> Canonical Place
+-> Public Search/Profile projection
+
+Member
+-> Collection / Tag / Rating / Visit / Writing
+```
+
+Provider가 준 값이 바로 Canonical truth가 되지 않습니다.
+개인 별칭이나 Note도 공용 장소 정보로 승격하지 않습니다.
+
+## Schema 소유권
+
+각 Backend Module이 자기 Schema를 소유합니다.
+
+다른 Module의 Table을 직접 읽거나 수정하지 않습니다.
+필요한 데이터는 공개 Interface나 versioned projection으로 전달합니다.
+
+대표 Owner:
+
+- `access`: 회원과 권한
+- `places`: Canonical Place identity
+- `ingestion`: Source Observation과 Import 상태
+- `resolution`: 장소 동일성 근거
+- `library`: Collection/Tag/Rating
+- `visits`: 방문 이력
+- `writing`: Note/Entry
+- `profiles`: Public Profile
+- `search`: 검색용 projection
+- `transfers`: Provider import/export 계획
+
+정확한 Table 목록은 Migration이 정본입니다.
+문서에 다시 복제하지 않습니다.
+
+## 변경 불가능한 근거
+
+다음 자료는 원칙적으로 append-only 또는 immutable evidence입니다.
+
+- Source Observation
+- Resolution decision/assessment
+- Audit event
+- Writing revision
+- Visit occurrence
+- Publication/Import provenance
+
+현재 Projection과 과거 Evidence를 구분합니다.
+현재 값을 바꾼다고 과거 근거를 다시 쓰지 않습니다.
+
+## Public과 Private
+
+Public projection은 명시적으로 허용된 field만 포함합니다.
+
+개인 데이터가 Public Place/Profile/Collection 응답에 섞이지 않게 합니다.
+
+예:
+
+- Personal Rating
+- Private Tag
+- Visit
+- Private Note
+- Provider credential
+- 내부 Evidence ID
+
+## DB 권한
+
+Migration role과 Runtime role을 분리합니다.
+Runtime role이 DDL이나 Migration history를 수정하지 못해야 합니다.
+
+운영/개발 DB 수명주기는 [Database runbook](../operations/database-runbook.md)을 따릅니다.

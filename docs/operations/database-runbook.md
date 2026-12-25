@@ -1,45 +1,141 @@
-# Database runbook
+# Database 운영
 
-ADR 0004 records that the Infra PostGIS gate was unavailable and selects the Place-owned physical
-runtime. `deploy/database-runtime.json` and `deploy/compose.database.yml` are source-only inputs; they
-do not authorize production startup or application connection.
+곳곳간은 현재 Place-owned PostGIS Runtime을 사용합니다.
 
-Before activation, provision every distinct secret file named by `deploy/database-runtime.json`, then
-run `npm run database:prepare --workspace @place/backend` from an operator boundary that can read
-those files. The command verifies it is connected to database `place` under `place_admin`, refuses to
-adopt unmarked migration/runtime roles, installs PostGIS and `pg_trgm` under administrator ownership, and runs
-ordered migrations under `place_owner`. It is idempotent but is never an HTTP/Worker startup hook.
+정본 배포 입력:
 
-## Legacy upgrade checks
+- `deploy/database-runtime.json`
+- `deploy/compose.database.yml`
 
-Before upgrading an older member database, retain a protected backup and check the explicit
-Collection reconciliation gate in `000035`. Never discard unfiled saved places to pass it.
-`000049` originally attempted to clear legacy connection references before removing their old
-NOT NULL/primary-key constraints; existing imported rows reproduced PostgreSQL `23502` even though
-connected-account fixtures passed. Its unapplied upgrade path now changes constraint order within
-the migration transaction, preserving the final constraints and account-unknown provenance.
-Use [`migration-legacy-upgrade.test.mjs`](../../backend/tests/integration/transfer-operations/migration-legacy-upgrade.test.mjs)
-to verify both source kinds, retained identifiers/data and the absence of invented connections in a
-disposable database. Do not replay an already applied migration or manually bypass its checks.
+이 파일이 있다고 Production DB가 자동으로 활성화되는 것은 아닙니다.
 
-Inject `PLACE_DATABASE_TEST_HOST`, then run `npm run test:database` to reproduce the disposable
-PostGIS contract test. It proves a repeated preparation succeeds, `place_app` can use intended DML,
-cannot perform DDL, alter table ownership, or modify migration metadata, and the spatial query plan uses
-`canonical_places_location_gist`. 로컬 검색 suite는 대표 데이터에서 text `gin_trgm_ops`,
-geometry GiST, taxonomy array GIN plan과 회원 격리도 검증한다. The same test exercises access bootstrap/resolution, last-owner
-protection, stale-write conflict, malformed-ID non-disclosure, and role-change/audit rollback through
-the module interface. It also proves two Web pools share encrypted browser-auth state, consume a login
-transaction once, restore/logout a session across instances, and cannot update session rows directly.
-The repository now provides a disposable database-level recovery proof:
+## DB 준비
+
+배포가 먼저 Manifest에 선언된 Secret 파일을 준비합니다.
+
+그다음 Operator 경계에서 실행합니다.
+
+```powershell
+npm run database:prepare --workspace @place/backend
+```
+
+이 명령은 다음을 확인합니다.
+
+- 대상 DB 이름이 `place`인가
+- 관리자 역할이 `place_admin`인가
+- Migration/Runtime role이 예상한 소유권인가
+- PostGIS와 `pg_trgm`을 관리자 권한으로 준비할 수 있는가
+- Migration을 `place_owner`로 적용할 수 있는가
+
+Runtime 시작 과정에서 자동 DDL을 실행하지 않습니다.
+
+`place_app`은 Runtime DML만 사용합니다.
+Schema, ownership, migration metadata를 바꾸지 못해야 합니다.
+
+## Migration 원칙
+
+이미 적용한 Migration 파일을 수정하지 않습니다.
+새 변경은 다음 번호의 Migration으로 추가합니다.
+
+Migration의 정본은 `backend/migrations/`입니다.
+이 문서에 모든 Migration 내용을 반복하지 않습니다.
+
+Legacy DB는 각 Migration의 명시적 Reconciliation Gate를 통과해야 합니다.
+Gate를 통과시키려고 사용자 데이터를 삭제하거나 Constraint를 수동 우회하지 않습니다.
+
+## Legacy Collection 전환
+
+Migration `000035`는 기존 저장 장소를 Collection membership 기준으로 전환하는 Gate를 포함합니다.
+
+분류되지 않은 legacy 장소가 남아 있으면 자동으로 임의 Collection에 넣지 않습니다.
+먼저 사용자 의도에 맞게 정리합니다.
+
+## Legacy Import Migration
+
+과거 `000049` Upgrade 경로에서 기존 Import row와 NOT NULL/PK Constraint 순서가 충돌한 문제가 있었습니다.
+
+현재 회귀는 다음을 확인합니다.
+
+- Source kind 보존
+- 기존 identifier/data 보존
+- 없는 Connection을 새로 만들지 않음
+- Constraint 전환 순서가 안전함
+
+검증 위치:
+
+```text
+backend/tests/integration/transfer-operations/migration-legacy-upgrade.test.mjs
+```
+
+이미 적용된 Migration을 다시 실행하거나 수동으로 history를 고치지 않습니다.
+
+## Disposable DB 검증
+
+Test-owned PostgreSQL host를 명시합니다.
+
+```powershell
+$env:PLACE_DATABASE_TEST_HOST='<test-owned-host>'
+npm run test:database
+```
+
+이 검사는 실제 PostGIS DB에서 다음을 확인합니다.
+
+- 반복 prepare의 멱등성
+- Runtime role의 필요한 DML
+- DDL 거부
+- Ownership 변경 거부
+- Migration metadata 변경 거부
+- 필요한 Spatial/Text index 사용
+- Membership/Owner 동시성 규칙
+- Browser Auth 암호화 상태의 여러 Pool 공유
+
+Test 통과는 운영 Backup/Restore 준비를 대신하지 않습니다.
+
+## Backup / Restore 검증
+
+Repository는 Disposable DB 수준의 Recovery 검증을 제공합니다.
 
 ```powershell
 $env:PLACE_DATABASE_TEST_HOST='<test-owned-host>'
 npm run test:database-recovery
 ```
 
-The command emits one `place-database-recovery-evidence.v1` document only after rotated credentials,
-isolated database contents, PostGIS/index/data restoration, runtime DDL denial, encrypted dump
-contents, and protected-key session recovery pass. It always removes its two containers and temporary
-files. Before activation, operators still define encrypted off-host storage, retention, restore
-frequency, ownership, alerting, and an environment-specific recovery record. Never run DDL from the
-runtime process.
+성공하면 `place-database-recovery-evidence.v1` 형태의 검증 결과를 만들 수 있습니다.
+
+확인하는 것:
+
+- Credential rotation
+- 격리된 Restore DB
+- PostGIS/index/data 복구
+- Runtime DDL 거부
+- Dump 안 민감 자료 처리
+- 올바른 key를 사용한 Browser Session 복구
+
+검증용 Container와 임시 파일은 종료 뒤 정리합니다.
+
+## 운영 전 추가 조건
+
+실제 활성화 전에는 환경별로 다음을 정해야 합니다.
+
+- 암호화 Off-host Backup 위치
+- Backup 주기
+- Retention
+- Restore 주기
+- 복구 Owner
+- RPO/RTO
+- Alert
+- 실제 Recovery 기록
+
+Source-only test 결과를 운영 DR 완료로 표시하지 않습니다.
+
+## 금지 사항
+
+- Runtime process에서 DDL 실행
+- Production DB에 직접 Migration 실험
+- 적용된 Migration 수정
+- Backup 없이 Legacy Gate 우회
+- 다른 제품 DB와 Cross-service join
+- Secret 값을 Git/일반 로그에 기록
+
+DB 구조와 Migration 번호의 현재 목록은 Source가 정본입니다.
+운영자는 이 문서의 수명주기 원칙과 실제 Migration 검증을 함께 사용합니다.

@@ -1,7 +1,7 @@
 # Reference audit
 
-The accepted structural references and rejected prototype traits are recorded in
-`../../../plans/place-platform-ui-design-brief.md`. Use that source for provenance and links.
+Current implementation-facing choices are owned by [Member Web design](../../apps/web/DESIGN.md).
+The dated observations below explain retained and rejected reference traits; they are not a current implementation status.
 
 Retain a calm product shell, map/list coordination, personal metadata distinct from provider data,
 and responsive navigation. Reject generic rounded-card grids, decorative gradients, emoji icons,

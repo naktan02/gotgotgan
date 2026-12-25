@@ -1,10 +1,27 @@
-# Playwright E2E
+# Playwright E2E 안내
 
-The repository pins `@playwright/test` and its browser set. `PLACE_WEB_E2E_BASE_URL` supplies the
-test-owned address. Desktop and mobile projects both explicitly use Chromium, validate the responsive
-shell, and own reviewed Windows and Linux screenshot baselines. CI retains Playwright reports,
-actual images, diffs, and traces on failure. Each user-visible milestone adds success, denial, loading, empty, error, and recovery paths
-that it actually introduces.
+곳곳간 Web은 저장소가 고정한 Playwright와 Browser 버전을 사용한다.
+Desktop과 Mobile 화면을 모두 확인한다.
+
+과거 Stage별 Test 개수와 Screenshot 이력은 Git과 Test 결과가 정본이다.
+이 문서에는 현재 지켜야 할 E2E 기준만 남긴다.
+
+## 기본 실행 원칙
+
+테스트 주소는 `PLACE_WEB_E2E_BASE_URL`로 넣는다.
+
+E2E가 확인하는 것:
+
+- 실제 Web Route
+- Browser 상태 변화
+- Loading / Empty / Error / Recovery
+- Desktop / Mobile Layout
+- Keyboard와 Focus
+- Browser에 민감정보가 나오지 않는지
+
+Fixture 성공을 실제 Provider, Identity, Gateway와 지도 서비스의 운영 연결 성공으로 해석하지 않는다.
+
+## Linux 자동 검사
 
 Linux 전체 CI는 [검사 진입점](../../ci/check.py)이 소유하는 격리 작업 공간에서 먼저 두 운영 빌드를
 검증한 다음, [E2E 실행기](../../scripts/run-e2e.mjs)가 사용이 끝난 `.next` 출력만 정리하고 개발 서버를
@@ -17,188 +34,285 @@ Linux 전체 CI는 [검사 진입점](../../ci/check.py)이 소유하는 격리 
 DB 모듈이 Edge로 들어가지 않게 한다. [Next의 런타임별 import 안내](https://nextjs.org/docs/app/guides/instrumentation)도
 이 조건문 형태를 사용한다. E2E 시작 시 실제 서버의 상태 확인이 이 컴파일 경계를 검증한다.
 
-## 현재 프론트엔드 완료 기준 (2026-09-05)
+## Screenshot 기준
 
-현재 지도 중심 화면 구조는 아래 과거 단계의 패널 설명과 테스트 개수보다 우선한다.
-데스크톱은 아이콘 아래 작은 글씨가 있는 고정 메뉴를, 모바일은 햄버거 메뉴 대신 고정 하단
-내비게이션을 사용한다. 설정 E2E는 현재 페이지 링크를 확인하고, 제품 내비게이션을 숨기지 않은 채
-패밀리 서비스 그룹만 독립적으로 펼치고 접는다. 설정 탭의 방향키·Home·End 이동은 유지한다.
-공통 헤더에는 전역 검색 입력을 두지 않는다.
+Windows 기준 이미지는 Windows Chromium에서 만든다.
+Linux 기준 이미지는 고정된 Linux Chromium 환경에서 따로 만든다.
 
-내 곳곳간은 Collection 목록부터 표시한다. Collection의 장소 목록과 선택한 장소 상세는 같은
-작업 패널을 교체하며, 접기 동작은 작업 상태를 보존하면서 지도를 넓힌다. 모바일에서도 작업 패널
-위에 지도가 보인다. 현재 fixture는 검색·필터 범위, 제한된 필터 후보, 뒤로 가기 상태, 지도와 목록의
-일치 여부를 검증한다. 실제 공급자 데이터나 거리 지도 타일의 가용성을 입증하지는 않는다.
-공개 Collection과 둘러보기 상세도 지도를 가리는 별도 열을 추가하지 않는다.
+다른 OS Screenshot을 복사해 이름만 바꾸지 않는다.
 
-설정 스크린샷 검증 대상은 공유 링크 배치 검토(데스크톱·모바일), 좁은 화면의 배치 검토와 목적지
-매핑 검토, 격리된 원격 로그인 베타(데스크톱·모바일)다. 기준 이미지를 승인하기 전에 헤더, 고정
-메뉴·하단 내비게이션, 내부 스크롤, 조작 요소의 가독성, 명확한 연동 준비 중 상태를 검토한다.
-Windows 기준 이미지는 Windows Chromium으로, Linux 기준 이미지는 버전이 고정된 Playwright
-Linux Chromium 이미지로 생성한다. 다른 운영체제의 이미지를 복사하거나 이름만 바꾸지 않는다.
-각 운영체제의 실제 캡처를 검토한 뒤 `--update-snapshots` 없이 같은 테스트를 다시 실행한다.
-이 수집 fixture는 원격 로그인 화면을 열지 않으며 공급자 연동 성공을 입증하지 않는다.
+기준 이미지를 갱신할 때 먼저 실제 화면을 검토한다.
+그 뒤 `--update-snapshots` 없이 다시 실행해 같은 결과가 나오는지 확인한다.
 
-### Linux에서 Windows 개발 서버를 검증할 때의 주의사항
+주요 화면 크기:
 
-2026-09-05 기준 이미지 생성 중 Linux에서 Windows Next 개발 서버를
-`http://host.docker.internal:<port>`로 열면 HTML은 200이지만 개발용 스크립트 청크는 403으로
-거부되는 것을 확인했다. 이 HTTP origin에서는 보안 컨텍스트용 `crypto.randomUUID`도 없었다.
-제품 보안 설정을 완화하지 않고, 컨테이너 내부 loopback 프록시로 테스트 전용
-`http://127.0.0.1:<port>` origin을 유지했다. 프록시는 HTTP와 WebSocket upgrade를 모두 전달해야
-한다. HTTP만 전달하면 모든 JavaScript 응답이 200이어도 개발용 HMR 연결을 기다리며 hydration이
-멈췄다. 결정적인 확인 항목은 HTML·청크 요청 성공, WebSocket upgrade 성공,
-`isSecureContext === true`, hydration 이후 fixture 기반 설정 화면 표시다. 같은 경로에서 버전이
-고정된 Linux Chromium 테스트를 실행하고, 업데이트 모드 없이 Linux 자체 기준 이미지와 비교한다.
-프로덕션 standalone 검증에는 HMR 전달이 필요하지 않다.
+- 1440 × 900
+- 1280 × 800
+- 390 × 844
+- 360 × 800
 
-목적지 매핑 캡처는 문서 전체에 영향을 주는 `scrollIntoView({ block: 'start' })` 대신 설정 소유
-컨테이너만 스크롤한다. 테스트는 공통 헤더가 화면 영역 안에 남아 있는지도 확인한다.
+모든 화면에 모든 크기를 강제하기보다
+해당 기능의 Desktop/Mobile 동작을 확인할 수 있는 대표 크기를 사용한다.
 
-Stage 7 브라우저 UI E2E는 test-owned BFF fixture로 connection 목록, import 시작, partial progress,
-cancel/resume, duplicate/incomplete review를 desktop/mobile에서 검증한다. 첫 review 응답을 의도적으로
-실패시킨 뒤 같은 command ID로 재시도하며, request에 token/profile/cookie/secret이 없음을 확인한다.
-이는 live Provider 수집 증거가 아니다. 별도 opt-in Playwright acquisition smoke는 일반 E2E와
-분리하고 전용 test account/profile만 사용하며 아직 integration-gated다.
+## 현재 Shell 기준
 
-Member Connector의 Chromium·Firefox Manifest V3 build 검사는 Playwright E2E가 아니다. imports
-Playwright는 가짜 확장을 page에 설치해 probe → permission 준비 → grant → progress → `importBatchId`
-완료 전환을 desktop/mobile에서 검증한다. 실제 산출물을 test-owned Place/Provider origin에 설치해
-background → NAVER session → capture → 공개 BFF receipt를 검증하는 live E2E는 별도 gate다.
-Chrome·Edge·Whale이 공유하는 Chromium 산출물도 각 브라우저 실설치 smoke를 따로 기록하며, 특히
-Whale은 이 evidence 전까지 `integration-gated`다.
+Desktop:
 
-같은 Import E2E는 `enriching` batch/item을 desktop·mobile에서 저장 준비 상태로 표시하고,
-create/link/skip 검토 control이 노출되지 않는지도 검증한다. 저장된 item은 Source List·Item·Provider
-Place ID, `상세 대기`, NAVER·Google Maps·카카오맵 열기 링크를 표시한다. fixture가 이후
-`needs-review`로 전환되면 기존 동일 command 재시도와 검토 흐름을 계속 실행한다.
+- 왼쪽 고정 Navigation
+- 지도와 작업 Panel
+- 필요한 곳의 내부 Scroll
 
-The E2E launcher injects the contract-owned active family-navigation test fixture when the caller has
-not supplied one. The fixture uses reserved example destinations and is test evidence only; it does
-not declare a real family service or active integration.
+Mobile:
 
-Source-only OIDC denial E2E verifies that start, callback, and logout fail closed while the runtime
-is inactive, that problems are safe and correlated, and that logout rejects GET. This does not claim
-an active Identity or Gateway flow. When activated, Playwright must additionally cover the
-public-path success flow, refresh/expiry, missing or
-replayed transaction, unmapped membership, suspended membership, and sanitized provider failure
-through the public Gateway path; browser assertions must prove that no token or internal endpoint is
-observable.
+- 하단 Navigation
+- Drawer / Sheet
+- 지도와 목록을 작은 폭에 억지로 동시에 압축하지 않음
 
-Source-only membership denial E2E likewise verifies that current-consent and onboarding browser
-routes return hardened correlated 503 problems while the server runtime is inactive and that their
-opposite HTTP methods are not exposed. Unit boundary tests separately prove that onboarding takes
-the access token from the server session, uses a fixed backend endpoint, and excludes it from the
-browser response.
+공통 Header에 기능별 검색창을 무조건 넣지 않는다.
+검색과 Filter는 해당 작업 Panel이 관리한다.
 
-The same test verifies `/readyz` remains healthy when those optional integrations are explicitly
-disabled. Production readiness denial and recovery are covered at the Web process interface; a full
-public-path success E2E remains gated on provisioned Identity and Gateway.
+## Linux에서 Windows 개발 서버를 볼 때
 
-Backend HTTP interface tests cover current-consent projection, onboarding creation, idempotent
-existing-member resolution, missing bearer evidence, unsupported browser authority fields, malformed
-JSON, stale consent, and sanitized persistence failure. They also cover the authority-management
-success boundary and unauthorized target non-disclosure. Browser Playwright onboarding success
-remains integration-gated until a test composition can exercise a complete provisioned Identity
-session through Gateway.
+Windows 개발 서버를 Container/Linux Browser에서 직접 열면
+개발용 Script와 Secure Context가 다르게 동작할 수 있다.
 
-Stage 4 Playwright는 Web process 옆에 test-owned 공개 Backend를 실행한다. desktop과 mobile
-Chromium은 실제 Web server 경계를 통해 unlisted Collection과 public Entry를 표시한다. 공개되지
-않은 identifier는 membership이나 Rating data 없이 동일한 안전한 404를 반환하는지 확인한다.
-fixture는 계약을 따르는 개인 데이터만 포함하며 provider 또는 authentication 우회가 아니다.
+제품 보안 설정을 완화해서 해결하지 않는다.
+필요하면 Test Container 안에서 loopback proxy를 사용해
+Browser가 `127.0.0.1` Origin으로 보게 한다.
 
-Personal Library Playwright는 저장·가고 싶음·Personal Rating의 목표 상태 command가 직전
-`preferencesUpdatedAt`을 연쇄적으로 사용하고, 저장 해제 후 saved 목록이 갱신되는 흐름을 desktop과
-mobile에서 검증한다. stale 409에서는 사용자의 의도를 자동 재적용하지 않고 최신 상태를 다시 읽는
-것과 적용 후 응답 유실에서는 같은 command ID로 재시도하는 것도 확인한다. 이 fixture는 member ID,
-bearer token, Provider payload를 browser command에 포함하지 않는다.
+개발 서버 HMR을 쓰는 경우 Proxy는 HTTP뿐 아니라 WebSocket upgrade도 전달해야 한다.
 
-Library 관리 E2E는 private Collection 생성·삭제, Collection/Tag 이름 변경, Tag 생성·삭제,
-Collection Place 이웃 순서 이동·제거, 관리 후 탐색 화면의 최신 목록, 응답 유실 후 동일 management
-command ID/payload 재전송을 desktop/mobile에서 검증한다. 화면은 Provider 원본 목록을 바꾸지 않는다는
-문구를 함께 노출한다.
+확인할 것:
 
-Stage 11A E2E는 같은 관리 화면에서 private→unlisted→public→private 전환, 공유 링크 유지와 해제,
-private metadata 비노출 안내를 desktop/mobile에서 검증한다. 공개 Collection 화면은 Place 순서만
-private target으로 복사하는 browser command를 보낸다. Web 단위 테스트는 결과를 잃고 재시도해도
-command ID와 target Collection ID가 바뀌지 않는지 별도로 확인한다. 이 단계의 focused Library
-suite는 32개 desktop/mobile case이며 전체 root Playwright는 62개 case다.
+- HTML 200
+- JS chunk 로드
+- WebSocket upgrade
+- 필요한 Secure Context
+- hydration 완료
 
-Stage 11B 공개 화면 E2E는 장소명·지역·primary Taxonomy와 projection 준비 중 상태를 함께 검증하고,
-내부 UUID가 장소 표시값으로 렌더링되지 않는지 확인한다. 이 보강은 기존 publication lifecycle/copy
-case 수를 늘리지 않고 같은 desktop/mobile 흐름의 공개 페이지 assertion을 강화한다.
+Production standalone 검증에는 HMR 연결이 필요하지 않다.
 
-Stage 11C 공개 화면 E2E는 전체 51개 중 첫 50개 목록만 server render된 상태에서 51번째 Place가
-목록에는 없지만 독립 지도 marker에는 나타나는지 검증한다. 이어 읽기 뒤에는 `51개 불러옴`과 마지막
-Place row가 보이고, private Rating·Tag·Visit·Writing은 계속 나타나지 않아야 한다. 이 fixture와
-deterministic renderer는 live 지도 연결 증거가 아니다.
+## 로그인과 Membership
 
-Stage 11D 공개 화면 E2E는 목록 제목 선택 전에는 상세 요청이 없고, 선택 뒤 bearer evidence 없는
-`/api/public/places/{placeId}` 경계로 이름·Taxonomy·좌표가 표시되는지 desktop/mobile에서 검증한다.
-같은 화면에는 Personal Rating·저장·Visit·Note가 나타나지 않아야 하며 Web 단위 테스트는 Backend가
-`personalState`를 섞은 200 응답을 보내도 공개 상세 계약이 거부하는지 확인한다.
+Source-only 상태에서는 인증 Runtime이 꺼졌을 때 안전하게 거절되는지 확인한다.
 
-Stage 11E1 E2E는 desktop/mobile에서 프로필 최초 생성, 고정 Handle, 공개 프로필 링크를 검증한다.
-익명 `/people/{handle}`은 첫 public Collection과 cursor 다음 page를 표시하지만 기존 unlisted
-Collection과 membership identifier는 표시하지 않는다. 공개 프로필 BFF의 `X-Robots-Tag`와 프로필,
-Collection, Writing HTML의 robots noindex도 함께 검사한다. test Backend는 익명 Profile 요청에
-Authorization header가 있으면 실패하도록 해 server-side bearer 누출을 탐지한다.
+실제 Identity/Gateway 연결이 준비된 뒤에는 별도 E2E에서 확인한다.
 
-Stage 11E2B3 E2E는 desktop/mobile에서 owner Notice acknowledge와 categorized appeal을 검증한다. 첫
-appeal 응답을 503으로 유실시킨 뒤 같은 UUID와 payload로 재시도하며 browser request에 member, role,
-operator, token이나 free text가 없는지 확인한다. 성공 뒤 pending projection을 다시 읽고 appeal 입력이
-사라지는지도 검증한다. reviewer 운영 화면과 active delivery는 이 suite의 범위가 아니다.
+- 로그인 성공
+- callback
+- Session refresh / expiry
+- 재사용된 transaction 거절
+- Membership 없음
+- 정지된 Membership
+- 안전한 Provider 오류
+- Browser에 token과 내부 endpoint가 없는지
 
-Visit E2E는 같은 Place의 반복 방문이 서로 다른 불변 occurrence로 쌓이고 bounded history와 Place
-summary가 갱신되는지 desktop/mobile에서 검증한다. 첫 기록 응답을 유실시킨 경우에는 새 ID를 만들지
-않고 동일 Visit ID와 payload를 재전송한다. focused Personal Library suite는 두 browser project에서
-Visit 단계 기준 20개 case를 실행하며 browser request에 evidence나 member ID를 넣지 않는다.
+Unit Test의 fake token 성공을 실제 OIDC 성공으로 보지 않는다.
 
-Private Note E2E는 Place-filtered bounded page, 생성·수정, 명시적 unsaved 상태, 응답 유실 후 동일
-command 재전송, optimistic version conflict에서 초안 보존과 명시적 최신 내용 교체를 desktop/mobile에서
-검증한다. Entry·visibility·publication·member authority는 browser command에 없으며 Note 추가 후 focused
-Personal Library suite는 26개 case다.
+## 홈 Search
 
-Stage 7.14는 focused Personal Library suite를 28개 desktop/mobile case로 확장한다. desktop은 Place
-목록·선택 상세·결정적 지도가 함께 보이고 marker 선택이 같은 상세 state를 바꾸는지 검증한다.
-mobile은 목록과 지도가 동시에 축소되지 않고, marker 선택이 전체 폭 상세로 전환되며 목록 복귀 시
-선택 행에 keyboard focus가 돌아오는지 검증한다. 기존 preference, management, Visit, Note,
-organization case도 새 panel 전환을 통해 계속 실행한다.
+Search E2E에서 확인할 것:
 
-Stage 7.16은 focused Search suite를 16개 desktop/mobile case로 확장한다. canonical 결과를 선택하면
-공유 `PersonalPlaceDetail`이 Place detail을 읽고 익명 공개 상세에는 로그인 동작을, 회원 overlay에는
-내 상태, 내 분류, Visit, private Note 기능을 표시한다.
-이어 Provider 결과를 선택하면 개인 기능이 사라지고 Provider 원문 링크만 남으며 canonical Place detail
-요청이 추가로 발생하지 않는지 검증한다. 기존 Search 상태 screenshot은 변경된 canonical 상세를 각
-운영체제의 Windows/Linux Chromium에서 다시 생성하고 검토한다. Library의 28개 case도 같은 공유
-상세 module을 통해 계속 통과해야 한다.
+- debounce
+- 이전 요청 취소
+- 목록과 Marker 선택 동기화
+- `이 지역 검색` 같은 명시적 bounds 검색
+- Taxonomy Filter
+- Cursor pagination
+- Mobile 목록/지도 전환
+- partial / loading / empty / error / retry
+- 개인 정보 비노출
 
-Stage 7.17은 focused Personal Library suite에 desktop/mobile viewport-completeness case를 추가한다.
-목록 fixture가 첫 Place page만 반환해 두 번째 Place row가 없더라도 별도 map projection의 두 번째
-marker가 보이고 전체 represented count가 유지되는지 검증한다. PostGIS Library query test는 member
-격리, bounds, list limit과 무관한 represented count, projection 지연 count를 검증한다.
+Provider 결과가 섞이면 다음도 확인한다.
 
-가져온 Place의 공개 detail projection이 아직 `pending`이어도 desktop/mobile Library는 일반 오류로
-바꾸지 않는다. 기본 정보 대기를 표시하면서 내 상태, 내 분류, 반복 방문, private Note controls가
-모두 남는지 별도 fixture로 검증한다. 이 follow-up을 포함한 focused Library suite는 30개
-desktop/mobile case다.
+- 외부 결과를 Canonical Place처럼 표시하지 않음
+- Provider 출처 표시
+- 선택하기 전에는 상세 요청하지 않음
+- Provider Rating과 개인 Rating 구분
+- 사진 출처 표시
+- Browser에 Provider credential이 없음
 
-Stage 5 Playwright는 같은 공개 경계에 결정적인 Taxonomy/Search fixture를 연결한다. 입력
-debounce와 교체 요청의 실제 upstream 취소, 목록·마커 선택 동기화, 명시적 bounds 재검색,
-Taxonomy filter, cursor pagination, mobile 목록/지도 전환, partial·loading·empty·error·retry와
-개인 field 비노출을 직접 검증한다. 기본 화면은 1440x900, 1280x800, 390x844, 360x800을
-소유하고 partial/loading/error/empty/mobile-map 상태도 별도 screenshot으로 검토한다. 이 fixture와
-결정적 좌표 renderer는 live 지도/provider 연동 증거가 아니다.
+실제 Provider 호출은 기본 E2E와 Screenshot Test에서 사용하지 않는다.
+Opt-in live smoke로 따로 둔다.
 
-Stage 6는 같은 test-owned Backend에 provider-labeled Google 결과와 지연 상세 fixture를 추가한다.
-Playwright는 외부 결과가 canonical Place ID로 가장되지 않는 계약, source label과 원문 열기,
-선택 후에만 발생하는 detail 요청, provider rating과 사진 작성자 attribution, browser payload의
-credential 비노출을 검증한다. NAVER/Kakao raw response parser는 module fixture replay가 맡는다.
-실제 provider 호출은 blocking E2E와 screenshot baseline에서 금지하고 opt-in live smoke로만
-분류한다.
+## Suggestion
 
-Stage 6.5는 제출 검색과 분리된 입력 중 suggestion fixture를 추가한다. desktop/mobile Chromium은
-빠른 입력의 stale request 취소, 같은 이름의 후쿠오카/도쿄 지점 구분, 키보드 이동·선택,
-영문 표기 변형, 일부 provider 장애, 후보 없음 후 전체 검색 fallback, 반복 선택 기록을 실제 Web
-BFF 경계로 검증한다. browser payload에는 provider token/API key/cookie/profile이나 membership별
-검색 signal이 없어야 한다. fixture는 live provider나 실제 사용자 계정을 대신하지 않는다.
+입력 중 Suggestion과 제출 검색을 구분한다.
+
+확인할 것:
+
+- 빠른 입력에서 오래된 요청 취소
+- 같은 이름의 다른 지역 후보 구분
+- Keyboard 이동과 선택
+- 일부 Provider 장애
+- 후보 없음 뒤 전체 검색 fallback
+- 반복 선택 기록
+
+Suggestion Browser payload에 API key, Cookie, Profile과 Membership 내부 정보가 들어가면 안 된다.
+
+## Library
+
+Library E2E는 Collection-first 동작을 확인한다.
+
+- Collection 목록과 검색
+- Collection 생성·이름 변경·삭제
+- Place 추가·이동·제거
+- Tag 생성·이름 변경·삭제
+- Personal Rating
+- 목록과 지도
+- Marker 선택과 같은 상세 상태
+- Mobile에서 목록/지도/상세 전환
+- 목록으로 돌아왔을 때 Focus 복원
+
+응답을 잃은 멱등 Command는 같은 ID와 같은 payload로 재시도한다.
+
+Revision conflict에서는 사용자 변경을 자동으로 다시 적용하지 않는다.
+최신 상태를 읽고 선택하게 한다.
+
+## 가져온 Place와 Import
+
+Provider Import E2E에서 확인할 것:
+
+```text
+Provider 상태 확인
+  -> 권한 준비
+  -> Capture / Snapshot
+  -> Import progress
+  -> Review 또는 저장 준비
+  -> Library 반영
+```
+
+다음 상태를 구분한다.
+
+- 진행 중
+- 일부 완료
+- 취소
+- 재개
+- 상세정보 대기
+- 사용자 검토 필요
+- 완료
+
+Provider 상세정보가 아직 `pending`이어도
+이미 저장한 개인 상태와 Visit/Note 기능을 일반 오류로 바꾸지 않는다.
+
+실제 Extension 설치와 Provider 로그인 성공은 별도 live gate다.
+가짜 Extension E2E가 실제 Chrome/Edge/Whale 지원을 증명하지 않는다.
+
+## Visit
+
+같은 Place를 여러 번 방문하면 서로 다른 occurrence가 생겨야 한다.
+
+첫 요청 응답을 잃은 경우 새 Visit ID를 만들지 않고 같은 요청을 재사용한다.
+
+Browser Request에 내부 Evidence와 Membership ID를 직접 넣지 않는다.
+
+## Writing
+
+Note/Entry E2E에서 확인한다.
+
+- 목록
+- 생성
+- 수정
+- 저장하지 않은 변경 상태
+- 응답 유실 뒤 같은 Command 재사용
+- Revision conflict에서 Draft 보존
+- 명시적인 최신 내용 교체
+
+Browser가 내부 Authority와 Member ID를 직접 보내지 않는다.
+
+## 공개 Collection
+
+공개 화면에는 허용된 정보만 보여야 한다.
+
+확인할 것:
+
+- private / unlisted / public 전환
+- 공유 링크 생성과 해제
+- Place 순서
+- 공개 Place 상세
+- Pagination
+- 지도 Marker
+- 공개 Collection 복사
+
+나오면 안 되는 정보:
+
+- Personal Rating
+- Tag
+- Visit
+- private Writing
+- Membership ID
+
+목록 첫 Page에 없는 Place도
+지도 Projection에 포함돼 있다면 Marker와 전체 count가 유지되는지 확인한다.
+
+## Public Profile
+
+공개 Profile E2E에서 확인할 것:
+
+- Profile 생성
+- Handle 고정
+- 공개 Collection만 표시
+- Pagination
+- unlisted/private 정보 비노출
+- robots/noindex 정책
+- 익명 Request에 Authorization Header가 붙지 않음
+
+Notice와 Appeal E2E에서는
+응답 유실 뒤 같은 ID와 payload로 재시도하는지 확인한다.
+
+Browser가 role, operator ID와 자유 형식 내부 사유를 보내지 않는다.
+
+Moderator 운영 Queue는 일반 사용자 E2E와 분리한다.
+
+## 공개 Place 상세
+
+공개 Place 상세은 로그인 없이 읽는 별도 경계다.
+
+확인할 것:
+
+- 선택 전 상세 요청 없음
+- 선택 뒤 필요한 정보만 조회
+- Personal Library 정보 없음
+- Backend가 실수로 `personalState`를 포함하면 Web에서 거절
+
+로그인 사용자 상세와 공개 상세을 같은 Response로 섞지 않는다.
+
+## E2E Fixture 원칙
+
+Fixture는 실제 계약을 따라야 한다.
+하지만 Fixture 자체가 운영 연결을 증명하지 않는다.
+
+하지 않는 것:
+
+- 실제 Provider credential 사용
+- 실제 개인 계정 데이터 사용
+- 운영 DB 공유
+- 테스트를 위해 Browser 권한 우회
+- Screenshot만 보고 기능 성공 판단
+
+실제 Provider, OIDC, 지도와 Extension은 별도 opt-in 검증으로 둔다.
+
+## 실패 Artifact
+
+CI가 실패하면 필요한 범위에서 다음을 보존할 수 있다.
+
+- Playwright report
+- Screenshot
+- diff image
+- Trace
+
+Token, Cookie, 원본 Provider payload와 개인 데이터가 Artifact에 들어가지 않는지 확인한다.
+
+## 완료 판단
+
+새 사용자 기능은 최소한 다음 상태 중 실제로 생기는 것을 검증한다.
+
+- success
+- loading
+- empty
+- denial
+- error
+- retry / recovery
+
+UI Screenshot, DOM 동작, 권한 Test와 Backend 계약이 함께 맞아야 한다.
+Test 개수 자체를 완료 기준으로 사용하지 않는다.

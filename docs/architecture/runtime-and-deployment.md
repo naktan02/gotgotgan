@@ -1,103 +1,183 @@
-# Runtime and deployment
+# 실행 프로세스와 배포 구조
 
-The HTTP server is an always-available interactive runtime. The acquisition worker is a separate
-process from the same backend build and may be continuous, scheduled, or on demand. Process scaling
-does not change module ownership.
+곳곳간은 한 프로그램에 모든 일을 넣지 않는다.
+사용자 요청, 외부 수집, Import 반영과 유지보수 작업을 필요한 프로세스로 나눈다.
 
-Stage 7 Worker의 durable queue, lease/fencing, NAVER 승인 캡처 parser와 암호화 replay adapter는
-`source-only`다. `--check`는 이 capability와 live acquisition의 `integration-gated` 상태를 구분해
-출력한다. `--sweep-expired-captures`는 별도 1회 유지보수 명령으로, 보호된 DB URL·AES keyring,
-private capture volume과 bounded batch를 조립하고 종료 시 Pool을 닫는다. production Compose는
-이 명령만 opt-in `maintenance` profile로 선언한다. 실제 profile lifecycle과 Playwright acquisition
-설정이 없으므로 연결 계정 수집 Worker의 일반 startup은 계속 fail-closed다.
+## 현재 프로세스
 
-Provider Identity별 Materialization Worker는 PostgreSQL queue를 계속 claim하며 가져온 Source Snapshot을
-Canonical Place와 회원 Library에 반영한다. 이 Worker는 외부 Provider나 사용자 profile을 호출하지
-않으므로 Web·Backend와 독립된 내부 Compose process로 활성화한다. Provider 상세 상태와 후속 상세 Job은
-이 수명주기와 분리되어 있으며 실제 NAVER 상세 경로 관찰 전에는 활성화하지 않는다. 회원 PC Connector의
-NAVER 목록 수집 Adapter는 별도 browser artifact에 있으며 Worker나 Docker에 포함되지 않는다.
+| 프로세스 | 역할 |
+|---|---|
+| Member Web | 사용자 화면과 서버 Session |
+| Admin Web | 관리자 전용 화면 |
+| Backend HTTP | Places, Library, Search와 공개 API |
+| Materialization Worker | 승인된 Import를 Canonical Place와 Library에 반영 |
+| Acquisition Worker | 외부 Provider 수집 후보. 실제 운영 연결은 별도 검증 필요 |
+| Maintenance command | 만료 Capture 정리 같은 1회 작업 |
 
-회원 PC용 `member-connector`는 배포 Web/Backend/Worker나 Docker 수평 확장 단위가 아니다. 특정 확장
-프로그램을 필수 runtime으로 정하지 않고 실행 호스트 Adapter가 profile·창·network·memory 수명주기를
-소유한다. 완료·취소·실패 때 listener, 창, 요청과 메모리를 닫는다. 현재 WebExtension은 선택형
-source-only Adapter이며 2026-09-05 승인된 desktop shell은 NAVER 로그인·최소 목록 수집부터 구현한다.
-개발 중인 browser-control 프로젝트는 도입하지 않는다. 회원 기기
-산출물은 production Docker image나 Compose service가 아니다.
+프로세스를 나눠도 Module의 데이터 소유권은 바뀌지 않는다.
 
-서버 Docker build의 `npm ci`는 Web·Admin·Backend와 공유 계약/auth workspace만 선택한다.
-회원 기기 전용 Electron 의존성과 binary를 서버 build에 설치하지 않는다.
-이미 선언된 파일 의존성이 설치 시 존재하도록 build와 production dependency stage 모두 저장소의
-`vendor/` package artifact를 복사한다. 이 조치는 TraceForge 코드를 바꾸거나 상세 Worker를 활성화하지 않는다.
+## Backend와 Worker
 
-현재 WXT 기반 source는 Chromium Manifest V3와 Firefox Manifest V3 산출물을 결정적으로 만든다.
-Chromium 산출물은 Chrome·Edge·Whale이 공유하며 browser Adapter가 Whale을 Chrome보다 먼저 식별한다.
-이 build 결과는 Docker image에 포함하지 않는다. NAVER Adapter와 exact optional permission은
-source-only로 연결됐지만 실제 브라우저 설치·업데이트·서명·배포 수명주기는 아직 없다. Whale은
-실설치와 로그인된 session smoke 전까지 `integration-gated`다. 확장 background는 사용자가 NAVER
-가져오기를 시작한 동안에만 first-party request와 bounded 수집 메모리를 소유한다.
+Backend HTTP는 항상 요청을 받을 수 있는 프로세스다.
+Worker는 같은 Backend package를 사용하지만 별도 명령으로 실행한다.
 
-현재 visible Chrome context를 생성하는 login, redacted observation, bounded local collection은 확장
-이전의 source-only 진단 CLI다. 전체 저장목록 결과는 메모리에서 폐기되고 합계만 출력한다. 전용
-profile의 로그인 성공은 제품 완료 조건이 아니며 Playwright 진단·fixture/replay·E2E·통제된 fallback으로
-유지한다. Extension capture Adapter, Web의 grant/capture BFF route와 Backend
-`/v1/connector-grants`·`/v1/connector-captures` 수신 endpoint는 source-only로 연결됐다. Backend HTTP
-프로세스가 짧은 수명 grant와 캡처 수신을 소유하고 암호화 capture volume을 maintenance sweep과
-공유한다. 이 경로는 별도 acquisition Worker를 깨우지 않고 ImportBatch·ImportItem·Materialization intent를
-직접 영속화한다. 활성 Materialization Worker가 이를 private Collection에 반영한다. 실제 Whale/NAVER
-session smoke와 Provider 상세 Job은 integration-gated다.
+Materialization Worker는 이미 저장된 Snapshot을 처리한다.
+외부 Provider에 직접 로그인하지 않는다.
 
-The source-only runtime exposes local health/readiness scaffolds and the Stage 2 shell/access code.
-Gateway, Identity, provider, map, family navigation, and AI delivery states remain `not-integrated`
-or `integration-gated` as routed in the workspace plan. The Place-owned physical PostGIS runtime is
-declared source-only and is not yet connected to a deployed Web, backend, or worker environment. A
-source-only backend production composition now creates one bounded Pool, installs the access
-PostgreSQL adapter and OIDC verifier, registers all access transports, and owns readiness/close. It
-is selected only by explicit process mode with complete protected configuration. A source-only Node
-instrumentation hook can explicitly enable the Web OIDC composition, readiness-check
-its bounded database pool before server readiness, schedule bounded cleanup, and close it on process
-signals. Reviewed browser auth routes consume that runtime. Membership BFF routes use an independently
-activated stateless backend client plus the auth session interface and fail closed if either required
-runtime is absent. No active external route or provisioned Identity flow is implied.
+Provider 상세정보 수집도 별도 Job으로 처리한다.
+개인 Library 저장이 이 Job 완료를 기다리게 하지 않는다.
 
-Backend production composition also adds an official provider source only when that provider's
-complete HTTPS endpoint/secret-file/timeout group is present. The local search source remains
-independent, so a provider timeout or throttle cannot make personal search unavailable. Provider
-credentials never enter Web configuration or payloads. Omitted groups are disabled; partial groups
-fail startup. The acquisition Worker remains `not-integrated` and no browser profile lifecycle is
-created by this HTTP-only stage. Web Import BFF readiness is independently activated and checks the
-fixed internal Backend origin without exposing it to the browser.
+## Acquisition Worker
 
-`deploy/application-runtime.json` fixes member Web as the only public Gateway-facing process and
-Admin Web as a separate restricted Gateway candidate. Backend and Worker remain internal; browsers
-cannot select or call Backend directly. Admin Web is not a conditional view inside member Web: it is
-an opt-in sibling container in the same `place` Compose project and default network. The Compose base
-publishes no host ports, `compose.local.yml` adds explicit standalone ports, and the production
-overlays mount symbolic secret/config roles and the Place data network without embedding an address
-or credential.
+외부 계정의 실제 수집 Worker는 아직 모든 운영 조건이 준비된 상태가 아니다.
 
-One digest-pinned multi-stage Dockerfile produces separate `web-runtime`, `admin-web-runtime`, and
-`backend-runtime` targets. The worker uses the backend image with a different command. Local Compose
-alone owns those build targets. The port-free base and production overlays consume injected
-immutable image coordinates, while the deployment planner binds Web, Admin Web, and Backend to one
-source revision and rolls back all three together while preserving the database. Compose requires
-every host and port from deployment configuration. Worker `--check` stays in the verification
-profile. Legacy source-snapshot place fulfillment and approved v2 transfer materialization run as
-separate containers from the same backend image, so their queues, restart and scaling remain
-isolated. Legacy encrypted capture-file cleanup is an operator-invoked maintenance profile; the v2
-transfer worker separately expires database-backed connector grants/captures and outbound receipts
-before claiming approved materialization. Neither path activates live acquisition.
-The producer release declaration binds those three targets and six process roles to one
-`place@<commit>` revision while retaining `source-only` deployment state. The manual release
-workflow owns GHCR publication, BuildKit SBOM/provenance extraction, published-platform-digest
-smoke, and the checksum-bound release record. It has no promotion or environment authority.
-Existing commit tags are immutable checkpoints: a retry verifies any existing image before building
-only the missing image, then regenerates evidence for the complete release unit.
+필요한 조건:
 
-Admin authentication does not reuse member Web state. `PLACE_ADMIN_*` OIDC configuration, the Admin
-client secret, Admin encryption keyring, callback, cookies, and session namespace are independent;
-only the credential-free internal Backend origin is shared. `compose.admin.production.yml` enables
-that runtime only with a complete protected configuration and uses `/readyz` for activation. A
-source-only Admin image smoke deliberately disables OIDC, so it proves `/healthz=200` and the
-fail-closed `/readyz=503` state rather than claiming production readiness.
-The separate `compose.database.yml` remains in the same `place` Compose project, publishes no host
-port, and requires an injected private data network, volume, administrator identity, and secret file.
+- 실제 Browser Profile 수명 관리
+- Provider 로그인 흐름
+- Capture 저장 위치와 암호화
+- 취소·재시작·정리
+- 실제 Provider별 검증
+
+일부 코드와 `--check`가 있다는 이유만으로 운영 수집이 활성화됐다고 쓰지 않는다.
+
+만료 Capture 정리는 별도 유지보수 명령으로 실행한다.
+일반 Web/Backend 시작 때 자동으로 큰 정리 작업을 수행하지 않는다.
+
+## Member Connector
+
+`apps/member-connector`는 회원 PC에서 외부 장소 목록을 조사·수집하는 별도 경계다.
+Server Web/Backend/Worker의 확장 프로세스가 아니다.
+
+Connector가 맡는 것:
+
+- 사용자 Browser/Profile과 창
+- 제한된 Network 관찰
+- 임시 수집 Memory
+- 완료·취소 뒤 정리
+
+서버 Docker 이미지에 Electron과 회원 PC Browser Runtime을 넣지 않는다.
+
+실제 설치·업데이트·서명과 로그인된 Browser 검증은 별도 수용이 필요하다.
+Fixture와 진단 CLI 성공을 실제 Provider 연결 완료로 보지 않는다.
+
+## Connector Capture 흐름
+
+현재 Source에는 다음 경로가 있다.
+
+```text
+회원 Browser
+  -> 짧은 Capture 권한
+  -> 제한된 Snapshot 업로드
+  -> Backend Import 기록
+  -> Materialization Worker
+  -> 개인 Collection
+```
+
+Backend가 짧은 Capture 권한과 수신을 관리한다.
+수집 파일은 암호화된 별도 저장 위치에 둔다.
+
+실제 Provider Session 검증이 끝나기 전에는 전체 기능을 활성 상태로 표시하지 않는다.
+
+## Web 인증
+
+Member Web과 Admin Web은 인증 상태를 공유하지 않는다.
+
+Member Web:
+
+- 사용자용 OIDC client
+- 사용자 Session namespace
+
+Admin Web:
+
+- 별도 OIDC client
+- 별도 client secret
+- 별도 keyring
+- 별도 Session namespace
+
+일부 인증 설정만 있는 경우에는 시작하지 않는다.
+
+Web의 OIDC BFF는 서버 DB에 Session을 저장한다.
+Browser에는 opaque Cookie만 둔다.
+
+Membership API는 이 Session을 이용해 Backend의 고정 Route를 호출한다.
+Browser가 access token과 Backend 내부 주소를 받지 않는다.
+
+## Provider HTTP 연결
+
+Backend가 공식 Provider API를 사용할 때는
+endpoint, secret 파일과 timeout 설정이 모두 있을 때만 켠다.
+
+설정 묶음이 빠졌으면 기능을 비활성화한다.
+일부 값만 들어오면 시작 단계에서 실패한다.
+
+Provider 장애가 개인 Library의 로컬 검색까지 막지 않게 한다.
+
+## Docker 이미지
+
+하나의 multi-stage Dockerfile에서 다음 target을 만든다.
+
+- `web-runtime`
+- `admin-web-runtime`
+- `backend-runtime`
+
+Worker는 Backend image를 다른 command로 사용한다.
+
+서버 image에는 회원 PC Connector binary를 넣지 않는다.
+
+Base Compose는 host port를 기본 공개하지 않는다.
+로컬 overlay에서만 개발용 port를 연다.
+운영 overlay는 검증된 immutable image 좌표를 사용한다.
+
+## Release 단위
+
+Web, Admin Web과 Backend image는 하나의 Place source revision에 묶인다.
+
+애플리케이션 rollback에서는 세 image를 같은 검증된 revision으로 되돌린다.
+DB migration을 자동으로 역실행하지 않는다.
+
+정확한 Release 계약과 현재 상태는 `deploy/release-source.v1.json`과 배포 문서를 본다.
+README에 현재 digest와 과거 Release 이력을 복사하지 않는다.
+
+## DB Runtime
+
+Place 전용 PostGIS는 별도 Compose 입력을 가진다.
+
+- host port 기본 비공개
+- 관리자·migration·runtime 계정 분리
+- private data network
+- persistent volume
+- secret 파일 주입
+
+DB가 실제 Web/Backend 환경에 연결됐는지는 배포 상태에서 따로 확인한다.
+Source에 Compose 파일이 있다고 운영 DB가 활성화된 것은 아니다.
+
+## 공개 Route
+
+Member Web만 기본 공개 후보다.
+Admin Web은 별도 제한된 Route가 필요하다.
+Backend와 Worker는 일반 Browser가 직접 호출하는 공개 서비스가 아니다.
+
+Gateway Route를 열기 전에 다음을 확인한다.
+
+- immutable image
+- health/readiness
+- OIDC client
+- 내부 upstream
+- Header 제한
+- rollback
+
+## 완료 판단
+
+다음은 서로 다른 상태다.
+
+- Source가 있음
+- local build가 됨
+- Compose render가 됨
+- local integration이 됨
+- 실제 Identity/Gateway가 연결됨
+- 실제 Provider가 연결됨
+- 운영 배포와 rollback이 검증됨
+
+문서에서는 이 단계를 섞어 쓰지 않는다.
+현재 실제 상태는 저장소 README, `deploy/README.md`, 테스트와 실행 환경에서 확인한다.

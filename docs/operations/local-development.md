@@ -5,7 +5,7 @@
 사용자 확인용 서버는 호스트의 `next dev`/`next start`가 아니라 `gotgotgan` Compose로 실행한다.
 `package.json`의 `compose:local`이 실제 오버레이 조합을 소유한다. 준비된 환경의 재기동은
 `npm run compose:local -- up -d --wait postgres backend web`, 별도 관리자 화면은
-`npm run compose:local -- --profile admin up -d --wait admin-web`을 사용한다.
+인증 준비 후 `npm run compose:admin -- up -d --wait backend admin-web`을 사용한다.
 서비스명을 생략한 `up`은 승인 작업 처리 worker도 시작하므로 사용하지 않는다.
 
 저장소 경로를 옮겼으면 기존 비밀 파일을 유지한 채 `prepare:local`로 파일 참조를 다시 생성한다.
@@ -146,8 +146,7 @@ docker compose --env-file .runtime/local/database.env `
 `http://localhost:3002/healthz`는 `200`이어야 한다. 이 모드의 `/readyz=503`은 OIDC와 Backend
 bridge를 의도적으로 활성화하지 않았다는 뜻이다. 인증된 Admin runtime에는 사용자 Web과 별개인
 `deploy/identity/admin-oidc-client.json` provisioning, Admin client secret, Admin session keyring,
-Admin DB URL secret이 필요하다. 현재 로컬 provisioner는 이 두 번째 Identity client를 준비하지
-않으므로 해당 통합은 별도 운영 준비 전까지 integration-gated다.
+Admin DB URL secret이 필요하다. 관리자 client 등록과 세션 준비는 [로컬 관리자 연결](admin-local.md)을 따른다.
 
 Docker Desktop 재시작처럼 Web과 PostgreSQL이 동시에 시작되면 Web의 OIDC 수명주기는
 `compose.env`의 bounded startup retry 정책 안에서 데이터베이스 연결을 다시 시도한다. 그동안
