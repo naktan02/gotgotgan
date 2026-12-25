@@ -86,3 +86,16 @@ test('keeps TraceForge detail interpretation in the NAVER Providers adapter', as
   assert.doesNotMatch(naverTraceForgeSource, /modules\/ingestion|ingestion\/(?:index|application)/i)
   assert.doesNotMatch(googleOfficialSource, /traceforge|provider-place-detail-runtime/i)
 })
+
+test('keeps PostgreSQL out of application and domain contracts', async () => {
+  const root = await fixture({
+    'modules/library/application/use-case.ts': "import type { Pool } from 'pg'",
+    'modules/library/domain/rule.ts': "import 'pg/native'",
+    'modules/library/adapters/persistence/store.ts': "import { Pool } from 'pg'",
+    'modules/library/application/work.ts': "import '../../../platform/database/transaction.js'",
+    'platform/database/transaction.ts': 'export const transaction = true',
+  })
+  const violations = await inspectBackendArchitecture(root)
+  assert.equal(violations.filter((line) => line.includes('database implementation')).length, 3)
+  assert.ok(!violations.some((line) => line.includes('store.ts')))
+})

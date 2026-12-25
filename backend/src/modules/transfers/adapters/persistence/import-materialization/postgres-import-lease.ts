@@ -1,29 +1,12 @@
 import type { Pool, PoolClient } from 'pg'
 
-export type ClaimedImportOperation = Readonly<{
-  id: string
-  owner_membership_id: string
-  resource_id: string
-  attempt_count: number
-  lease_generation: string
-  created_at: Date
-}>
-
-export type ImportMaterializationResult =
-  | 'idle'
-  | 'completed'
-  | 'blocked'
-  | 'cancelled'
-  | 'retry-scheduled'
-  | 'lease-lost'
-
-export class ImportMaterializationLeaseLostError extends Error {
-  override readonly name = 'ImportMaterializationLeaseLostError'
-}
-
-type ClaimResult =
-  | Readonly<{ kind: 'claimed'; operation: ClaimedImportOperation }>
-  | Readonly<{ kind: 'cancelled' }>
+import { inTransaction } from '../../../../../platform/database/transaction.js'
+import {
+  ImportMaterializationLeaseLostError,
+  type ClaimedImportOperation,
+  type ClaimResult,
+  type ImportLease,
+} from '../../../application/import-materialization/lease.js'
 
 export type ImportLeaseOptions = Readonly<{
   workerId: string
@@ -32,7 +15,7 @@ export type ImportLeaseOptions = Readonly<{
   now?: () => Date
 }>
 
-export class PostgresImportLease {
+export class PostgresImportLease implements ImportLease {
   constructor(
     private readonly pool: Pool,
     private readonly options: ImportLeaseOptions,
@@ -42,9 +25,7 @@ export class PostgresImportLease {
   get workerId() { return this.options.workerId }
 
   async claim(): Promise<ClaimResult | undefined> {
-    const client = await this.pool.connect()
-    try {
-      await client.query('BEGIN')
+    return inTransaction<ClaimResult | undefined>(this.pool, async (client) => {
       const at = this.now()
       const row = (await client.query<ClaimedImportOperation>(
         `SELECT id, owner_membership_id, resource_id, attempt_count, created_at
@@ -59,7 +40,6 @@ export class PostgresImportLease {
          FOR UPDATE SKIP LOCKED LIMIT 1`, [at.toISOString()],
       )).rows[0]
       if (row === undefined) {
-        await client.query('COMMIT')
         return undefined
       }
       if ((await client.query<{ cancel_requested: boolean }>(
@@ -75,7 +55,6 @@ export class PostgresImportLease {
              lease_owner = NULL, lease_expires_at = NULL, completed_at = $2::timestamptz,
              updated_at = $2::timestamptz WHERE id = $1::uuid`, [row.id, at.toISOString()],
         )
-        await client.query('COMMIT')
         return { kind: 'cancelled' }
       }
       const claimed = (await client.query<ClaimedImportOperation>(
@@ -96,12 +75,8 @@ export class PostgresImportLease {
            rejection_code = NULL WHERE plan_id = $1::uuid AND materialization_state = 'rejected'`,
         [row.resource_id],
       )
-      await client.query('COMMIT')
       return { kind: 'claimed', operation: claimed }
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally { client.release() }
+    })
   }
 
   async state(operation: ClaimedImportOperation): Promise<'active' | 'cancel-requested' | 'lost'> {
@@ -127,17 +102,11 @@ export class PostgresImportLease {
 
   async acknowledgeCancel(operation: ClaimedImportOperation) {
     const at = this.now().toISOString()
-    const client = await this.pool.connect()
-    try {
-      await client.query('BEGIN')
+    return inTransaction(this.pool, async (client) => {
       await this.lock(client, operation)
       await this.finishCancellation(client, operation, at)
-      await client.query('COMMIT')
       return 'cancelled' as const
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally { client.release() }
+    })
   }
 
   async finishCancellation(
@@ -166,13 +135,10 @@ export class PostgresImportLease {
     const backoff = Math.min(this.options.maximumBackoffMilliseconds,
       1000 * (2 ** Math.min(operation.attempt_count, 10)))
     const code = error instanceof Error ? error.name.slice(0, 120) : 'unknown-error'
-    const client = await this.pool.connect()
-    try {
-      await client.query('BEGIN')
+    return inTransaction(this.pool, async (client) => {
       const cancelled = await this.lock(client, operation)
       if (cancelled) {
         await this.finishCancellation(client, operation, at.toISOString())
-        await client.query('COMMIT')
         return
       }
       if (!retryable) {
@@ -194,11 +160,7 @@ export class PostgresImportLease {
         retryable ? new Date(at.getTime() + backoff).toISOString() : null,
         code, retryable, at.toISOString(), this.options.workerId, operation.lease_generation],
       )
-      await client.query('COMMIT')
-    } catch (nested) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw nested
-    } finally { client.release() }
+    })
   }
 
   async withHeartbeat<Value>(operation: ClaimedImportOperation, run: () => Promise<Value>) {

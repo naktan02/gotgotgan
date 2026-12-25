@@ -101,12 +101,19 @@ export async function inspectBackendArchitecture(sourceRoot) {
     const relative = normalizedRelative(sourceRoot, file)
     const source = await readFile(file, 'utf8')
     const targets = []
+    const importerModule = moduleParts(relative)
+    const isBusinessLogic = ['domain', 'application'].includes(importerModule?.layer)
     for (const specifier of importsOf(source)) {
+      if (isBusinessLogic && /^(?:pg|node-pg-migrate)(?:\/|$)/.test(specifier)) {
+        violations.push(`${relative}: business logic cannot import a database implementation`)
+      }
       const targetFile = resolveRelativeImport(file, specifier, knownFiles)
       if (targetFile === undefined) continue
       const targetRelative = normalizedRelative(sourceRoot, targetFile)
       targets.push(targetRelative)
-      const importerModule = moduleParts(relative)
+      if (isBusinessLogic && targetRelative.startsWith('platform/database/')) {
+        violations.push(`${relative}: business logic cannot import a database implementation`)
+      }
       const targetModule = moduleParts(targetRelative)
 
       if (importerModule !== undefined && targetRelative.startsWith('entrypoints/')) {
