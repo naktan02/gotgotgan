@@ -1,4 +1,4 @@
-import { googleListV1Schema, maximumImportListItems, type GoogleListV1 } from '@place/contracts/transfers'
+import { googleListV1Schema, isGoogleMapsUrl, maximumImportListItems, type GoogleListV1 } from '@place/contracts/transfers'
 import { z } from 'zod'
 
 type Bookmark = GoogleListV1['bookmarks'][number]
@@ -29,7 +29,7 @@ function* csvRows(source: string) {
     if (row.length > 64) invalid()
     if (source[i] !== ',') {
       if (i < source.length && source[i] !== '\r' && source[i] !== '\n') invalid()
-      if (row.length !== 1 || row[0]!.trim()) yield row
+      if (row.some(field => field.trim())) yield row
       row = []
       if (source[i] === '\r' && source[i + 1] === '\n') i++
     }
@@ -37,7 +37,7 @@ function* csvRows(source: string) {
   }
 }
 
-function saved(source: string): Bookmark[] {
+function saved(source: string) {
   const rows = csvRows(source)
   let header: string[] | undefined = rows.next().value ?? undefined
   if (header?.length === 1) header = rows.next().value ?? undefined
@@ -49,16 +49,24 @@ function saved(source: string): Bookmark[] {
   const note = find('note', 'notes', '메모', '노트')
   const comment = find('comment', 'comments', '댓글', '의견')
   if (name < 0 || url < 0 || new Set(fields).size !== fields.length) invalid()
-  const items: Bookmark[] = []
+  const bookmarks: Bookmark[] = []
+  let skippedNonMapLinks = 0
   for (const row of rows) {
-    if (row.length !== fields.length || !row[url]?.trim() || items.length >= maximumImportListItems) invalid()
-    items.push({
-      name: row[name]!, mapsUrl: row[url]!,
+    if (row.length !== fields.length || bookmarks.length + skippedNonMapLinks >= maximumImportListItems) invalid()
+    const mapsUrl = row[url]!.trim()
+    const target = URL.parse(mapsUrl)
+    if (!target || !['https:', 'http:'].includes(target.protocol)) invalid()
+    if (!isGoogleMapsUrl(target)) {
+      skippedNonMapLinks++
+      continue
+    }
+    bookmarks.push({
+      name: row[name]!, mapsUrl,
       ...(row[note]?.trim() ? { note: row[note] } : {}),
       ...(row[comment]?.trim() ? { comment: row[comment] } : {}),
     })
   }
-  return items
+  return { bookmarks, skippedNonMapLinks }
 }
 
 const geojson = z.object({
@@ -92,10 +100,10 @@ function starred(source: string): Bookmark[] {
   })
 }
 
-export function takeoutList(filename: string, content: string): GoogleListV1 {
+export function takeoutList(filename: string, content: string): { list: GoogleListV1; skippedNonMapLinks: number } {
   const source = content.replace(/^\uFEFF/u, '')
   const name = filename.replace(/\.(csv|geojson|json)$/i, '').normalize('NFC')
-  const bookmarks = /\.csv$/i.test(filename) ? saved(source)
-    : /\.(geojson|json)$/i.test(filename) ? starred(source) : invalid()
-  return googleListV1Schema.parse({ listId: name, name, bookmarks })
+  const { bookmarks, skippedNonMapLinks } = /\.csv$/i.test(filename) ? saved(source)
+    : /\.(geojson|json)$/i.test(filename) ? { bookmarks: starred(source), skippedNonMapLinks: 0 } : invalid()
+  return { list: googleListV1Schema.parse({ listId: name, name, bookmarks }), skippedNonMapLinks }
 }

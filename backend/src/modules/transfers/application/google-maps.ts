@@ -1,4 +1,4 @@
-import type { GoogleListV1 } from '@place/contracts/transfers'
+import { isGoogleMapsUrl, type GoogleListV1 } from '@place/contracts/transfers'
 
 import { transferFingerprint } from './identity.js'
 
@@ -11,11 +11,7 @@ const shortlistBase = 'https://www.google.com/maps/@?api=1&map_action=shortlist&
 function mapsUrl(value: string) {
   let url: URL
   try { url = new URL(value) } catch { return }
-  if (url.username || url.password || url.port || !['https:', 'http:'].includes(url.protocol)) return
-  const short = url.hostname === 'maps.app.goo.gl' && /^\/[A-Za-z0-9_-]+\/?$/.test(url.pathname)
-  const maps = /^(www\.)?google\.(com|co\.kr)$/.test(url.hostname) && /^\/maps(?:\/|$)/.test(url.pathname)
-  const legacy = /^maps\.google\.(com|co\.kr)$/.test(url.hostname) && /^\/(?:maps(?:\/|$)|$)/.test(url.pathname)
-  if (!(short || maps || legacy)) return
+  if (!isGoogleMapsUrl(url)) return
   url.protocol = 'https:'
   url.hash = ''
   for (const key of [...url.searchParams.keys()]) {

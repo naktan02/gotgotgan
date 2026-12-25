@@ -16,3 +16,4 @@ export {
   type TransferCommandRejectionCodeV2,
 } from './contract-primitives.js'
 export * from './personal-files.js'
+export { isGoogleMapsUrl } from './google-maps-url.js'

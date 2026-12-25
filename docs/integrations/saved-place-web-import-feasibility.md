@@ -79,7 +79,7 @@ flowchart TD
 
 | 입력 | 현재 처리 | 확인할 예외 |
 |---|---|---|
-| [Takeout 저장 목록](https://support.google.com/maps/answer/7280933?hl=en) | 필요한 목록의 파일만 선택한다. [Saved CSV](https://developers.google.com/data-portability/schema-reference/save)에서 장소와 목록을 구분한다 | 제목·URL과 메모·댓글을 읽는다. 목록 설명과 빈 줄은 건너뛴다. 지원하지 않는 URL이나 손상된 행이 있으면 전송을 거절한다 |
+| Takeout 저장 목록 | `저장됨`만 선택해 ZIP을 만든다. 이메일 다운로드에서 500이 뜨면 전송 대상을 `Google Drive에 추가`로 바꾼 뒤 Drive의 ZIP을 받는다. [Google Takeout 도움말](https://support.google.com/accounts/answer/3024190) | 압축을 푼 Saved CSV에서 장소 제목·URL과 메모·댓글을 읽는다. 빈 행과 목록 설명을 건너뛴다. 일반 웹 링크는 제외하고 건수를 알린다. 손상된 행은 전송 전에 거절한다. [Saved CSV 형식](https://developers.google.com/data-portability/schema-reference/save) |
 | [별표 표시 장소](https://developers.google.com/data-portability/schema-reference/local_actions) | GeoJSON 형식을 별도 판별한다. 좌표는 경도·위도 순이다 | `[0,0]`은 미확인이다. CSV와 같은 외부 키이면 개인 장소 하나에 양쪽 소속을 유지한다 |
 | 공유 목록 URL | 목록 자체의 공식 가져오기는 미확인이다 | 단일 장소 URL 변환이 목록 전체 조회 권한을 주지는 않는다 |
 

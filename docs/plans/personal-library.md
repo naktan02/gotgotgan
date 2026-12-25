@@ -49,7 +49,8 @@ flowchart TD
 - [x] [두 회원 동시 처리](../data/2026-12-25-database-review.md#두-회원이-각-20개-목록을-동시에-가져온-결과)에서 2,000건씩 저장하고 초안 SQL 호출 수를 줄였다.
 - [ ] [네이버 내보내기](../integrations/saved-place-web-import-feasibility.md#어떻게-내보내는가)는 개인 전용 목록에서 허용된 장소 링크만 내보내고 링크 열기와 외부 저장 확인을 분리한다.
 - [x] [Google 목록과 댓글](../integrations/saved-place-web-import-feasibility.md#google-목록은-파일로-먼저-받는다)은 합성 파일과 DB로 검증했다. [링크와 CSV](../../backend/src/modules/transfers/tests/google-maps.test.ts)는 크기와 누락을 검사한다.
-- [ ] [Google 파일](../integrations/saved-place-web-import-feasibility.md#google-목록은-파일로-먼저-받는다)은 한국어 표본으로 중복·누락·재가져오기를 검증한다. 내보낸 링크를 열어 실제 지점과 사용자의 최종 저장 결과를 대조한다.
+- [x] [한국어 Google Takeout 표본](../testing/integration.md#한국어-google-takeout-저장-대조)으로 장소·목록·메모와 반출을 대조했다.
+- [ ] [Google 지도 반출](../integrations/saved-place-web-import-feasibility.md#google-지도로-보낼-때)은 내보낸 링크를 열어 실제 지점과 사용자의 최종 저장 결과를 대조한다.
 
 ### 7~8단계에서 검색과 공용 검증을 분리한다
 
