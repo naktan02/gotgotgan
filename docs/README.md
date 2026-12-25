@@ -1,6 +1,6 @@
 # 곳곳간 문서 지도
 
-[서비스 목표](product/vision-and-scope.md)와 [전체 계획](plans/personal-library.md)에서 시작한다.
+**[서비스 전체 흐름도](product/vision-and-scope.md)** · [개발 계획과 진행 범위](plans/personal-library.md) · [서버 실행 구조](architecture/overview.md)
 [저장소 실행 기준](../README.md)과 [설계 결정](adr/README.md)을 구분한다.
 
 | 궁금한 점 | 문서 |

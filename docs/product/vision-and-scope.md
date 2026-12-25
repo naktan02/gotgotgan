@@ -1,19 +1,50 @@
-# 내 목록에서 지금 갈 곳을 고른다
+# 곳곳간 서비스 전체 흐름
 
-곳곳간의 첫 고객은 네이버·Google 지도와 개인 메모에 갈 곳을 흩어 놓고 다시 찾기 어려운 사람이다.
+네이버·Google 지도와 개인 메모에 흩어진 장소를 모아 **내 목록에서 지금 갈 곳을 고른다**.
+공용 장소가 비어 있어도 이름만으로 저장하고 다시 찾을 수 있어야 한다.
+
+아래 그림은 서비스의 목표다. [구현 범위와 순서](../plans/personal-library.md) · [서버 실행 구조](../architecture/overview.md)
 
 ```mermaid
 flowchart TD
-  A["직접 적은 곳"] -->|"✅ 이름만 있어도 등록"| C
-  B["외부 목록"] -->|"✅ 미리 보고 선택"| C
-  subgraph service["곳곳간 · 목표"]
-    C["나만 보는 장소"] -->|"✅ 목록·태그·별칭 검색"| D["내 후보"]
-    D -->|"✅ 조건과 맞는 근거"| E["갈 곳 선택"]
-    D -.->|"❌ 일치하는 곳 없음"| F["조건 완화 제안"]
-    E -->|"✅ 방문·평가 기록"| C
+  A["직접 등록"] -->|"✅ 이름과 목록 지정"| L
+  N["네이버 저장 목록"] -->|"✅ 로그인 또는 공유 링크"| P
+  G["Google 지도"] -->|"✅ Takeout 검토"| P
+  subgraph svc[" "]
+    P["가져오기 미리보기"] -->|"✅ 새 항목 선택"| L["내 보관함"]
+    P -->|"✅ 직접 뺀 곳 분리"| B["복원 후보"]
+    B -->|"✅ 고른 곳만 복원"| L
+    L -->|"✅ 목록 · 태그 · 지역 조건"| S["내 장소 검색"]
+    S -->|"✅ 현재 목록의 후보만"| AI["개인 AI 추천"]
+    S -->|"✅ 직접 선택"| U["갈 곳 결정"]
+    AI -->|"✅ 추천 이유 확인"| U
+    U -->|"✅ 메모 · 방문 기록"| H["개인 기록 검색"]
+    L -->|"✅ 허용한 외부 ID만"| Q["공용 ID 대조"]
+    Q -->|"✅ 신규 · 기한 경과"| W["검증 큐와 작업자"]
+    Q -->|"✅ 유효한 ID 재사용"| C["공용 장소"]
+    W -->|"✅ 사실과 발행 권한 확인"| C
+    W -.->|"❌ 불일치 · 차단"| X["공용 반영 보류"]
+    C -->|"✅ 후속 · 참여자 집계"| F["내 목록 밖 추천"]
+    L -->|"✅ 선택한 링크·파일"| O["내보내기 검토"]
   end
-  G["참여자 집계"] -->|"✅ 후속 단계 별도 요청"| H["내 목록 밖 추천"]
+  classDef focus fill:#a5ebd3,color:#14243b,stroke:#0b6359,stroke-width:2px
+  classDef personal fill:#e1f4ec,stroke:#79bba4,color:#124f43
+  classDef public fill:#e7effc,stroke:#85a6dd,color:#1d4475
+  classDef stop fill:#fff2ee,stroke:#da8975,color:#82341f
+  class L focus
+  class S,AI,U,H personal
+  class Q,W,C,F public
+  class X stop
+  style svc fill:#f8fafc,stroke:#cbd5e1
 ```
+
+| 경로 | 지켜야 할 기준 |
+|---|---|
+| [등록과 재가져오기](user-journeys.md) | [출처별로 허용한 방식](../integrations/saved-place-web-import-feasibility.md)으로 읽는다. 직접 뺀 장소는 회원이 고른 것만 복원한다 |
+| [개인 보관함](../domain/personal-library.md) | 마지막 목록에서 빼도 기록은 검색할 수 있다. 기본 추천에서는 제외한다 |
+| [검색과 AI 추천](../integrations/ai-orchestrator.md) | AI가 응답하지 않아도 같은 조건으로 검색하고 직접 고를 수 있다. 결과가 없으면 조건 완화를 제안한다 |
+| [공용 장소 확인](../adr/0027-personal-place-first.md) | 확인이 막혀도 개인 저장은 유지한다. 메모와 로그인 정보는 작업자에게 넘기지 않는다 |
+| [내 목록 밖 추천](../domain/sharing-and-recommendation.md) | 별도로 참여에 동의한 경우에만 집계한다. 소수 집단과 조작이 의심되는 결과는 노출하지 않는다 |
 
 ## 첫 출시에서 확인할 가치
 
