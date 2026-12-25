@@ -234,7 +234,7 @@ test('verified Naver imports stay private after cancellation, tampering, a rollb
   }
 })
 
-test('snapshot and draft SQL calls stay bounded for 500 ordered bookmarks', { timeout: 120_000 }, async t => {
+test('snapshot and draft SQL calls stay bounded for 2,000 ordered bookmarks', { timeout: 120_000 }, async t => {
   const fixture = await startReadyTransferOperationsFixture('gotgotgan-naver-batch')
   const { database, library, transfersModule } = fixture
   let calls = 0
@@ -271,7 +271,7 @@ test('snapshot and draft SQL calls stay bounded for 500 ordered bookmarks', { ti
   }
   try {
     const one = await measureDraft(1)
-    const batch = await measureDraft(500)
+    const batch = await measureDraft(2000)
     assert.deepEqual(batch.measured, one.measured)
     const { app, run, approve, places } = setup(fixture)
     try {
@@ -286,7 +286,7 @@ test('snapshot and draft SQL calls stay bounded for 500 ordered bookmarks', { ti
         names.push(...page.items.map(item => item.name))
         cursor = page.nextCursor
       } while (cursor)
-      assert.deepEqual(names, Array.from({ length: 500 }, (_, n) => '별칭 ' + n))
+      assert.deepEqual(names, Array.from({ length: 2000 }, (_, n) => '별칭 ' + n))
       await assertPrivate(database.pool)
     } finally {
       await app.close()

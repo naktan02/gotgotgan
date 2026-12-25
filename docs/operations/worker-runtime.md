@@ -29,7 +29,7 @@ sequenceDiagram
   participant D as 전송 DB
   Q->>D: 묶음 임대
   par 목록 A
-    Q->>N: 시작 0 · 200건 요청
+    Q->>N: 시작 0 · 500건 요청
     N-->>Q: 전체 230건 중 100건
     Q->>N: 시작 100
     N-->>Q: 100건

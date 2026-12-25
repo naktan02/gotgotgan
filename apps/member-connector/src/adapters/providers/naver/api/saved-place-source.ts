@@ -155,7 +155,7 @@ export function createNaverSavedPlaceCollector(): NaverSavedPlaceCollector {
   return new NaverSavedPlaceCollector({
     apiBaseUrl,
     folderPageSize: 20,
-    bookmarkPageSize: 100,
+    bookmarkPageSize: 500,
     maximumLists: 500,
     maximumBookmarks: 100_000,
     maximumResponseBytes: 4_194_304,

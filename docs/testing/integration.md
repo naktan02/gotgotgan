@@ -32,7 +32,7 @@
 
 | 공유 링크 검사 | 성공 조건 |
 |---|---|
-| [페이지와 병렬 처리](../../backend/src/modules/providers/tests/naver-shared-list-batch.test.ts) | 전체 230건을 100·100·30건으로 반환해도 끝까지 읽는다. ID가 다르거나 항목 수가 맞지 않으면 그 목록을 통째로 거절한다 |
+| [페이지와 병렬 처리](../../backend/src/modules/providers/tests/naver-shared-list-batch.test.ts) | 500건씩 받을 수 있으면 2천 건을 네 번에 읽는다. 전체 230건을 100·100·30건으로 반환해도 끝까지 읽는다. ID가 다르거나 항목 수가 맞지 않으면 그 목록을 통째로 거절한다 |
 | [수집부터 개인 저장까지](../../backend/tests/integration/transfer-operations/web-import-acquisitions.test.mjs) | 외부 응답만 대체한다. 2,000건을 중단 후 다시 수집하지 않고 복구해 승인한다. 50건씩 원본 순서를 대조한다 |
 
 [작업 한도](../operations/worker-runtime.md#웹-목록-수집)와 [실계정에서 남은 확인](../integrations/saved-place-web-import-feasibility.md)은 별개다.

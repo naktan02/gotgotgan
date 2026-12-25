@@ -55,7 +55,7 @@ export type NaverSharedListSourceOptions = SharedListPageOptions & Readonly<{
 }>
 
 const defaultOptions: NaverSharedListSourceOptions = {
-  pageSize: 200,
+  pageSize: 500,
   maximumRedirects: 3,
   maximumRedirectBytes: 32 * 1024,
   maximumResponseBytes: 2 * 1024 * 1024,

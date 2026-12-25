@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 
 import { describe, expect, it, vi } from 'vitest'
 
+import { createNaverSavedPlaceCollector } from '../../adapters/providers/naver/api/saved-place-source.js'
 import { NaverSavedPlaceCollector } from '../../adapters/providers/naver/api/saved-place-collector.js'
 
 function json(body: unknown) {
@@ -205,6 +206,21 @@ describe('account completeness', () => {
       Number(url.searchParams.get('start')))) } })
   const folders = { folderList: [{ shareId: 'private', name: '비공개' }], totalCount: 1 }
   const item = { bookmarkId: '1', name: '장소' }
+  it('requests the whole supported page and accepts a smaller response from Naver', async () => {
+    const starts: number[] = []
+    const result = await createNaverSavedPlaceCollector().collectAll({
+      signal: AbortSignal.timeout(5000), client: { get: async ({ url }) => {
+        if (url.pathname.endsWith('folders')) return json(folders)
+        const start = Number(url.searchParams.get('start'))
+        starts.push(start)
+        const length = Math.min(start === 0 ? 200 : 500, 700 - start, Number(url.searchParams.get('limit')))
+        return json({ totalCount: 700, bookmarks: Array.from({ length }, (_, i) => ({ ...item, bookmarkId: start + i })) })
+      } },
+    })
+    expect(starts).toEqual([0, 200])
+    expect(result.summary.bookmarkCount).toBe(700)
+  })
+
   it('requires an empty page when count describes the page rather than the total', async () => {
     const result = await collect((id, start) => id === 'folders'
       ? { folders: start === 0 ? folders.folderList : [], count: start === 0 ? 1 : 0 }

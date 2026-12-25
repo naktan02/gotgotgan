@@ -24,6 +24,17 @@ function inspect(get: NaverSharedLinkHttpClient['get'], entries = [entry('a')]) 
 }
 
 describe('NAVER shared-list completeness', () => {
+  it('reads a full 2,000-place list in four bounded requests when larger pages are supported', async () => {
+    const offsets: number[] = []
+    const [result] = await inspect(async ({ url }) => {
+      const start = Number(url.searchParams.get('start'))
+      offsets.push(start)
+      return page(start, Math.min(Number(url.searchParams.get('limit')), 2000 - start), 2000)
+    })
+    expect(result?.status).toBe('succeeded')
+    expect(offsets).toEqual([0, 500, 1000, 1500])
+  })
+
   it.each([230, 1000, 2000])('reads all %i items even if the server caps each response at 100', async total => {
     const offsets: number[] = []
     const [result] = await inspect(async ({ url }) => {
