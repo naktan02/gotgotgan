@@ -2,6 +2,7 @@ import { access } from 'node:fs/promises'
 
 import { describe, expect, it } from 'vitest'
 
+// A directory base needs the trailing slash to preserve the api segment.
 const routeRoot = new URL('../../../app/api/', import.meta.url)
 
 async function routeExists(relativePath: string): Promise<boolean> {

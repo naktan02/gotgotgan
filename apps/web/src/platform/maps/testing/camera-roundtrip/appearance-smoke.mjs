@@ -6,7 +6,7 @@ import { chromium } from '@playwright/test'
 
 // Real public Bright tiles and the production renderer. No login or private geographic data.
 const webRoot = fileURLToPath(new URL('../../../../..', import.meta.url))
-const output = fileURLToPath(new URL('../../../../../../../.runtime/ui-audit/map-appearance/', import.meta.url))
+const output = fileURLToPath(new URL('../../../../../../../.runtime/ui-audit/map-appearance', import.meta.url))
 await mkdir(output, { recursive: true })
 const server = await createServer({ configFile: false, root: webRoot, logLevel: 'error', esbuild: { jsx: 'automatic' },
   server: { host: '127.0.0.1', port: 0 }, plugins: [{ name: 'observe-public-map', enforce: 'pre',

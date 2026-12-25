@@ -8,7 +8,7 @@ import { PlaywrightMemberBrowser } from '../../observation/adapters/playwright/p
 import { loadMemberConnectorConfig } from './config.js'
 import { describeMemberConnector, runMemberConnectorCommand } from './run-command.js'
 
-const repositoryRoot = fileURLToPath(new URL('../../../../../', import.meta.url))
+const repositoryRoot = fileURLToPath(new URL('../../../../..', import.meta.url))
 
 function selectedCommand(): '--check' | 'login-naver' | 'observe-naver' | 'collect-naver' {
   if (process.argv.length !== 3) throw new Error('Unsupported command')

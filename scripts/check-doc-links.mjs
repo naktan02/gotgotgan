@@ -3,7 +3,8 @@ import path from 'node:path'
 import process from 'node:process'
 
 const repositoryRoot = process.cwd()
-const ignoredDirectories = new Set(['.git', '.next', 'dist', 'node_modules', 'playwright-report', 'test-results'])
+// Private collection inputs and frozen dependency copies are generated runtime artifacts.
+const ignoredDirectories = new Set(['.git', '.next', '.runtime', 'dist', 'node_modules', 'playwright-report', 'test-results'])
 
 async function markdownFiles(directory) {
   const result = []

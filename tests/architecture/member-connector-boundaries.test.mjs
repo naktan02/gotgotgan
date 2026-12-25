@@ -54,7 +54,7 @@ test('rejects reverse imports, workspace coupling, and cycles', async () => {
 
 test('rejects source imports that escape the connector root', async () => {
   const root = await fixture({
-    'entrypoints/cli/main.ts': "import '../../../../backend/src/main.js'",
+    'entrypoints/cli/main.ts': "import '../../../../../backend/src/main.js'",
   })
   const violations = await inspectMemberConnectorArchitecture(root)
   assert.ok(violations.some((value) => value.includes('escapes the connector source root')))

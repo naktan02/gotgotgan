@@ -50,7 +50,7 @@ test('rejects direct cross-module imports and entrypoint access to internals', a
     'modules/library/application/use-case.ts':
       "import { access } from '../../access/index.js'; void access",
     'entrypoints/http/main.ts':
-      "import '../..//modules/library/application/use-case.js'",
+      "import '../../modules/library/application/use-case.js'",
   })
   const violations = await inspectBackendArchitecture(root)
   assert.ok(violations.some((value) => value.includes('cannot directly import module access')))
