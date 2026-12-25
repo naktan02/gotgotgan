@@ -16,9 +16,8 @@ test('Collection-first text search traverses owner pages and matches the indepen
     const targetId = ids.at(-1)
     await database.pool.query('INSERT INTO places.canonical_places (id) SELECT unnest($1::uuid[])', [ids])
     await database.pool.query(
-      `INSERT INTO library.collection_places (collection_id, canonical_place_id, position, added_at)
-       SELECT $1::uuid, place_id, ordinal::integer + 2, $3::timestamptz
-       FROM unnest($2::uuid[]) WITH ORDINALITY AS item(place_id, ordinal)`, [collectionA, ids, at],
+      'SELECT library.add_canonical_items($1, $2, $3, $4)',
+      [memberA, collectionA, ids, at],
     )
     const summaries = new Map([...places.slice(0, 2), ...ids].map((placeId) => [placeId, {
       placeId, name: placeId === targetId ? '쇼유 전문점' : '장소',

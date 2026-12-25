@@ -31,7 +31,53 @@ sequenceDiagram
 V3 승인 뒤에는 재시도하더라도 원본 항목을 바꾸지 않는다.
 
 [현재 공용 기여](../../backend/src/entrypoints/catalog/provider-listed-place-contribution.ts)는 독립 상세 확인의 성공을 기다리지 않는다.
-[목표 순서](../data/personal-places.md)는 개인 저장을 먼저 확정하고 확인 작업을 선별한다.
+공용 발행 근거로는 `provider-listed-facts`만 받는다. 회원의 저장 승인은 장소의 정확성을 증명하지 않는다.
+
+| 현재 판정 | 결과 |
+|---|---|
+| 안정된 외부 장소 ID가 있음 | 여러 회원의 작업을 묶을 수 있다. 연결된 공용 ID를 쓰거나 승인된 스냅샷으로 한 번 생성·연결한다 |
+| 외부 ID가 없거나 근거가 충돌함 | 검토로 보낸다. 판정 전에 공용 장소와 개인 소속을 바꾸지 않는다 |
+| 상세 확인 중·불가 | `pending` 또는 `unavailable`이다. 개인 목록 저장은 상세 응답을 기다리지 않는다 |
+| 상세 확인 성공 | 관측과 후보를 추가한 뒤 `available`로 바꾼다. 공용 정보 변경은 별도로 심사한다 |
+
+## 저장 후 확인 작업을 선별하는 목표 흐름
+
+개인 저장을 먼저 확정하는 설계다(`not-integrated`). [개인 저장 명령](../data/personal-places.md)은 아직 확인 요청을 발행하지 않는다.
+
+```mermaid
+sequenceDiagram
+    participant L as 개인 저장소
+    participant J as 확인 큐
+    participant W as 격리 작업자
+    participant C as 공용 장소
+    opt 권한과 외부 ID가 있음
+      L->>J: 확정된 요청 전달
+      alt 유효한 연결
+        J-->>L: 공용 ID 재사용
+      else 신규 또는 기한 경과
+        J->>W: 식별자와 임대 번호
+        W->>W: 허용한 경로에서 확인
+        alt 장소 일치와 권리 확인
+          W->>C: 허용 필드만 발행
+          C-->>L: 공용 ID
+        else 충돌 또는 확인 불가
+          W-->>J: 재시도 또는 검토
+        end
+      end
+    end
+```
+
+저장 트랜잭션에는 외부 호출을 넣지 않는다. 후속 요청은 저장 확정 후 서버가 전달하고, 전달 도중 끊기면 같은 키로 다시 읽는다.
+개인용 원본과 공용 작업 사이의 연결은 서버가 별도로 관리한다. 철회 시 남은 적격 요청이 없으면 대기 작업도 취소한다.
+
+| 상황 | 처리 |
+|---|---|
+| 로그인이나 링크만 제시 | 회원 ID·권한은 서버가 결정한다. 제출한 값과 서명된 전송의 진실성은 별도로 점검한다 |
+| 작업자 실행 | 출처별 허용 ID로 목적지를 조립한다. 임의 URL·쿠키·회원 메모를 받지 않는다. 가상 PC 사용 여부와 수집 허용 여부를 분리한다 |
+| 차단·인증 요구·제한 초과 | 해당 출처를 멈춘다. 허용된 일시 오류만 횟수·비용 한도 안에서 재시도한다 |
+| 작업자 중단 | 만료된 임대를 회수하고 이전 작업자의 완료 쓰기를 차단한다. 발행 직전에 권한과 버전을 다시 확인한다 |
+| 최신 장소 | 마지막 저장 시각과 실제 확인 시각을 구분한다. 영업시간과 존재 여부의 기한은 따로 판단한다 |
+| 개인 자료 삭제·공유 철회 | 삭제한 자료는 개인 조회에서 뺀다. 공유만 철회하면 개인 기록은 남긴다. 남은 공용 근거가 없으면 발행을 거두고 검색을 갱신한다 |
 
 ## 수집과 판단의 담당자
 
@@ -52,88 +98,17 @@ V3 승인 뒤에는 재시도하더라도 원본 항목을 바꾸지 않는다.
 
 재처리해도 보존 기한 안의 관측을 덮어쓰지 않는다. 판단이 기록된 뒤 실제 공용 변경은 places가 수행한다.
 
-## 개인 저장과 상세 보강
+## 서로 다른 출처가 같은 장소를 가리키는가
 
-안정된 Provider Place ID가 있으면 여러 회원의 같은 장소 요청을 하나의 Materialization Job으로 묶을 수 있다.
+출처별 마지막 관측으로 비교용 색인을 만든다. 원본 관측과 공용 장소는 따로 보존한다.
 
-먼저 Places에 이미 연결된 Provider identity가 있는지 확인한다.
+| 비교 기준 | 해석 |
+|---|---|
+| 이름·분류·지점 | 문자 체계가 달라도 같은 곳일 수 있다 |
+| 거리·주소·관측 시각 | 같은 건물의 다른 층이나 동시에 멀리 떨어진 관측은 다른 곳일 가능성이 높다 |
+| 전화번호·웹사이트 호스트 | 다른 항목과 함께 대조한다. 빠진 값을 추측하지 않는다 |
 
-- 있으면 기존 Canonical Place를 사용
-- 없으면 승인된 Source Snapshot을 근거로 한 번 create/link
+비교 결과인 `likely-same`, `needs-review`, `likely-different`는 검토 순위를 정한다.
+여러 판단을 묶어 집단을 제안할 때는 조회 시 출처별 비교표를 만든다. 출처마다 DB 열을 추가하지 않는다.
 
-그 뒤 각 회원의 Private Collection에 저장한다.
-외부 Provider 상세 호출은 이 저장의 선행 조건이 아니다.
-
-Provider 상세 상태는 별도이다.
-
-- `pending`
-- `available`
-- `unavailable`
-
-Detail Job 성공 시 새 immutable Observation/Candidate를 먼저 기록한다.
-그 뒤 상태를 `available`로 바꾼다.
-
-Detail 결과가 Canonical Place를 직접 수정하지 않는다.
-
-## Review가 필요한 경우
-
-다음처럼 안전하게 자동 연결할 수 없을 때만 개인 Item을 review로 보낸다.
-
-- 안정된 Provider identity가 없음
-- Snapshot 근거를 안전하게 연결할 수 없음
-- 충돌한 정보가 있음
-
-Review 전에는 Canonical Place와 Library를 임의로 바꾸지 않는다.
-
-## Cross-provider 비교
-
-Resolution은 Provider Place Identity별 최신 관측을 비교용 표현으로 만들 수 있다.
-이 표현은 검색 Index이지 새 Observation이나 Canonical record가 아니다.
-
-비교에 사용할 수 있는 근거:
-
-- 거리
-- 이름
-- 주소
-- 전화번호
-- Website host
-- Category
-- Branch/Floor
-- 관측 시각
-
-서로 다른 문자 체계의 이름이 다르다고 자동으로 다른 장소로 판정하지 않는다.
-같은 건물의 다른 층/지점이나 멀리 떨어진 동시 관측은 강한 반대 근거가 될 수 있다.
-
-각 비교는 Match Assessment를 남긴다.
-
-대표 상태:
-
-- `likely-same`
-- `needs-review`
-- `likely-different`
-
-이 값은 검토 우선순위이다.
-Canonical Place를 자동으로 link/merge할 권한이 아니다.
-
-## Cluster Proposal
-
-여러 Match Assessment를 묶어 Cluster Proposal을 만들 수 있다.
-
-Provider별 고정 Column을 DB에 추가하지 않는다.
-UI에서 필요한 Matrix는 읽기 시 동적으로 만든다.
-
-관측되지 않은 Provider 상세를 추측해서 빈칸에 채우지 않는다.
-
-## 자동 Merge
-
-자동 merge는 실제 평가 데이터로 정확도와 오합병 비용을 확인하기 전에는 사용하지 않는다.
-
-실제 연결된 Provider 관측이 충분히 쌓인 뒤 다음을 측정한다.
-
-- Precision
-- False merge 비용
-- 복구 가능성
-
-그 전에는 모호한 건을 Review로 남긴다.
-
-세부 Stage 번호와 과거 구현 이력은 Git과 테스트가 정본이다.
+자동 병합은 실제 연결 자료로 정확도와 오합병 비용, 복구 가능성을 검증한 뒤에만 검토한다.

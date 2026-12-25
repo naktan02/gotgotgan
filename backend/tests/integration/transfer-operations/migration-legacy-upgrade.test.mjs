@@ -50,12 +50,12 @@ async function verifyLegacyUpgrade(importSourceKind) {
     `)
     await administratorClient.query(`SET ROLE ${migrationRole}`)
     try {
-      await runMigrations({
+      const migrateThrough = (count) => runMigrations({
         dbClient: administratorClient,
         dir: fileURLToPath(new URL('../../../migrations', import.meta.url)),
         ignorePattern: 'README.md',
         direction: 'up',
-        count: 41,
+        count,
         timestamp: true,
         migrationsTable: 'applied_migrations',
         migrationsSchema: 'place_migrations',
@@ -65,6 +65,7 @@ async function verifyLegacyUpgrade(importSourceKind) {
         advisoryLockMode: 'fail',
         logger: { info() {}, warn() {}, error() {} },
       })
+      await migrateThrough(41)
       assert.equal((await administratorClient.query(
         `SELECT EXISTS (
            SELECT 1 FROM information_schema.columns
@@ -175,6 +176,17 @@ async function verifyLegacyUpgrade(importSourceKind) {
         [legacyTransferId, legacyPlaceId],
       )
 
+      // An 'add' without a target must block the upgrade without rewriting the old evidence.
+      await assert.rejects(migrateThrough(65), { code: '23514' })
+      assert.deepEqual((await administratorClient.query(
+        'SELECT preview_status FROM transfers.outbound_transfer_items WHERE transfer_id = $1',
+        [legacyTransferId],
+      )).rows, [{ preview_status: 'add' }])
+      // Change the synthetic row to a valid preview for the successful upgrade case.
+      await administratorClient.query(
+        "UPDATE transfers.outbound_transfer_items SET preview_status = 'unresolved' WHERE transfer_id = $1",
+        [legacyTransferId],
+      )
     } finally {
       await administratorClient.query('RESET ROLE')
     }
@@ -225,9 +237,9 @@ async function verifyLegacyUpgrade(importSourceKind) {
         [legacyTransferId],
       )).rows[0]
       assert.deepEqual(upgradedLegacy, {
-        preview_status: 'add',
+        preview_status: 'unresolved',
         target_provider_place_id: null,
-        convalidated: false,
+        convalidated: true,
       })
       assert.deepEqual((await database.administratorClient.query(
         `SELECT source.id AS import_source_id,
@@ -300,7 +312,7 @@ async function verifyLegacyUpgrade(importSourceKind) {
       assert.deepEqual((await database.administratorClient.query(
         `SELECT
            (SELECT count(*)::int FROM library.collections) AS collections,
-           (SELECT count(*)::int FROM library.collection_places) AS collection_places,
+           (SELECT count(*)::int FROM library.collection_items) AS collection_places,
            (SELECT count(*)::int FROM library.collection_import_provenance) AS collection_sources,
            (SELECT count(*)::int FROM library.import_source_list_bindings) AS source_bindings,
            (SELECT count(*)::int FROM library.collection_place_import_provenance) AS place_sources,
@@ -363,7 +375,7 @@ async function verifyLegacyUpgrade(importSourceKind) {
   }
 }
 
-test('migration preserves connected import provenance and legacy outbound evidence', {
+test('migration preserves connected import provenance and rejects missing outbound targets', {
   timeout: 240_000,
 }, () => verifyLegacyUpgrade('verified-connection'))
 

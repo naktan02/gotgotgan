@@ -30,3 +30,16 @@ export function readCollectionRevision(
     return undefined
   }
 }
+
+/** Only source-scoped versions issued by this service are accepted on write. */
+export function importBindingVersion(input: Readonly<{
+  providerKey: string
+  importSourceId: string
+  sourceListId: string
+  revision: string
+}>): OpaqueVersion {
+  const { providerKey, importSourceId, sourceListId, revision } = input
+  const payload = Buffer.from(JSON.stringify({ v: 2, providerKey, importSourceId, sourceListId, revision }))
+    .toString('base64url')
+  return `import-binding-revision.v2.${payload}` as OpaqueVersion
+}

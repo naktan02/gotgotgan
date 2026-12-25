@@ -26,4 +26,4 @@ HTTP는 작업 종류·권한 판정 참조·재시도 키와 크기를 제한�
 한 번에 `PLACE_PROVIDER_DETAIL_REFRESH_BATCH_SIZE`개까지 새 작업을 만든다.
 기존 작업과 관측을 덮어쓰지 않고 마지막 정상 관측 ID와 변경 유형을 남긴다.
 
-[처리 중단과 복구](../architecture/lifecycle-and-failure-model.md) · [승인 후 예약하는 설계안](../data/personal-places.md)
+[처리 중단과 복구](../architecture/lifecycle-and-failure-model.md) · [승인 후 예약하는 설계안](../domain/ingestion-and-resolution.md#저장-후-확인-작업을-선별하는-목표-흐름)

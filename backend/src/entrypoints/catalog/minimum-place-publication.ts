@@ -2,7 +2,6 @@ import type { Pool } from 'pg'
 import {
   PostgresMinimumPlaceCatalog,
   PostgresCanonicalPlaceKnowledgeStore,
-  type MinimumPlacePublication,
   type SharedCatalogContributionPort,
 } from '../../modules/places/index.js'
 import { createCanonicalCatalogProjection } from './canonical-catalog-projection.js'
@@ -17,10 +16,7 @@ export function createMinimumPlacePublication(pool: Pool) {
     return result
   }
   return {
-    catalog,
     contribute,
-    /** Compatibility alias for callers that still use the publication vocabulary. */
-    publish: (input: MinimumPlacePublication) => contribute(input),
     rebuild(options: Readonly<{ fromStart?: boolean }> = {}) {
       const knowledge = new PostgresCanonicalPlaceKnowledgeStore(pool)
       return projection.rebuild((placeIds, database) => knowledge.readCurrentProfiles(placeIds, database), options)

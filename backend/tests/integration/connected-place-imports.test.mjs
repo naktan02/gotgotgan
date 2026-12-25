@@ -206,7 +206,7 @@ test('connected import is durable, replay-safe, fenced, and publicly sanitized',
         (SELECT count(*)::int FROM library.collections) AS collections,
         (SELECT count(*)::int FROM library.collection_import_provenance) AS import_provenance,
         (SELECT count(*)::int FROM library.collection_place_import_provenance) AS item_provenance,
-        (SELECT count(*)::int FROM library.collection_places) AS collection_places
+        (SELECT count(*)::int FROM library.collection_items) AS collection_places
     `)
     assert.deepEqual(evidenceCount.rows[0], {
       attempts: 1, captures: 1, items: 1, observations: 2, candidates: 2,

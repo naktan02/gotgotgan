@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto'
 
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
+
+import { inTransaction } from '../../../../platform/database/transaction.js'
+import { recordImportProvenance } from './canonical-items.js'
 
 import type { LibraryStore } from '../../application/ports/library-store.js'
 import { collectionColorForId } from '../../application/collection-color.js'
@@ -21,10 +24,12 @@ type Receipt = Readonly<{ command_fingerprint: string; outcome: 'applied' | 'not
 export class PostgresLibraryStore implements LibraryStore, ImportedPlaceSaveStore {
   constructor(private readonly pool: Pool) {}
 
-  async saveImportedPlace(attempt: ImportedPlaceSaveAttempt): Promise<LibraryCommandOutcome> {
-    const client = await this.pool.connect()
-    try {
-      await client.query('BEGIN')
+  private runCommand(
+    attempt: LibraryAttempt | ImportedPlaceSaveAttempt,
+    kind: LibraryAttempt['command']['kind'] | 'save-imported-place',
+    write: (client: PoolClient) => Promise<Receipt['outcome']>,
+  ): Promise<LibraryCommandOutcome> {
+    return inTransaction<LibraryCommandOutcome>(this.pool, async (client) => {
       await client.query(
         "SELECT pg_advisory_xact_lock(hashtextextended('place.library.v1:' || $1, 0))",
         [attempt.commandId],
@@ -34,25 +39,34 @@ export class PostgresLibraryStore implements LibraryStore, ImportedPlaceSaveStor
         [attempt.commandId],
       )
       if (prior.rows[0] !== undefined) {
-        await client.query('COMMIT')
         return prior.rows[0].command_fingerprint === attempt.fingerprint
           ? { status: 'replayed' }
           : { status: 'conflict' }
       }
+      const outcome = await write(client)
+      await client.query(
+        `INSERT INTO library.command_receipts
+          (command_id, membership_id, command_kind, command_fingerprint, outcome, occurred_at)
+         VALUES ($1,$2,$3,$4,$5,$6)`,
+        [attempt.commandId, attempt.memberId, kind, attempt.fingerprint, outcome, attempt.occurredAt],
+      )
+      return { status: outcome }
+    })
+  }
+
+  apply(attempt: LibraryAttempt): Promise<LibraryCommandOutcome> {
+    return this.runCommand(attempt, attempt.command.kind, (client) => applyPostgresLibraryCommand(client, attempt))
+  }
+
+  saveImportedPlace(attempt: ImportedPlaceSaveAttempt): Promise<LibraryCommandOutcome> {
+    return this.runCommand(attempt, 'save-imported-place', async (client) => {
       const place = await client.query(
         `SELECT id FROM places.canonical_places
          WHERE id = $1::uuid AND status = 'active'`,
         [attempt.canonicalPlaceId],
       )
       if (place.rows[0] === undefined) {
-        await client.query(
-          `INSERT INTO library.command_receipts (
-             command_id, membership_id, command_kind, command_fingerprint, outcome, occurred_at
-           ) VALUES ($1::uuid,$2::uuid,'save-imported-place',$3,'not-found',$4::timestamptz)`,
-          [attempt.commandId, attempt.memberId, attempt.fingerprint, attempt.occurredAt],
-        )
-        await client.query('COMMIT')
-        return { status: 'not-found' }
+        return 'not-found'
       }
 
       await client.query(
@@ -95,14 +109,7 @@ export class PostgresLibraryStore implements LibraryStore, ImportedPlaceSaveStor
         priorCollection !== undefined &&
         priorCollection.owner_membership_id !== attempt.memberId
       ) {
-        await client.query(
-          `INSERT INTO library.command_receipts (
-             command_id, membership_id, command_kind, command_fingerprint, outcome, occurred_at
-           ) VALUES ($1::uuid,$2::uuid,'save-imported-place',$3,'forbidden',$4::timestamptz)`,
-          [attempt.commandId, attempt.memberId, attempt.fingerprint, attempt.occurredAt],
-        )
-        await client.query('COMMIT')
-        return { status: 'forbidden' }
+        return 'forbidden'
       }
 
       const collectionId = priorCollection?.collection_id ?? randomUUID()
@@ -157,58 +164,25 @@ export class PostgresLibraryStore implements LibraryStore, ImportedPlaceSaveStor
                )`,
         [attempt.memberId, attempt.canonicalPlaceId, attempt.occurredAt],
       )
-      const placed = await client.query(
-        `INSERT INTO library.collection_places (
-           collection_id, canonical_place_id, position, added_at
-         ) SELECT $1::uuid,$2::uuid,$3,$4::timestamptz
-           WHERE NOT EXISTS (
-             SELECT 1 FROM library.collection_places
-             WHERE collection_id = $1::uuid AND canonical_place_id = $2::uuid
-           ) AND NOT EXISTS (
-             SELECT 1 FROM library.collection_places
-             WHERE collection_id = $1::uuid AND position = $3
-           )
-         ON CONFLICT (collection_id, canonical_place_id) DO NOTHING`,
-        [collectionId, attempt.canonicalPlaceId, attempt.source.position, attempt.occurredAt],
-      )
-      if (placed.rowCount === 0) {
-        await client.query(
-          `INSERT INTO library.collection_places (
-             collection_id, canonical_place_id, position, added_at
-           ) SELECT $1::uuid,$2::uuid,
-                    coalesce(max(existing.position) + 1, 0),$3::timestamptz
-             FROM library.collection_places AS existing
-             WHERE existing.collection_id = $1::uuid
-               AND NOT EXISTS (
-                 SELECT 1 FROM library.collection_places
-                 WHERE collection_id = $1::uuid AND canonical_place_id = $2::uuid
-               )
-           ON CONFLICT (collection_id, canonical_place_id) DO NOTHING`,
-          [collectionId, attempt.canonicalPlaceId, attempt.occurredAt],
-        )
-      }
       await client.query(
-        `INSERT INTO library.collection_place_import_provenance (
-           collection_id, canonical_place_id, provider_key,
-           import_source_id, import_source_kind, source_connection_reference,
-           owner_membership_id, source_list_id, source_item_id, provider_place_id,
-           first_imported_at, last_imported_at
-         ) VALUES (
-           $1::uuid,$2::uuid,$3,$4::uuid,$5,$6::uuid,$9::uuid,$7,$8,$10,
-           $11::timestamptz,$11::timestamptz
-         )
-         ON CONFLICT (
-           provider_key, import_source_id, source_list_id, source_item_id
-         ) DO UPDATE
-         SET collection_id = EXCLUDED.collection_id,
-             canonical_place_id = EXCLUDED.canonical_place_id,
-             provider_place_id = EXCLUDED.provider_place_id,
-             last_imported_at = EXCLUDED.last_imported_at`,
-        [collectionId, attempt.canonicalPlaceId, attempt.source.providerKey,
-          attempt.source.connectionId, importSource.source_kind, importSource.connection_id,
-          attempt.source.listId, attempt.source.itemId, attempt.memberId,
-          attempt.source.providerPlaceId, attempt.occurredAt],
+        `SELECT library.add_canonical_items($1, $2, ARRAY[$3::uuid], $4,
+           CASE WHEN EXISTS (
+             SELECT 1 FROM library.collection_items
+             WHERE collection_id = $2::uuid AND position = $5::int
+           ) THEN NULL ELSE ARRAY[$5::int] END)`,
+        [attempt.memberId, collectionId, attempt.canonicalPlaceId, attempt.occurredAt, attempt.source.position],
       )
+      await recordImportProvenance(client, attempt, collectionId, {
+        providerKey: attempt.source.providerKey,
+        importSourceId: attempt.source.connectionId,
+        importSourceKind: importSource.source_kind,
+        connectionId: importSource.connection_id,
+        sourceListId: attempt.source.listId,
+      }, [{
+        placeId: attempt.canonicalPlaceId,
+        sourceItemId: attempt.source.itemId,
+        providerPlaceId: attempt.source.providerPlaceId,
+      }])
       await client.query(
         `UPDATE library.collections
          SET revision = revision + 1,
@@ -216,54 +190,8 @@ export class PostgresLibraryStore implements LibraryStore, ImportedPlaceSaveStor
          WHERE id = $1::uuid`,
         [collectionId, attempt.occurredAt],
       )
-      const outcome = 'applied' as const
-      await client.query(
-        `INSERT INTO library.command_receipts (
-           command_id, membership_id, command_kind, command_fingerprint, outcome, occurred_at
-         ) VALUES ($1::uuid,$2::uuid,'save-imported-place',$3,$4,$5::timestamptz)`,
-        [attempt.commandId, attempt.memberId, attempt.fingerprint, outcome, attempt.occurredAt],
-      )
-      await client.query('COMMIT')
-      return { status: outcome }
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
-  }
-
-  async apply(attempt: LibraryAttempt): Promise<LibraryCommandOutcome> {
-    const client = await this.pool.connect()
-    try {
-      await client.query('BEGIN')
-      await client.query("SELECT pg_advisory_xact_lock(hashtextextended('place.library.v1:' || $1, 0))", [attempt.commandId])
-      const prior = await client.query<Receipt>(
-        'SELECT command_fingerprint, outcome FROM library.command_receipts WHERE command_id = $1',
-        [attempt.commandId],
-      )
-      if (prior.rows[0] !== undefined) {
-        await client.query('COMMIT')
-        return prior.rows[0].command_fingerprint === attempt.fingerprint
-          ? { status: 'replayed' }
-          : { status: 'conflict' }
-      }
-
-      const outcome = await applyPostgresLibraryCommand(client, attempt)
-      await client.query(
-        `INSERT INTO library.command_receipts
-          (command_id, membership_id, command_kind, command_fingerprint, outcome, occurred_at)
-         VALUES ($1,$2,$3,$4,$5,$6)`,
-        [attempt.commandId, attempt.memberId, attempt.command.kind, attempt.fingerprint, outcome, attempt.occurredAt],
-      )
-      await client.query('COMMIT')
-      return { status: outcome }
-    } catch (error) {
-      await client.query('ROLLBACK')
-      throw error
-    } finally {
-      client.release()
-    }
+      return 'applied'
+    })
   }
 
   async getPlacePreferences(memberId: string, placeId: string): Promise<PlacePreferences | undefined> {

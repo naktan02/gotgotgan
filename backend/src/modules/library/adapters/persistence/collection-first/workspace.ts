@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 
+import { canonicalItemsSql } from '../canonical-items.js'
 import {
   decodeWorkspaceCollectionCursor,
   decodeWorkspaceFavoriteCursor,
@@ -68,7 +69,7 @@ export class PostgresPersonalLibraryWorkspace implements PersonalLibraryWorkspac
                 collection.publication_id, count(placed.canonical_place_id)::int AS place_count,
                 collection.revision::text, collection.updated_at
          FROM library.collections AS collection
-         LEFT JOIN library.collection_places AS placed ON placed.collection_id = collection.id
+         LEFT JOIN ${canonicalItemsSql} AS placed ON placed.collection_id = collection.id
          WHERE collection.id = $1::uuid AND collection.owner_membership_id = $2::uuid
          GROUP BY collection.id`,
         [query.favoriteScope.collectionId, query.memberId],
@@ -83,7 +84,7 @@ export class PostgresPersonalLibraryWorkspace implements PersonalLibraryWorkspac
               collection.publication_id, count(placed.canonical_place_id)::int AS place_count,
               collection.revision::text, collection.updated_at
        FROM library.collections AS collection
-       LEFT JOIN library.collection_places AS placed ON placed.collection_id = collection.id
+       LEFT JOIN ${canonicalItemsSql} AS placed ON placed.collection_id = collection.id
        WHERE collection.owner_membership_id = $1::uuid
          AND ($5::text = '' OR position($5::text in lower(normalize(collection.name, NFKC))) > 0)
          AND ($2::timestamptz IS NULL OR collection.updated_at < $2::timestamptz
@@ -120,7 +121,7 @@ export class PostgresPersonalLibraryWorkspace implements PersonalLibraryWorkspac
     const filterUniverseResult = await this.pool.query<FilterUniverseRow>(
       `WITH favorite AS (
          SELECT DISTINCT placed.canonical_place_id
-         FROM library.collection_places AS placed
+         FROM ${canonicalItemsSql} AS placed
          JOIN library.collections AS collection ON collection.id = placed.collection_id
          WHERE collection.owner_membership_id = $1::uuid
            AND ($3::uuid IS NULL OR collection.id = $3::uuid)

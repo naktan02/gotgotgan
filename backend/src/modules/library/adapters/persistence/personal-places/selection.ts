@@ -24,7 +24,7 @@ export async function changeSelection(
          (collection_id, membership_id, personal_place_id, position, added_at)
        SELECT $2::uuid, $1::uuid, id, (
          SELECT coalesce(max(position), -1) FROM library.collection_items
-         WHERE collection_id = $2::uuid AND NOT legacy_order
+         WHERE collection_id = $2::uuid
        ) + ordinal, $4::timestamptz FROM selection
        WHERE (SELECT count(DISTINCT id) FROM selection) = cardinality($3::uuid[])`,
       [memberId, input.collectionId, input.placeIds, occurredAt],
@@ -39,7 +39,7 @@ export async function changeSelection(
        FROM unnest($3::uuid[]) WITH ORDINALITY AS s(id, ordinal)
        JOIN library.collection_items i ON i.personal_place_id = s.id
        WHERE i.membership_id = $1::uuid AND i.collection_id = $2::uuid
-         AND NOT i.legacy_order AND (i.excluded_at IS NOT NULL) = $4::boolean
+         AND i.canonical_place_id IS NULL AND (i.excluded_at IS NOT NULL) = $4::boolean
      ), valid AS (
        SELECT (count(DISTINCT personal_place_id) = cardinality($3::uuid[])) AS ok FROM selection
      )
@@ -48,7 +48,7 @@ export async function changeSelection(
          added_at = CASE WHEN $4 THEN $5::timestamptz ELSE added_at END,
          position = CASE WHEN $4 THEN (
            SELECT coalesce(max(position), -1) FROM library.collection_items
-           WHERE collection_id = $2::uuid AND NOT legacy_order
+           WHERE collection_id = $2::uuid
          ) + s.ordinal END
      FROM selection s, valid
      WHERE valid.ok AND i.collection_id = $2::uuid AND i.personal_place_id = s.personal_place_id`,

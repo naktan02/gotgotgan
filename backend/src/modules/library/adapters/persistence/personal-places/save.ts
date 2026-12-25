@@ -55,7 +55,7 @@ export async function savePlaces(
          (membership_id, collection_id, personal_place_id, added_at, position)
        SELECT $1::uuid, $2::uuid, id, $4::timestamptz,
               (SELECT coalesce(max(position), -1) FROM library.collection_items
-               WHERE collection_id = $2::uuid AND NOT legacy_order)
+               WHERE collection_id = $2::uuid)
                + row_number() OVER (ORDER BY ordinal)
        FROM candidates WHERE NOT present
        RETURNING personal_place_id

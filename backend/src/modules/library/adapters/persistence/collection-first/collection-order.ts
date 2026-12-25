@@ -41,7 +41,7 @@ export class PostgresCollectionOrder implements CollectionOrder {
         return result
       }
       const current = await client.query<{ position: number }>(
-        `SELECT position FROM library.collection_places
+        `SELECT position FROM library.collection_items
          WHERE collection_id = $1::uuid AND canonical_place_id = $2::uuid FOR UPDATE`,
         [input.collectionId, input.placeId],
       )
@@ -57,12 +57,12 @@ export class PostgresCollectionOrder implements CollectionOrder {
       else if (input.placement.kind === 'last') {
         targetPosition = Number((await client.query<{ position: number }>(
           `SELECT coalesce(max(position), 0)::int AS position
-           FROM library.collection_places WHERE collection_id = $1::uuid`,
+           FROM library.collection_items WHERE collection_id = $1::uuid`,
           [input.collectionId],
         )).rows[0]!.position)
       } else {
         const anchor = await client.query<{ position: number }>(
-          `SELECT position FROM library.collection_places
+          `SELECT position FROM library.collection_items
            WHERE collection_id = $1::uuid AND canonical_place_id = $2::uuid FOR UPDATE`,
           [input.collectionId, input.placement.placeId],
         )
@@ -81,9 +81,9 @@ export class PostgresCollectionOrder implements CollectionOrder {
       }
       const currentPosition = current.rows[0].position
       if (targetPosition !== currentPosition) {
-        await client.query('SET CONSTRAINTS library.collection_places_position_unique DEFERRED')
+        await client.query('SET CONSTRAINTS library.collection_items_position_unique DEFERRED')
         await client.query(
-          `UPDATE library.collection_places SET position = CASE
+          `UPDATE library.collection_items SET position = CASE
              WHEN canonical_place_id = $2::uuid THEN $4::int
              WHEN $4::int < $3::int THEN position + 1 ELSE position - 1 END
            WHERE collection_id = $1::uuid AND (

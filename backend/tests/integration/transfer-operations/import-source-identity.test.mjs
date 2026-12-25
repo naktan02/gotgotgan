@@ -156,10 +156,8 @@ test('one-shot import identity is durable without impersonating a provider conne
       [collectionId, memberId, at],
     )
     await database.pool.query(
-      `INSERT INTO library.collection_places (
-         collection_id, canonical_place_id, position, added_at
-       ) VALUES ($1::uuid,$2::uuid,0,$3::timestamptz)`,
-      [collectionId, placeId, at],
+      'SELECT library.add_canonical_items($1, $2, ARRAY[$3::uuid], $4)',
+      [memberId, collectionId, placeId, at],
     )
     await database.pool.query(
       `INSERT INTO library.import_source_list_bindings (

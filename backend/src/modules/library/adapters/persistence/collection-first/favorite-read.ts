@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 
+import { canonicalItemsSql } from '../canonical-items.js'
 import { matchesLibraryPlaceFacets } from '../../../application/library-place-facets.js'
 import type {
   LibraryPlaceSummaryReader, MemberLibraryPlaceSummaryReader,
@@ -67,7 +68,7 @@ export async function readFavoriteRows(
   const result = await pool.query<FavoriteRow>(
     `WITH candidates AS (
        SELECT placed.canonical_place_id, min(placed.position)::int AS source_position
-       FROM library.collection_places AS placed
+       FROM ${canonicalItemsSql} AS placed
        JOIN library.collections AS collection ON collection.id = placed.collection_id
        WHERE collection.owner_membership_id = $1::uuid
          AND ($2::uuid IS NULL OR collection.id = $2::uuid)
@@ -78,7 +79,7 @@ export async function readFavoriteRows(
        GROUP BY placed.canonical_place_id
      )
      SELECT candidate.canonical_place_id, candidate.source_position,
-            (SELECT count(*)::int FROM library.collection_places AS all_placed
+            (SELECT count(*)::int FROM ${canonicalItemsSql} AS all_placed
              JOIN library.collections AS all_collection ON all_collection.id = all_placed.collection_id
              WHERE all_collection.owner_membership_id = $1::uuid
                AND all_placed.canonical_place_id = candidate.canonical_place_id) AS collection_count,

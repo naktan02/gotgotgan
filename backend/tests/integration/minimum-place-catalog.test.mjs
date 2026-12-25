@@ -41,6 +41,10 @@ test('minimum venue facts survive identity reuse, projection failure and missing
       'ALTER TABLE places.canonical_place_catalog_changes ALTER COLUMN sequence RESTART WITH 9',
     )
     const first = await fixture('가상 라멘 가게')
+    await assert.rejects(
+      catalog.publish({ ...first, publicationBasis: 'member-approved-legacy-facts' }),
+      /Invalid minimum facts/,
+    )
     const concurrent = await Promise.all([catalog.publish(first), catalog.publish(first)])
     assert.deepEqual(concurrent.map((item) => item.status).sort(), ['existing', 'published'])
     assert.equal(concurrent[0].current.name, '가상 라멘 가게')

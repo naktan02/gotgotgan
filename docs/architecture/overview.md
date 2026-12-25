@@ -23,7 +23,7 @@ flowchart TD
 | [서버 모듈](module-boundaries.md) | 도메인 판단과 저장소 소유권 |
 | [실행 환경](runtime-and-deployment.md) | 프로세스·비밀·재시작과 종료 |
 | [계약](../../packages/contracts/README.md) | 다른 제품이 사용할 수 있는 인터페이스 |
-| [배치 검토](module-layout.md) | 현재 검색 갱신 SQL의 경계 예외와 정리 순서 |
+| [배치 검토](module-layout.md) | 공통 실행 처리와 모듈별 업무의 배치 기준 |
 
 독립적인 데이터 소유권, 배포, 장애 격리나 자격 증명 수명에 차이가 생길 때만 서비스를 분리한다.
-[개인 저장 우선 설계](../data/personal-places.md)는 다음 구조다.
+[개인 저장 우선 설계](../domain/ingestion-and-resolution.md#저장-후-확인-작업을-선별하는-목표-흐름)에서 저장과 검증의 순서를 확인한다.

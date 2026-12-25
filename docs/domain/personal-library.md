@@ -1,11 +1,9 @@
 # 개인 보관함
 
-[개인 장소 저장소](../data/personal-places.md)는 공용 ID 없이 쓸 수 있다. HTTP는 기존 목록 계약을 유지한다.
+즐겨찾기는 회원이 소유한 목록에 들어 있는 장소다. 한 장소가 여러 목록에 들어갈 수 있다.
+`saved`·`wanted` 값만 보고 임의로 목록을 만들지 않는다.
 
-곳곳간에서 즐겨찾기의 기준은 **회원 소유 Collection membership**이다.
-별도 `saved`/`wanted` boolean은 새 제품 모델의 정본이 아니다.
-
-한 Place는 여러 Collection에 동시에 들어갈 수 있다.
+[개인 장소와 목록의 저장 규칙](../data/personal-places.md) · [가져오기 처리 순서](ingestion-and-resolution.md)
 
 ## 다시 가져올 때 누가 복원을 결정하는가
 
@@ -21,9 +19,9 @@ stateDiagram-v2
     Review --> Removed : 미선택 또는 취소
 ```
 
-| 조건 | 새 보관함의 규칙 |
+| 조건 | 제품 규칙 |
 |---|---|
-| 같은 회원의 같은 목록에 다시 등장 | 이전에 뺀 곳만 별도로 모은다. 여러 곳을 선택할 수 있다. 복원 후 다시 빼도 다음에 다시 묻는다 |
+| 같은 회원·목록에서 같은 외부 장소 ID를 다시 발견 | 이전에 뺀 곳만 별도로 모은다. 여러 곳을 선택할 수 있다. 복원 후 다시 빼도 다음에 다시 묻는다 |
 | 다른 목록에도 포함 | 그 목록은 유지한다. 장소는 기본 추천 후보에 남는다 |
 | 마지막 목록에서 제외 | 기본 추천에서 뺀다. 메모나 방문이 있으면 기록 검색으로 찾을 수 있다 |
 | 원본에서만 사라짐 | 회원의 삭제 의사로 간주하지 않는다. 개인 기록을 자동 삭제하지 않는다 |
@@ -83,20 +81,3 @@ stateDiagram-v2
 | 태그 삭제 | 해당 태그 연결을 지운다 | 장소와 목록 소속을 유지한다 |
 
 외부 원본을 수정하는 기능은 [별도 전송 계약](../../backend/src/modules/transfers/README.md)이 필요하다.
-
-## v1 전환
-
-기존 `saved`/`wanted` 기반 경로는 source-only 호환용이다.
-새 기능을 그 경계에 추가하지 않는다.
-
-전환 순서:
-
-1. Collection version과 새 Command/read 계약 추가
-2. Import, Web, Search, Public copy를 새 Interface로 이동
-3. Collection에 속하지 않은 legacy `saved/wanted` row 확인
-4. orphan이 0일 때 v1 write/read 호환 제거
-5. orphan이 있으면 자동으로 임의 Collection을 만들지 않고 별도 reconciliation
-
-사용자 의도를 추측해 `저장됨`, `가고 싶음` Collection을 자동 생성하지 않는다.
-
-현재 DB field와 정확한 API 형식은 Library source와 Migration이 정본이다.

@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 
+import { canonicalItemsSql } from './canonical-items.js'
 import { collectionVersion } from '../../application/collection-version.js'
 import {
   decodeDiscoverableCollectionCursor,
@@ -147,7 +148,7 @@ export class PostgresPublicCollectionDiscovery implements PublicCollectionDiscov
                 collection.updated_at, profile.handle, profile.display_name
          FROM library.collections AS collection
          ${discoverableOwnerJoinsSql}
-         LEFT JOIN library.collection_places AS placed ON placed.collection_id = collection.id
+         LEFT JOIN ${canonicalItemsSql} AS placed ON placed.collection_id = collection.id
          WHERE ${discoverableOwnerPredicateSql}
            AND ($1::text IS NULL OR
              lower(collection.name) LIKE $1::text ESCAPE '\\' OR
@@ -161,7 +162,7 @@ export class PostgresPublicCollectionDiscovery implements PublicCollectionDiscov
            )
            AND (cardinality($2::text[]) = 0 OR EXISTS (
              SELECT 1
-             FROM library.collection_places AS area_place
+             FROM ${canonicalItemsSql} AS area_place
              JOIN search.place_documents AS area_document
                ON area_document.place_id = area_place.canonical_place_id
              WHERE area_place.collection_id = collection.id
@@ -169,7 +170,7 @@ export class PostgresPublicCollectionDiscovery implements PublicCollectionDiscov
            ))
            AND (cardinality($3::text[]) = 0 OR EXISTS (
              SELECT 1
-             FROM library.collection_places AS taxonomy_place
+             FROM ${canonicalItemsSql} AS taxonomy_place
              JOIN search.place_documents AS taxonomy_document
                ON taxonomy_document.place_id = taxonomy_place.canonical_place_id
              WHERE taxonomy_place.collection_id = collection.id
@@ -245,7 +246,7 @@ export class PostgresPublicCollectionDiscovery implements PublicCollectionDiscov
                 collection.updated_at, profile.handle, profile.display_name
          FROM library.collections AS collection
          ${discoverableOwnerJoinsSql}
-         LEFT JOIN library.collection_places AS placed ON placed.collection_id = collection.id
+         LEFT JOIN ${canonicalItemsSql} AS placed ON placed.collection_id = collection.id
          WHERE ${discoverableOwnerPredicateSql}
            AND collection.publication_id = $1::uuid
          GROUP BY collection.id, profile.handle, profile.display_name`,
@@ -259,7 +260,7 @@ export class PostgresPublicCollectionDiscovery implements PublicCollectionDiscov
         )
         const result = await client.query<CollectionPlaceRow>(
           `SELECT collection_id, canonical_place_id, position
-           FROM library.collection_places
+           FROM ${canonicalItemsSql}
            WHERE collection_id = $1::uuid
              AND ($2::int IS NULL OR position > $2::int OR
                (position = $2::int AND canonical_place_id > $3::uuid))
@@ -322,7 +323,7 @@ export class PostgresPublicCollectionDiscovery implements PublicCollectionDiscov
                 row_number() OVER (
                   PARTITION BY placed.collection_id ORDER BY placed.position, placed.canonical_place_id
                 ) AS preview_rank
-         FROM library.collection_places AS placed
+         FROM ${canonicalItemsSql} AS placed
          WHERE placed.collection_id = ANY($1::uuid[])
        ) AS preview
        WHERE preview_rank <= 6
@@ -358,7 +359,7 @@ export class PostgresPublicCollectionDiscovery implements PublicCollectionDiscov
                 count(DISTINCT collection.id)::int AS count
          FROM library.collections AS collection
          ${discoverableOwnerJoinsSql}
-         JOIN library.collection_places AS placed ON placed.collection_id = collection.id
+         JOIN ${canonicalItemsSql} AS placed ON placed.collection_id = collection.id
          JOIN search.place_documents AS document ON document.place_id = placed.canonical_place_id
          WHERE ${discoverableOwnerPredicateSql}
            AND document.area_key IS NOT NULL
@@ -371,7 +372,7 @@ export class PostgresPublicCollectionDiscovery implements PublicCollectionDiscov
                 count(DISTINCT collection.id)::int AS count
          FROM library.collections AS collection
          ${discoverableOwnerJoinsSql}
-         JOIN library.collection_places AS placed ON placed.collection_id = collection.id
+         JOIN ${canonicalItemsSql} AS placed ON placed.collection_id = collection.id
          JOIN search.place_documents AS document ON document.place_id = placed.canonical_place_id
          CROSS JOIN LATERAL unnest(document.taxonomy_keys) AS taxonomy_key
          WHERE ${discoverableOwnerPredicateSql}

@@ -1,13 +1,7 @@
 import type { Pool } from 'pg'
 
-import { collectionVersion } from '../../application/collection-version.js'
-
-function importBindingVersion(input: Readonly<{
-  providerKey: string; importSourceId: string; sourceListId: string; revision: string
-}>): string {
-  const payload = Buffer.from(JSON.stringify({ v: 2, ...input }), 'utf8').toString('base64url')
-  return `import-binding-revision.v2.${payload}`
-}
+import { canonicalItemsSql } from './canonical-items.js'
+import { collectionVersion, importBindingVersion } from '../../application/collection-version.js'
 
 export type CollectionTransferSnapshot = Readonly<{
   collectionId: string
@@ -28,7 +22,7 @@ export class PostgresCollectionTransferReader {
     if (collection.rows[0] === undefined) return undefined
     const items = await this.pool.query<{ canonical_place_id: string; position: number }>(
       `SELECT canonical_place_id, position
-       FROM library.collection_places
+       FROM ${canonicalItemsSql}
        WHERE collection_id = $1::uuid
        ORDER BY position, canonical_place_id`,
       [input.collectionId],

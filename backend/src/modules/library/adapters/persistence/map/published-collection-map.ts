@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 
+import { canonicalItemsSql } from '../canonical-items.js'
 import { projectLibraryMapFeatures } from '../../../application/library-map-features.js'
 import type { LibraryQueries } from '../../../application/library-queries.js'
 import type { LibraryMapPlaceReader } from '../../../application/ports/library-map-place-reader.js'
@@ -29,7 +30,7 @@ export async function getPostgresPublishedCollectionMap(
             coalesce(array_agg(place.canonical_place_id ORDER BY place.position, place.canonical_place_id)
               FILTER (WHERE place.canonical_place_id IS NOT NULL), ARRAY[]::uuid[]) AS place_ids
      FROM library.collections AS collection
-     LEFT JOIN library.collection_places AS place ON place.collection_id = collection.id
+     LEFT JOIN ${canonicalItemsSql} AS place ON place.collection_id = collection.id
      WHERE collection.publication_id = $1::uuid AND collection.visibility IN ('unlisted', 'public')
      GROUP BY collection.id`,
     [input.publicationId],

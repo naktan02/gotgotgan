@@ -67,7 +67,7 @@ export class PostgresPersonalPlaces implements PersonalPlaces {
        LEFT JOIN library.personal_places p
          ON p.membership_id = c.owner_membership_id AND p.id = i.personal_place_id
        WHERE c.id = $1::uuid AND c.owner_membership_id = $2::uuid
-       ORDER BY i.legacy_order DESC, i.position, i.personal_place_id`,
+       ORDER BY i.position, i.personal_place_id`,
       [collectionId, memberId, reviewIds ?? null],
     )
     if (!result.rows[0]) return undefined

@@ -194,7 +194,7 @@ test('imported snapshots coalesce for immediate save while details remain pendin
         (SELECT count(*)::int FROM library.collections) AS collections,
         (SELECT count(*)::int FROM library.collection_import_provenance) AS import_provenance,
         (SELECT count(*)::int FROM library.collection_place_import_provenance) AS item_provenance,
-        (SELECT count(*)::int FROM library.collection_places) AS collection_places,
+        (SELECT count(*)::int FROM library.collection_items) AS collection_places,
         (SELECT count(*)::int FROM ingestion.provider_place_detail_statuses WHERE status = 'pending') AS pending_details,
         (SELECT count(*)::int FROM ingestion.import_place_fulfillment_jobs) AS jobs,
         (SELECT attempt_count FROM ingestion.import_place_fulfillment_jobs) AS demand_attempts,

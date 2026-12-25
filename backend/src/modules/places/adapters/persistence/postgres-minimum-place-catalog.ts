@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg'
+import { inTransaction } from '../../../../platform/database/transaction.js'
 import type { MinimumPlacePublication } from '../../domain/minimum-place-facts.js'
 import { readCurrentMinimumPlaces } from './minimum-catalog/current-profile.js'
 import { publishMinimumProfile } from './minimum-catalog/publish-minimum.js'
@@ -11,24 +12,18 @@ export class PostgresMinimumPlaceCatalog {
     if (input.facts.schemaVersion !== 'minimum-place-facts.v1' ||
       input.facts.name.trim().length === 0 || input.facts.name.length > 300 ||
       (input.facts.address !== null && (input.facts.address.trim().length === 0 || input.facts.address.length > 500)) ||
-      !['provider-listed-facts', 'member-approved-legacy-facts'].includes(input.publicationBasis) ||
+      input.publicationBasis !== 'provider-listed-facts' ||
       !Number.isFinite(Date.parse(input.observedAt)) || !Number.isFinite(Date.parse(input.recordedAt)) ||
       Date.parse(input.recordedAt) < Date.parse(input.observedAt)) throw new Error('Invalid minimum facts')
     const location = input.facts.location
     if (location !== null && (!Number.isFinite(location.latitude) || !Number.isFinite(location.longitude) ||
       Math.abs(location.latitude) > 90 || Math.abs(location.longitude) > 180)) throw new Error('Invalid minimum location')
-    const client = await this.pool.connect()
-    try {
-      await client.query('BEGIN')
+    return inTransaction(this.pool, async (client) => {
       const status = await publishMinimumProfile(client, input)
       const current = (await readCurrentMinimumPlaces(client, [input.placeId]))[0]!
       await this.afterPublication?.(input.placeId, client)
-      await client.query('COMMIT')
       return { status, current }
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally { client.release() }
+    })
   }
 
   read(placeIds: readonly string[]) { return readCurrentMinimumPlaces(this.pool, placeIds) }

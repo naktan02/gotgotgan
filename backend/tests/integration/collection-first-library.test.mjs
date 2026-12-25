@@ -234,7 +234,7 @@ test('Collection-first Library persists atomic filing, revision conflicts, repla
     })
     assert.equal(moved.status, 'applied')
     assert.deepEqual((await database.pool.query(
-      `SELECT canonical_place_id FROM library.collection_places
+      `SELECT canonical_place_id FROM library.collection_items
        WHERE collection_id = $1::uuid ORDER BY position`,
       [collectionA],
     )).rows.map((row) => row.canonical_place_id), [placeB, placeA])

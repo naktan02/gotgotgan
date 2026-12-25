@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 
+import { canonicalItemsSql } from '../canonical-items.js'
 import { createLibraryMapV4Accumulator } from '../../../application/library-map-v4-features.js'
 import { libraryFacetFilterScanLimit } from '../../../application/library-place-facets.js'
 import type {
@@ -109,7 +110,7 @@ export async function readWorkspaceMapV4(
          SELECT placed.canonical_place_id,
                 min(placed.position)::int AS source_position,
                 array_agg(placed.collection_id::text ORDER BY array_position($2::uuid[], placed.collection_id)) AS collection_ids
-         FROM library.collection_places AS placed
+         FROM ${canonicalItemsSql} AS placed
          JOIN library.collections AS collection ON collection.id = placed.collection_id
          WHERE collection.owner_membership_id = $1::uuid
            AND placed.collection_id = ANY($2::uuid[])

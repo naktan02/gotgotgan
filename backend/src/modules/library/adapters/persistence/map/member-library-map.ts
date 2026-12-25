@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 
+import { canonicalItemsSql } from '../canonical-items.js'
 import { projectLibraryMapFeatures } from '../../../application/library-map-features.js'
 import { matchesLibraryPlaceFacets } from '../../../application/library-place-facets.js'
 import type { LibraryQueries } from '../../../application/library-queries.js'
@@ -64,7 +65,7 @@ async function collectionPlaceIds(pool: Pool, memberId: string, collectionId: st
     `SELECT coalesce(array_agg(place.canonical_place_id ORDER BY place.position, place.canonical_place_id)
        FILTER (WHERE place.canonical_place_id IS NOT NULL), ARRAY[]::uuid[]) AS place_ids
      FROM library.collections AS collection
-     LEFT JOIN library.collection_places AS place ON place.collection_id = collection.id
+     LEFT JOIN ${canonicalItemsSql} AS place ON place.collection_id = collection.id
      WHERE collection.id = $1::uuid AND collection.owner_membership_id = $2::uuid
      GROUP BY collection.id`,
     [collectionId, memberId],

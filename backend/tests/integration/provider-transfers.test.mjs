@@ -516,7 +516,7 @@ test('provider transfers require immutable snapshots and explicit approval', { t
     const collection = await database.pool.query(
       `SELECT collection.visibility, collection.publication_id, placed.canonical_place_id
        FROM library.collections AS collection
-       JOIN library.collection_places AS placed ON placed.collection_id = collection.id
+       JOIN library.collection_items AS placed ON placed.collection_id = collection.id
        WHERE collection.id = $1::uuid`,
       [collectionId],
     )
@@ -853,7 +853,7 @@ test('provider transfers require immutable snapshots and explicit approval', { t
       processed_count: 2, applied_count: 2, plan_state: 'completed',
     }])
     assert.equal((await database.pool.query(
-      'SELECT count(*)::int AS count FROM library.collection_places WHERE collection_id = $1::uuid',
+      'SELECT count(*)::int AS count FROM library.collection_items WHERE collection_id = $1::uuid',
       [collectionId],
     )).rows[0].count, 4)
   } finally {

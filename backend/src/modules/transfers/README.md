@@ -1,6 +1,6 @@
 # Transfers Module
 
-아래는 기존 코드의 처리 순서다. [개인 저장 우선 전환](../../../../docs/data/personal-places.md)에서 공용 ID 의존을 없앤다.
+아래는 기존 코드의 처리 순서다. [개인 저장 우선 전환](../../../../docs/domain/ingestion-and-resolution.md#저장-후-확인-작업을-선별하는-목표-흐름)에서 공용 ID 의존을 없앤다.
 
 외부 장소 서비스에서 목록을 가져오거나
 곳곳간 Collection을 외부로 내보내는 작업을 관리한다.

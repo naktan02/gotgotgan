@@ -26,7 +26,7 @@ type FilingRow = Readonly<{
 async function readPlaceOverlay(client: PoolClient, memberId: string, placeId: string) {
   const result = await client.query<{ collection_count: number; personal_rating: string | null }>(
     `SELECT
-       (SELECT count(*)::int FROM library.collection_places AS placed
+       (SELECT count(*)::int FROM library.collection_items AS placed
         JOIN library.collections AS collection ON collection.id = placed.collection_id
         WHERE collection.owner_membership_id = $1::uuid
           AND placed.canonical_place_id = $2::uuid) AS collection_count,
@@ -63,7 +63,7 @@ export class PostgresPlaceFiling implements PlaceFiling {
                   (placed.canonical_place_id IS NOT NULL) AS included,
                   collection.revision::text, collection.updated_at
            FROM library.collections AS collection
-           LEFT JOIN library.collection_places AS placed
+           LEFT JOIN library.collection_items AS placed
              ON placed.collection_id = collection.id AND placed.canonical_place_id = $2::uuid
            WHERE collection.owner_membership_id = $1::uuid
              AND ($3::timestamptz IS NULL OR collection.updated_at < $3::timestamptz
@@ -139,7 +139,7 @@ export class PostgresPlaceFiling implements PlaceFiling {
       }> = []
       for (const change of sorted) {
         const membership = await client.query(
-          `SELECT position FROM library.collection_places
+          `SELECT position FROM library.collection_items
            WHERE collection_id = $1::uuid AND canonical_place_id = $2::uuid FOR UPDATE`,
           [change.collectionId, mutation.placeId],
         )
@@ -147,10 +147,8 @@ export class PostgresPlaceFiling implements PlaceFiling {
         let changed = false
         if (change.desired === 'included' && !included) {
           await client.query(
-            `INSERT INTO library.collection_places (collection_id, canonical_place_id, position, added_at)
-             SELECT $1::uuid,$2::uuid,coalesce(max(position) + 1, 0),$3::timestamptz
-             FROM library.collection_places WHERE collection_id = $1::uuid`,
-            [change.collectionId, mutation.placeId, context.occurredAt],
+            'SELECT library.add_canonical_items($1, $2, ARRAY[$3::uuid], $4)',
+            [context.memberId, change.collectionId, mutation.placeId, context.occurredAt],
           )
           changed = true
         } else if (change.desired === 'excluded' && included) {
@@ -160,7 +158,7 @@ export class PostgresPlaceFiling implements PlaceFiling {
             [change.collectionId, mutation.placeId],
           )
           await client.query(
-            `DELETE FROM library.collection_places
+            `DELETE FROM library.collection_items
              WHERE collection_id = $1::uuid AND canonical_place_id = $2::uuid`,
             [change.collectionId, mutation.placeId],
           )

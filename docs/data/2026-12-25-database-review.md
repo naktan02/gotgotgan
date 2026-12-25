@@ -131,7 +131,7 @@ CREATE INDEX job_history ON ingestion.provider_place_detail_jobs
 | 업무 테이블·기본 키 | 124개 중 123개 | `access.membership_resource_grants`는 네 열의 `UNIQUE NULLS NOT DISTINCT`로 중복을 막는다 |
 | 인덱스 | 334개. 무효 0개 | 열·정렬·조건·표현식·고유성 등 비교에서 같은 정의 0개. 중첩이나 미사용까지 배제하지 못한다 |
 | 외래 키 | 219개 모두 검증됨 | 참조하는 쪽에서 선두 열이 일치하는 유효한 전체 인덱스를 못 찾은 후보 114개 |
-| 검사 제약 | 709개 중 1개 `NOT VALID` | `transfers.outbound_transfer_items_target_provider_place_check` 대상 행은 0건이었다. 기존 설치의 불일치를 확인한 뒤 새 마이그레이션에서 검증한다 |
+| 검사 제약 | 709개 중 1개 `NOT VALID` | `transfers.outbound_transfer_items_target_provider_place_check` 대상 행은 0건이었다. 이후 [대상 ID 제약 검증](../../backend/migrations/000065_validate_outbound_targets.ts)을 추가했다 |
 
 | 스키마 | 테이블 수 | 외래 키 검토 후보 | 먼저 확인할 작업 |
 |---|---:|---:|---|
@@ -152,6 +152,7 @@ CREATE INDEX job_history ON ingestion.provider_place_detail_jobs
 ## 새 개인 장소 DB에서 확인한 범위
 
 [000063](../../backend/migrations/000063_personal_places.ts)을 적용한 일회용 DB에 한 회원과 목록 하나를 만들었다.
+아래 수치는 [목록 순서 통합](../../backend/migrations/000064_unify_collection_items.ts) 전의 측정값이다.
 공용 장소는 비웠다. 아래는 [새 내부 저장소](../../backend/src/modules/library/adapters/persistence/personal-places/)에 합성 자료를 넣은 별도 실험이다.
 
 | 외부 ID가 있는 입력 | 추가 소속 | 트랜잭션당 SQL 호출 |

@@ -55,6 +55,23 @@ test('private places survive removal and only selected items rejoin a list', { t
     assert.equal((await store.change({ ...original, context: context() })).rejection.code, 'version-conflict')
     assert.equal((await store.change({ ...original, context: context(memberB) })).rejection.code, 'not-found')
     assert.equal(await list(collectionA, memberB), undefined)
+    const positions = await pool.query(
+      `SELECT position, canonical_place_id FROM library.collection_items
+       WHERE collection_id = $1 AND excluded_at IS NULL ORDER BY position`, [collectionA],
+    )
+    assert.deepEqual(positions.rows.map((row) => row.position), [0, 1, 2, 3])
+    assert.equal(positions.rows[3].canonical_place_id, null)
+    assert.equal((await pool.query(
+      "SELECT to_regclass('library.collection_places') AS old_view",
+    )).rows[0].old_view, null)
+    assert.deepEqual((await fixture.queries.getCollection({
+      memberId: memberA, collectionId: collectionA, limit: 20,
+    })).places.map((item) => item.placeId), positions.rows.slice(0, 3).map((row) => row.canonical_place_id))
+    const snapshot = await new library.PostgresCollectionTransferReader(pool).read({
+      memberId: memberA, collectionId: collectionA,
+    })
+    assert.deepEqual(snapshot.items.map((item) => item.placeId),
+      positions.rows.slice(0, 3).map((row) => row.canonical_place_id))
     const input = ['가', '나', '다'].map((name) => ({ name, source: { provider: 'naver', placeId: name } }))
     const saved = await save(input)
     const ids = saved.value.added
@@ -100,7 +117,7 @@ test('private places survive removal and only selected items rejoin a list', { t
     assert.deepEqual((await save(input)).value.review, ids.slice(2))
     await select('remove', [ids[0]])
     assert.deepEqual((await save(input)).value.review, [ids[0], ids[2]])
-    assert.equal((await pool.query('SELECT count(*)::int AS n FROM library.collection_places')).rows[0].n, 3)
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM library.collection_items WHERE canonical_place_id IS NOT NULL')).rows[0].n, 3)
 
     // A failure after resolving one valid name must roll back the entire command.
     await assert.rejects(save([{ name: '롤백 확인' }, { name: 'X'.repeat(201) }]), { code: '23514' })
@@ -180,7 +197,7 @@ test('a new member saves with a completely empty public catalog', { timeout: 120
       id: saved.value.added[0], name: '골목 카페', note: null, canonicalPlaceId: null,
     }])
     assert.equal((await database.pool.query('SELECT count(*)::int AS n FROM places.canonical_places')).rows[0].n, 0)
-    assert.equal((await database.pool.query('SELECT count(*)::int AS n FROM library.collection_places')).rows[0].n, 0)
+    assert.equal((await database.pool.query('SELECT count(*)::int AS n FROM library.collection_items WHERE canonical_place_id IS NOT NULL')).rows[0].n, 0)
   } finally {
     await database.close()
   }

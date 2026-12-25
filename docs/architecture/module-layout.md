@@ -22,17 +22,7 @@ flowchart TD
 | [공통 DB 처리](../../backend/src/platform/database/transaction.ts) | 쓰기 연결의 확정과 반환을 맡는다. 명령 재사용 판단은 보관함이 맡는다 |
 | [작업자 실행](../operations/worker-runtime.md) | 실행 한도와 유휴 대기를 공유한다. 출처별 재시도와 만료 자료 정리는 해당 작업에 둔다 |
 
-## 다음에 옮길 경계
-
-| 현재 위치 | 다음 변경 단위 | 완료 판단 |
-|---|---|---|
-| [검색 문서 갱신](../../backend/src/modules/search/adapters/persistence/postgres-canonical-catalog-projection.ts) | 현재 places·areas·taxonomy를 직접 읽는 부분을 소유 모듈의 조회와 조립 코드로 분리한다 | 동일 버전 재생 결과가 같고 다른 스키마 직접 조회를 검사에서 막는다 |
-| [수집](../../backend/src/modules/ingestion/application/) | 직계 운영 파일 22개와 ports 18개를 수집·확인·재처리의 변경 이유로 검토한다 | 같은 작업의 임대와 복구 책임자가 하나다 |
-| [개인 목록](../../backend/src/modules/library/application/) | [개인 저장](../../backend/src/modules/library/application/personal-places/)과 공개 복사의 분리를 API 전환에서도 유지한다 | 개인 조회 권한이 공개 응답으로 확장되지 않는다 |
-| [HTTP 조립](../../backend/src/entrypoints/http/production-runtime.ts) | 537줄의 조립에서 검색과 전송의 설정·종료를 각각 묶는다 | 자원 해제 주체와 실패 시 종료 순서가 유지된다 |
-
-[검토 기준](#배치-검토-기준)에 따라 기능을 바꿀 때 단계적으로 옮긴다. 공개 진입점과 호출자를 같이 검증한다.
-대량 수집 코드는 별도 실행 경로로 남긴다. 새 개인 저장 경로에서 의존하지 않는다.
+대량 수집은 개인 저장과 별도로 실행한다. [기능별 정리 순서](../plans/personal-library.md#각-단계에서-함께-점검할-코드)에 따라 경계를 바꿀 때는 공개 진입점과 호출자를 같이 검증한다.
 
 ## 모듈을 나누는 이유
 

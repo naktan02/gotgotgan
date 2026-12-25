@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg'
 
+import { canonicalItemsSql } from './canonical-items.js'
 import { collectionVersion, readCollectionRevision } from '../../application/collection-version.js'
 import { collectionColorForId } from '../../application/collection-color.js'
 import type { PublishedCollectionExchange } from '../../application/ports/collection-first.js'
@@ -98,7 +99,7 @@ export class PostgresPublishedCollectionExchange implements PublishedCollectionE
       const selectedIds = input.selection.kind === 'places' ? [...input.selection.placeIds] : []
       const selected = await client.query<SourcePlaceRow>(
         `SELECT canonical_place_id, position
-         FROM library.collection_places
+         FROM ${canonicalItemsSql}
          WHERE collection_id = $1::uuid
            AND ($2::boolean OR canonical_place_id = ANY($3::uuid[]))
          ORDER BY position, canonical_place_id
@@ -139,13 +140,8 @@ export class PostgresPublishedCollectionExchange implements PublishedCollectionE
       }
       if (selected.rows.length > 0) {
         await client.query(
-          `INSERT INTO library.collection_places (
-             collection_id, canonical_place_id, position, added_at
-           )
-           SELECT $1::uuid, copied.canonical_place_id, copied.ordinality::int - 1,
-                  $3::timestamptz
-           FROM unnest($2::uuid[]) WITH ORDINALITY AS copied(canonical_place_id, ordinality)`,
-          [input.targetCollectionId, selected.rows.map((row) => row.canonical_place_id),
+          'SELECT library.add_canonical_items($1, $2, $3, $4)',
+          [context.memberId, input.targetCollectionId, selected.rows.map((row) => row.canonical_place_id),
             context.occurredAt],
         )
       }

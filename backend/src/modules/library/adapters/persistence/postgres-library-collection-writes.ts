@@ -59,7 +59,7 @@ async function moveCollectionPlace(
   }>,
 ): Promise<WriteOutcome> {
   const current = await client.query<{ position: number }>(
-    `SELECT position FROM library.collection_places
+    `SELECT position FROM library.collection_items
      WHERE collection_id = $1::uuid AND canonical_place_id = $2::uuid
      FOR UPDATE`,
     [input.collectionId, input.placeId],
@@ -67,9 +67,9 @@ async function moveCollectionPlace(
   const currentPosition = current.rows[0]?.position
   if (currentPosition === undefined) return 'not-found'
   if (currentPosition !== input.position) {
-    await client.query('SET CONSTRAINTS library.collection_places_position_unique DEFERRED')
+    await client.query('SET CONSTRAINTS library.collection_items_position_unique DEFERRED')
     await client.query(
-      `UPDATE library.collection_places
+      `UPDATE library.collection_items
        SET position = CASE
          WHEN canonical_place_id = $2::uuid THEN $4::int
          WHEN $4::int < $3::int THEN position + 1
@@ -164,10 +164,6 @@ export async function applyCollectionWrite(
       'DELETE FROM library.collection_copy_provenance WHERE target_collection_id = $1::uuid',
       [command.collectionId],
     )
-    await client.query(
-      'DELETE FROM library.collection_places WHERE collection_id = $1::uuid',
-      [command.collectionId],
-    )
     await client.query('DELETE FROM library.collections WHERE id = $1::uuid', [command.collectionId])
     return 'applied'
   }
@@ -177,7 +173,7 @@ export async function applyCollectionWrite(
       return 'not-found'
     }
     const existing = await client.query(
-      `SELECT position FROM library.collection_places
+      `SELECT position FROM library.collection_items
        WHERE collection_id = $1::uuid AND canonical_place_id = $2::uuid`,
       [command.collectionId, command.placeId],
     )
@@ -192,21 +188,19 @@ export async function applyCollectionWrite(
     }
     const position = command.position ?? Number((await client.query<{ position: number }>(
       `SELECT coalesce(max(position) + 1, 0)::int AS position
-       FROM library.collection_places WHERE collection_id = $1::uuid`,
+       FROM library.collection_items WHERE collection_id = $1::uuid`,
       [command.collectionId],
     )).rows[0]?.position ?? 0)
-    await client.query('SET CONSTRAINTS library.collection_places_position_unique DEFERRED')
+    await client.query('SET CONSTRAINTS library.collection_items_position_unique DEFERRED')
     await client.query(
-      `UPDATE library.collection_places
+      `UPDATE library.collection_items
        SET position = position + 1
        WHERE collection_id = $1::uuid AND position >= $2::int`,
       [command.collectionId, position],
     )
     await client.query(
-      `INSERT INTO library.collection_places
-        (collection_id, canonical_place_id, position, added_at)
-       VALUES ($1::uuid,$2::uuid,$3::int,$4::timestamptz)`,
-      [command.collectionId, command.placeId, position, attempt.occurredAt],
+      'SELECT library.add_canonical_items($1, $2, ARRAY[$3::uuid], $4, ARRAY[$5::int])',
+      [attempt.memberId, command.collectionId, command.placeId, attempt.occurredAt, position],
     )
     await touchCollection(client, command.collectionId, attempt.occurredAt)
     return 'applied'
@@ -222,7 +216,7 @@ export async function applyCollectionWrite(
       [command.collectionId, command.placeId],
     )
     const result = await client.query(
-      `DELETE FROM library.collection_places
+      `DELETE FROM library.collection_items
        WHERE collection_id = $1::uuid AND canonical_place_id = $2::uuid`,
       [command.collectionId, command.placeId],
     )
@@ -258,10 +252,11 @@ export async function applyCollectionWrite(
       collectionColorForId(command.targetCollectionId), attempt.occurredAt],
   )
   await client.query(
-    `INSERT INTO library.collection_places (collection_id, canonical_place_id, position, added_at)
-     SELECT $1::uuid, canonical_place_id, position, $3::timestamptz
-     FROM library.collection_places WHERE collection_id = $2::uuid`,
-    [command.targetCollectionId, source.rows[0].id, attempt.occurredAt],
+    `SELECT library.add_canonical_items(
+       $1, $2, array_agg(canonical_place_id ORDER BY position), $3, array_agg(position ORDER BY position)
+     ) FROM library.collection_items
+     WHERE collection_id = $4::uuid AND canonical_place_id IS NOT NULL`,
+    [attempt.memberId, command.targetCollectionId, attempt.occurredAt, source.rows[0].id],
   )
   await client.query(
     `INSERT INTO library.collection_copy_provenance

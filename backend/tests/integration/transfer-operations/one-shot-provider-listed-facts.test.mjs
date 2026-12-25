@@ -116,7 +116,7 @@ test('one-shot server facts survive persistence and materialization separately f
     assert.deepEqual((await database.pool.query(`SELECT
       (SELECT count(*)::int FROM places.canonical_place_profile_revisions) AS profiles,
       (SELECT count(*)::int FROM search.place_documents) AS public_documents,
-      (SELECT count(*)::int FROM library.collection_places WHERE collection_id=$1) AS private_places`, [id(904)])).rows,
+      (SELECT count(*)::int FROM library.collection_items WHERE collection_id=$1) AS private_places`, [id(904)])).rows,
     [{ profiles: 1, public_documents: 1, private_places: 2 }])
     assert.deepEqual((await database.pool.query(`SELECT profile.display_name, document.display_name AS search_name
       FROM places.canonical_place_profile_revisions AS profile

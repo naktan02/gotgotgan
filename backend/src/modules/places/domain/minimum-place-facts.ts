@@ -15,7 +15,7 @@ export type MinimumPlacePublication = Readonly<{
   recordedAt: string
   facts: MinimumPlaceFacts
   /** Explicit disclosure policy, not a claim to a provider's content licence. */
-  publicationBasis: 'provider-listed-facts' | 'member-approved-legacy-facts'
+  publicationBasis: 'provider-listed-facts'
 }>
 
 export type CurrentMinimumPlace = Readonly<{

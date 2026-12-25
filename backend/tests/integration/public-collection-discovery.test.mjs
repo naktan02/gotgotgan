@@ -86,11 +86,18 @@ test('public Collection discovery and copy are version-bound and moderation-awar
       [sourceCollectionId, ownerId, sourcePublicationId, at],
     )
     await database.pool.query(
-      `INSERT INTO library.collection_places
-         (collection_id, canonical_place_id, position, added_at)
-       VALUES ($1::uuid,$2::uuid,3,$4::timestamptz),($1::uuid,$3::uuid,9,$4::timestamptz)`,
-      [sourceCollectionId, placeA, placeB, at],
+      'SELECT library.add_canonical_items($1, $2, ARRAY[$3::uuid,$4::uuid], $5, ARRAY[3,9])',
+      [ownerId, sourceCollectionId, placeA, placeB, at],
     )
+    const personal = new library.PostgresPersonalPlaces(database.pool)
+    const scope = { memberId: ownerId, collectionId: sourceCollectionId }
+    const saved = await personal.change({
+      context: { memberId: ownerId, operationId: '01992d31-0000-7000-8000-000000000023', occurredAt: at },
+      collectionId: sourceCollectionId, expectedVersion: (await personal.list(scope)).version,
+      kind: 'save', items: [{ name: '개인 이름', note: '비공개 메모' }],
+    })
+    assert.equal(saved.status, 'applied')
+    assert.equal((await personal.list(scope)).items.length, 3)
     await database.pool.query(
       `INSERT INTO library.collection_discovery_topics (collection_id, topic_key, label, ordinal)
        VALUES ($1::uuid,'family-trip','아이와 함께',0)`,
@@ -194,7 +201,7 @@ test('public Collection discovery and copy are version-bound and moderation-awar
       `SELECT collection.visibility, collection.publication_id,
               placed.canonical_place_id, placed.position
        FROM library.collections AS collection
-       LEFT JOIN library.collection_places AS placed ON placed.collection_id = collection.id
+       LEFT JOIN library.collection_items AS placed ON placed.collection_id = collection.id
        WHERE collection.id = $1::uuid`,
       [copiedCollectionId],
     )

@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 
+import { canonicalItemsSql } from '../canonical-items.js'
 import { readCollectionRevision } from '../../../application/collection-version.js'
 import { collectionColorForId } from '../../../application/collection-color.js'
 import type { CollectionLifecycle } from '../../../application/ports/collection-first.js'
@@ -49,7 +50,7 @@ export class PostgresCollectionLifecycle implements CollectionLifecycle {
         const current = await client.query<CollectionRow>(
           `SELECT collection.id, collection.name, collection.description, collection.visibility,
                   collection.publication_id,
-                  (SELECT count(*)::int FROM library.collection_places AS placed
+                  (SELECT count(*)::int FROM ${canonicalItemsSql} AS placed
                    WHERE placed.collection_id = collection.id) AS place_count,
                   collection.revision::text, collection.updated_at
            FROM library.collections AS collection
@@ -82,10 +83,6 @@ export class PostgresCollectionLifecycle implements CollectionLifecycle {
           )
           await client.query(
             'DELETE FROM library.collection_copy_provenance WHERE target_collection_id = $1::uuid',
-            [input.collectionId],
-          )
-          await client.query(
-            'DELETE FROM library.collection_places WHERE collection_id = $1::uuid',
             [input.collectionId],
           )
           await client.query(

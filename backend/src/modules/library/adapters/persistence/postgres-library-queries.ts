@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 
+import { canonicalItemsSql } from './canonical-items.js'
 import type { LibraryQueries } from '../../application/library-queries.js'
 import {
   decodeCollectionCursor,
@@ -110,7 +111,7 @@ export class PostgresLibraryQueries implements LibraryQueries {
           count(place.canonical_place_id)::int AS place_count,
           collection.updated_at
         FROM library.collections AS collection
-        LEFT JOIN library.collection_places AS place ON place.collection_id = collection.id
+        LEFT JOIN ${canonicalItemsSql} AS place ON place.collection_id = collection.id
         WHERE collection.owner_membership_id = $1::uuid
           AND collection.visibility = 'public'
           AND collection.publication_id IS NOT NULL
@@ -171,7 +172,7 @@ export class PostgresLibraryQueries implements LibraryQueries {
           count(place.canonical_place_id)::int AS place_count,
           collection.updated_at
         FROM library.collections AS collection
-        LEFT JOIN library.collection_places AS place ON place.collection_id = collection.id
+        LEFT JOIN ${canonicalItemsSql} AS place ON place.collection_id = collection.id
         WHERE collection.owner_membership_id = $1::uuid
           AND (
             $2::timestamptz IS NULL
@@ -224,7 +225,7 @@ export class PostgresLibraryQueries implements LibraryQueries {
             count(place.canonical_place_id)::int AS place_count,
             collection.updated_at
           FROM library.collections AS collection
-          LEFT JOIN library.collection_places AS place ON place.collection_id = collection.id
+          LEFT JOIN ${canonicalItemsSql} AS place ON place.collection_id = collection.id
           WHERE collection.id = $1::uuid AND collection.owner_membership_id = $2::uuid
           GROUP BY collection.id
         `,
@@ -235,7 +236,7 @@ export class PostgresLibraryQueries implements LibraryQueries {
         const places = await client.query<CollectionPlaceRow>(
           `
             SELECT canonical_place_id, position, added_at
-            FROM library.collection_places
+            FROM ${canonicalItemsSql}
             WHERE collection_id = $1::uuid
               AND (
                 $2::int IS NULL

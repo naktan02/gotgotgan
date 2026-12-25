@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 
+import { canonicalItemsSql } from '../canonical-items.js'
 import type { LibraryQueries } from '../../../application/library-queries.js'
 import {
   decodePlaceOrganizationCursor,
@@ -33,7 +34,7 @@ export async function getPostgresLibraryPlaceOrganization(
               collection.name, lower(collection.name) AS sort_name,
               (place.canonical_place_id IS NOT NULL) AS selected, place.position
        FROM library.collections AS collection
-       LEFT JOIN library.collection_places AS place
+       LEFT JOIN ${canonicalItemsSql} AS place
          ON place.collection_id = collection.id AND place.canonical_place_id = $2::uuid
        WHERE collection.owner_membership_id = $1::uuid
        UNION ALL

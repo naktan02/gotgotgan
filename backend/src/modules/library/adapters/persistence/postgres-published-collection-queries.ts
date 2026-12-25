@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 
+import { canonicalItemsSql } from './canonical-items.js'
 import {
   decodePublishedCollectionCursor,
   encodePublishedCollectionCursor,
@@ -58,7 +59,7 @@ export async function getPostgresPublishedCollection(
         count(place.canonical_place_id)::int AS place_count,
         collection.updated_at
       FROM library.collections AS collection
-      LEFT JOIN library.collection_places AS place ON place.collection_id = collection.id
+      LEFT JOIN ${canonicalItemsSql} AS place ON place.collection_id = collection.id
       WHERE collection.publication_id = $1::uuid
         AND collection.visibility IN ('unlisted', 'public')
       GROUP BY collection.id
@@ -72,7 +73,7 @@ export async function getPostgresPublishedCollection(
   const result = await pool.query<PublishedCollectionPlaceRow>(
     `
       SELECT canonical_place_id, position
-      FROM library.collection_places
+      FROM ${canonicalItemsSql}
       WHERE collection_id = $1::uuid
         AND (
           $2::int IS NULL

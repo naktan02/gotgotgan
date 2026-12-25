@@ -79,11 +79,13 @@ test('minimum bookmark import completes without detail, dedupes identity and pre
       `UPDATE transfers.import_plan_items SET evidence_snapshot_id = NULL
        WHERE plan_id = $1::uuid`, [id(702)],
     ), /approved import plan items are immutable/)
+    let savedInput
     const worker = new transfersModule.PostgresImportMaterializationWorker(
       database.pool,
-      { materialize: (input) => materializer.materialize(
-        library.normalizeImportedCollectionMaterialization(input),
-      ) },
+      { materialize(input) {
+        savedInput = library.normalizeImportedCollectionMaterialization(input)
+        return materializer.materialize(savedInput)
+      } },
       { async materialize(input) {
         assert.ok(input.snapshotEvidence)
         const result = await ingestion.materializeSnapshotProviderPlace({
@@ -104,7 +106,7 @@ test('minimum bookmark import completes without detail, dedupes identity and pre
     assert.equal((await transfers.applyImportPlanCommandV3(memberId, command)).status, 'replayed')
     assert.equal((await transfers.getImportPlanV3(memberId, id(702))).state, 'completed')
     assert.equal((await database.pool.query(
-      `SELECT count(*)::int AS count FROM library.collection_places WHERE collection_id = $1::uuid`,
+      `SELECT count(*)::int AS count FROM library.collection_items WHERE collection_id = $1::uuid`,
       [id(703)],
     )).rows[0].count, 2)
     assert.deepEqual((await database.pool.query(
@@ -147,8 +149,8 @@ test('minimum bookmark import completes without detail, dedupes identity and pre
       [id(706), transferOperationIds.otherMemberId, at],
     )
     await database.pool.query(
-      `INSERT INTO library.collection_places (collection_id, canonical_place_id, position, added_at)
-       VALUES ($1::uuid,$2::uuid,0,$3::timestamptz)`, [id(706), located.placeId, at],
+      'SELECT library.add_canonical_items($1, $2, ARRAY[$3::uuid], $4)',
+      [transferOperationIds.otherMemberId, id(706), located.placeId, at],
     )
     const other = await workspace.open({ ...query, memberId: transferOperationIds.otherMemberId,
       favoriteScope: { kind: 'collection', collectionId: id(706) } })
@@ -183,6 +185,23 @@ test('minimum bookmark import completes without detail, dedupes identity and pre
     const afterFailure = await transfers.getImportPlanV3(memberId, id(702))
     assert.equal(afterFailure.state, 'completed')
     assert.equal(afterFailure.mappings[0].preview.items[0].providerDetailStatus, 'unavailable')
+
+    const reader = new library.PostgresCollectionTransferReader(database.pool)
+    const { providerKey, importSourceId, sourceListId } = savedInput.source
+    const lookup = () => reader.readImportBinding({ memberId, providerKey, importSourceId, sourceListId })
+    const { bindingVersion } = await lookup()
+    assert.match(bindingVersion, /^import-binding-revision\.v2\./)
+    const repeat = (operationId, expectedBindingVersion) => materializer.materialize({
+      ...savedInput, context: { ...savedInput.context, operationId }, expectedBindingVersion,
+    })
+    const obsolete = 'import-binding-revision.v1.' + Buffer.from(JSON.stringify({
+      v: 1, providerKey, connectionId, sourceListId, revision: '1',
+    })).toString('base64url')
+    assert.equal((await repeat(id(771), obsolete)).rejection.code, 'binding-version-conflict')
+    const accepted = await repeat(id(772), bindingVersion)
+    assert.equal(accepted.status, 'applied')
+    assert.equal(accepted.value.bindingVersion, (await lookup()).bindingVersion)
+    assert.equal((await repeat(id(773), bindingVersion)).rejection.code, 'binding-version-conflict')
   } finally {
     await fixture.close()
   }
