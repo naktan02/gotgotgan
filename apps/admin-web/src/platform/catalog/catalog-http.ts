@@ -5,6 +5,7 @@ import { publicPlaceDetailResponseSchema } from '@place/contracts/places'
 type Dependencies = Readonly<{
   authorize(request: Request): Promise<Response>
   backendOrigin(): string | undefined
+  publicCallbackUrl(): string | undefined
   request?: typeof fetch
 }>
 const headers = { 'cache-control': 'no-store', pragma: 'no-cache',
@@ -65,7 +66,11 @@ export function createAdminCatalogHttp(dependencies: Dependencies) {
       try {
         const access = await dependencies.authorize(request)
         if (!access.ok) return access
-        if (request.headers.get('origin') !== new URL(request.url).origin) return problem(403, 'PLACE_ADMIN_ORIGIN_REQUIRED')
+        const callbackUrl = dependencies.publicCallbackUrl()
+        if (callbackUrl === undefined) return problem(503, 'PLACE_ADMIN_CATALOG_UNAVAILABLE')
+        // Next's internal listen origin can differ from the registered browser origin.
+        const publicOrigin = new URL(callbackUrl).origin
+        if (request.headers.get('origin') !== publicOrigin) return problem(403, 'PLACE_ADMIN_ORIGIN_REQUIRED')
         let value: unknown
         try { value = await readRequestBody(request) } catch { return problem(400, 'PLACE_ADMIN_CATALOG_REQUEST_INVALID') }
         const parsed = catalogPlaceSearchRequestSchema.safeParse(value)

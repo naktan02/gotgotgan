@@ -1,4 +1,8 @@
 services:
+  backend:
+    environment:
+      PLACE_OIDC_ADMIN_AUDIENCE: ${PLACE_ADMIN_OIDC_CLIENT_ID:?PLACE_ADMIN_OIDC_CLIENT_ID is required}
+
   admin-web:
     environment:
       PLACE_ADMIN_OIDC_RUNTIME_ENABLED: "true"
@@ -32,11 +36,7 @@ services:
       backend:
         condition: service_healthy
     healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - "fetch('http://127.0.0.1:'+process.env.PORT+'/readyz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+      test: ["CMD-SHELL", "wget -q -T 3 -O /dev/null \"http://127.0.0.1:$${PORT}/readyz\""]
 
 secrets:
   place_admin_database_url:

@@ -14,6 +14,7 @@ function setup(body: unknown = empty, status = 200) {
   const request = vi.fn().mockResolvedValue(Response.json(body, { status }))
   const authorize = vi.fn().mockResolvedValue(Response.json({ accepted: true }))
   return { request, authorize, http: createAdminCatalogHttp({ authorize,
+    publicCallbackUrl: () => 'https://admin.example/api/auth/oidc/callback',
     backendOrigin: () => 'https://backend.example', request }) }
 }
 describe('Admin public catalog BFF', () => {
@@ -41,6 +42,26 @@ describe('Admin public catalog BFF', () => {
     const { http, request } = setup()
     expect((await http.search(searchRequest(undefined, 'https://evil.example'))).status).toBe(403)
     expect((await http.search(searchRequest({ schemaVersion: 'catalog-place-search.v1', query: '', role: 'owner', provider: 'naver' }))).status).toBe(400)
+    expect(request).not.toHaveBeenCalled()
+  })
+  it('checks the configured public origin when Next uses an internal listen URL', async () => {
+    const { http, request } = setup()
+    const response = await http.search(new Request('http://0.0.0.0:3000/api/admin/catalog', {
+      method: 'POST', headers: { origin: 'https://admin.example', 'content-type': 'application/json' },
+      body: JSON.stringify({ schemaVersion: 'catalog-place-search.v1', query: '' }),
+    }))
+    expect(response.status).toBe(200)
+    expect(request).toHaveBeenCalledOnce()
+  })
+  it('rejects a missing public origin without calling Backend', async () => {
+    const request = vi.fn()
+    const http = createAdminCatalogHttp({
+      authorize: async () => Response.json({}),
+      backendOrigin: () => 'https://backend.example',
+      publicCallbackUrl: () => undefined,
+      request,
+    })
+    expect((await http.search(searchRequest())).status).toBe(503)
     expect(request).not.toHaveBeenCalled()
   })
   it('rejects malformed JSON as a client error', async () => {
@@ -87,6 +108,7 @@ describe('Admin public catalog BFF', () => {
     expect((await http.search(searchRequest())).status).toBe(503)
     const request = vi.fn()
     const invalid = createAdminCatalogHttp({ authorize: async () => Response.json({}),
+      publicCallbackUrl: () => 'https://admin.example/api/auth/oidc/callback',
       backendOrigin: () => 'https://secret@backend.example/private', request })
     expect((await invalid.search(searchRequest())).status).toBe(503)
     expect(request).not.toHaveBeenCalled()

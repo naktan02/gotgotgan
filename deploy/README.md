@@ -1,152 +1,162 @@
-# Deployment declarations
+# Place 배포 안내
 
-`application-runtime.json` is the source-only machine-readable process and exposure contract. Web is
-the only public Gateway-facing process. Admin Web is a separately deployable restricted Gateway
-candidate, while Backend and Worker stay internal. Browser-to-Backend and cross-project database
-connections are forbidden.
+현재 배포 설정은 실제 운영 활성화 전 단계다.
+이미지, Gateway Route, Identity client와 운영 credential이 모두 준비됐다는 뜻은 아니다.
 
-`compose.yml` is the port-free product base. It accepts only deployment-injected Web, Admin Web, and
-Backend image references and keeps all Gotgotgan processes under the `gotgotgan` Compose project and
-its default network:
+## 기본 구조
 
-- `web`: standalone Next.js runtime;
-- `admin-web`: opt-in `admin` profile with a standalone Next.js runtime;
-- `backend`: Fastify HTTP runtime with explicit `source-only` or `production` mode; and
-- `worker-check`: opt-in verification profile for the separately runnable worker artifact; and
-- `worker-capture-sweep`: opt-in maintenance profile for one bounded legacy encrypted-file expiry sweep.
+`compose.yml`은 공통 서비스 구성을 가진다.
 
-`compose.local.yml`만 Docker build target과 명시적 standalone host port를 추가하며 Web integration과
-Backend transport는 기본적으로 source-only다. Admin Web은 `admin` profile을 선택했을 때 별도
-`admin-web-runtime` target과 기본 host port `3002`를 사용한다. `compose.production.yml`은 Backend
-production composition과 Web OIDC·membership·Import BFF를 활성화한다. 설치형 Connector flag는
-기본 off이며 별도 명시 설정을 요구한다. 별도
-`compose.admin.production.yml`은 Admin OIDC와 Backend bridge를 실패 폐쇄로 활성화한다. Backend와 선택적 보존 정리
-Worker는 같은 보호 capture keyring과 외부 private capture volume을 사용한다. Backend host port를
-게시하지 않고 live Provider acquisition이나 상세 보강 Worker를 활성화하지 않는다. 주소, 파일,
-Pool 상한, timeout, issuer/audience/scope, Connector TTL·용량 상한과 policy는 모두 배포 입력이다.
+- `web`: 사용자 Web
+- `admin-web`: 선택형 관리자 Web
+- `backend`: Place HTTP Backend
+- `worker-check`: Worker 검증용 선택 프로필
+- `worker-capture-sweep`: 제한된 유지보수 작업
 
-Production image inputs must be immutable coordinates in the form
-`<registry>/<repository>@sha256:<64 lowercase hex>`. Run `npm run plan:deployment` before an
-activation or rollback. It requires `PLACE_DEPLOYMENT_OPERATION`, `PLACE_RELEASE_REVISION`,
-`PLACE_WEB_IMAGE`, `PLACE_ADMIN_WEB_IMAGE`, and `PLACE_BACKEND_IMAGE`. Rollback additionally requires
-the deployed release revision and all three images through `PLACE_DEPLOYED_RELEASE_REVISION`,
-`PLACE_DEPLOYED_WEB_IMAGE`, `PLACE_DEPLOYED_ADMIN_WEB_IMAGE`, and
-`PLACE_DEPLOYED_BACKEND_IMAGE`. The sanitized plan binds the three images as one Place application
-unit and always preserves the database; migration rollback is application-only. This planner proves
-selection and rollback intent, not publication provenance. A release still needs independently
-verified digest, SBOM, provenance, and successful published-digest smoke evidence.
+`compose.local.yml`은 로컬 build와 host port를 추가한다.
+`compose.production.yml`은 운영용 Backend와 사용자 Web 기능을 켠다.
+`compose.admin.production.yml`은 관리자 OIDC와 Backend 연결을 켠다.
 
-`release-source.v1.json` is the producer declaration for the one Place release revision. It binds
-the `web-runtime` target to `place-web`, `admin-web-runtime` to `place-admin-web`, and
-`backend-runtime` to `place-backend`, with the Backend image also owning Worker and migration
-entrypoints. Its deployment state remains
-`source-only`; it does not claim a Kustomize/Helm package, Gateway route, Identity client, or active
-environment.
+Backend host port를 기본 공개하지 않는다.
+브라우저가 Backend에 직접 연결하지 않는다.
+
+## 이미지
+
+운영 입력은 mutable tag가 아니라 digest를 사용한다.
 
 ```text
-trusted main checks → collected OCI graph + Delivery record → manual host publisher
-                                                               ↓
-                               registry digest / SBOM / provenance → published-image smoke
+<registry>/<repository>@sha256:<digest>
 ```
 
-The [Jenkins publication path](../ci/README.md) replaces the retired release Action. The host
-publisher consumes the collected bytes under [the three-image policy](../ci/publication-policy.json).
-It retains a checksum-bound Delivery record and publication receipt; it never activates the images.
-The old `release-record.v1` generator remains available for historical Actions records only.
+Web, Admin Web와 Backend 세 이미지는 하나의 Place release revision으로 관리한다.
+되돌릴 때도 세 이미지를 같은 검증된 revision으로 복원한다.
 
-Local verification does not publish anything:
+DB migration을 애플리케이션 rollback과 자동으로 같이 되돌리지 않는다.
+
+## Release
+
+`release-source.v1.json`은 Place release 구성의 정본이다.
+
+현재 release에는 다음 역할이 있다.
+
+- Web
+- Admin Web
+- Backend
+- Worker / migration entrypoint
+
+[Jenkins 검사와 게시](../ci/README.md)는 신뢰한 `main`의 검사 결과와 수집한 이미지를 사용한다.
+수동 게시 도구는 [세 이미지 정책](../ci/publication-policy.json)에 따라 해시·구성 명세서·출처 증명을 확인한다.
+같은 태그를 덮어쓰지 않는다. 일부 게시 후 실패하면 [같은 자료로 재개](../docs/operations/incident-and-rollback.md)한다.
+
+게시된 해시로 기동 시험을 통과하고 전달 기록과 영수증을 보존해야 한다.
+과거 Actions의 `release-record.v1` 생성기는 이전 기록 확인용이다. 게시가 실제 배포를 시작하지 않는다.
+
+로컬 검증은 실제 publication이 아니다.
 
 ```powershell
 node scripts/prepare-application-release.mjs verify-source --repository-root .
 npm run test:deployment
 ```
 
-Successful publication and published-digest consumption are required before claiming release evidence.
-Application activation additionally requires environment rollback smoke and the remaining
-Identity/Gateway gates.
+## 로컬 통합
 
-## 로컬 통합 오버레이
+로컬 전체 연결은 `compose.local.integration.yml`을 사용한다.
 
-`compose.local.integration.yml`은 운영 오버레이를 수정하지 않고 로컬 통합에만 필요한 경계를
-추가한다. `identity.localhost`의 host-gateway 해석, localhost HTTP OIDC의 명시적 허용,
-PostGIS 준비 순서, 그리고 종료 후 제거되는 `database-prepare` 수명주기 작업이다. Web과 Backend는 기존
-`compose.production.yml`의 실제 OIDC·membership·Import 조립을 그대로 사용하므로
-로컬 전용 대체 인증이나 우회 API를 만들지 않는다.
+이 파일은 다음만 로컬에 맞게 연결한다.
 
-Admin Web은 같은 Compose 프로젝트의 형제 컨테이너지만 기본 stack 기동에는 포함되지 않는다.
-`prepare:local`은 사용자 Web용 Identity client 하나만 준비하며 Admin client를 복제하거나 같은
-client secret·세션 keyring을 재사용하지 않는다. 따라서 아래 source-only 확인은 가능하지만 인증된
-Admin 기동은 별도 `place-admin` Identity client, client secret, Admin OIDC keyring과 DB URL secret이
-보호된 sink에 준비될 때까지 integration-gated다.
+- `identity.localhost`
+- 로컬 HTTP OIDC 허용
+- PostGIS 준비 순서
+- 일회성 database preparation
 
-```powershell
-docker compose --env-file .runtime/local/database.env `
-  -f deploy/compose.yml `
-  -f deploy/compose.local.yml `
-  --profile admin up -d --build --wait admin-web
-```
+운영 설정을 우회하는 가짜 인증 경로를 만들지 않는다.
 
-source-only Admin은 `http://localhost:3002/healthz`만 정상이다. OIDC와 Backend bridge가 없으므로
-`/readyz`의 `503 unavailable`은 의도된 실패 폐쇄 상태다.
+정확한 실행 순서는 [로컬 개발 문서](../docs/operations/local-development.md)를 따른다.
 
-전체 순서와 명령은 [`../docs/operations/local-development.md`](../docs/operations/local-development.md)에
-있다. `.runtime/local/database.env`는 데이터베이스 준비 단계에, OIDC client secret 전달 후
-생기는 `.runtime/local/compose.env`는 전체 애플리케이션 기동 단계에만 사용한다. 두 파일은
-비밀 값 대신 보호된 파일 경로를 전달하며 Git에 포함하지 않는다.
+## Admin Web
 
-The Web OIDC configuration consumes `PLACE_DATABASE_URL_FILE`,
-`PLACE_OIDC_CLIENT_SECRET_FILE`, and `PLACE_OIDC_ENCRYPTION_KEYRING_FILE`. A deployment secret sink
-mounts those files read-only; direct credential environment values are unsupported. Non-secret
-issuer, client ID, callback, scope, TTL, pool, and cleanup settings remain injected and fail closed.
-Production overlay sets `PLACE_OIDC_RUNTIME_ENABLED=true`,
-`PLACE_MEMBERSHIP_RUNTIME_ENABLED=true`, and `PLACE_IMPORT_RUNTIME_ENABLED=true`; false or missing keeps each source-only integration
-disconnected, while any other value fails startup.
+Admin Web은 기본 Stack에 자동으로 포함되지 않는다.
+별도 `admin` profile을 켜야 한다.
 
-The Backend base defaults to explicit `PLACE_HTTP_RUNTIME_MODE=source-only` and registers lifecycle
-routes only. Production overlay sets `production`; startup then requires the protected runtime URL,
-bounded Pool values, strict `place-membership-policy.v1` file, and OIDC resource-server settings. An
-initial database failure prevents startup and later failure makes both Backend and Web readiness
-unhealthy.
+인증된 Admin을 쓰려면 사용자 Web과 다른 값이 필요하다.
 
-`PLACE_PLATFORM_ACCESS_ENABLED=true` additionally requires the private Identity entitlement
-endpoint, its JWKS URI, assertion issuer, the exact OIDC audience, and a bounded timeout. The local
-integration overlay connects only Backend to the external `identity-services` network; Web and
-PostGIS do not join it. Disabled mode preserves standalone development, while enabled verification
-fails closed.
+- 별도 Identity client
+- 별도 client secret
+- 별도 OIDC keyring
+- 별도 Session DB 설정
 
-`identity/oidc-client.json` is the Place-owned, unprovisioned member Identity input. The provisioner expands
-`PLACE_PUBLIC_ORIGIN`, delivers the generated client ID/secret through the approved secret sink, and
-runs only after callback routes, shared session storage, Gateway routing, health validation, and
-rollback are ready. The manifest contains no credential and does not activate Identity.
+사용자 Web의 credential을 Admin에 재사용하지 않는다.
 
-`identity/admin-oidc-client.json` is a second, unprovisioned confidential client. Its
-`PLACE_ADMIN_PUBLIC_ORIGIN`, client ID, client secret, callback, cookies, transaction/session storage,
-and encryption keyring are independent from member Web. Production Admin composition is explicit:
+## 비밀값
 
-```powershell
-docker compose --env-file <protected-production-env> `
-  -f deploy/compose.yml `
-  -f deploy/compose.production.yml `
-  -f deploy/compose.admin.production.yml `
-  --profile admin up -d --wait backend web admin-web
-```
+OIDC client secret, DB URL과 encryption key는 파일로 주입한다.
+실제 값을 Compose나 Git에 직접 넣지 않는다.
 
-The Admin overlay requires `PLACE_ADMIN_DATABASE_URL_FILE`,
-`PLACE_ADMIN_OIDC_CLIENT_SECRET_FILE`, and `PLACE_ADMIN_OIDC_ENCRYPTION_KEYRING_FILE`; omitted or
-partial Admin OIDC configuration prevents activation. Admin Web joins the same Compose default
-network for server-to-server Backend calls and the existing private `place-data` network only for its
-session database.
+주요 파일 입력 예:
 
-`database-runtime.json` and `compose.database.yml` declare the source-only Place-owned physical
-PostGIS runtime. The database Compose file remains under the `gotgotgan` project, publishes no host port,
-and requires deployment-injected administrator, migration, runtime, volume, and data-network inputs.
-Production application composition is an activation input only. Disposable backup/restore and key
-recovery now have source evidence, while environment promotion still waits for retained operational
-backup evidence, published image/SBOM/provenance evidence, deployment rollback smoke,
-Identity/Gateway, and public-path validation.
+- `PLACE_DATABASE_URL_FILE`
+- `PLACE_OIDC_CLIENT_SECRET_FILE`
+- `PLACE_OIDC_ENCRYPTION_KEYRING_FILE`
+- Admin 전용 대응 파일들
 
-Validate overlay expansion without starting processes. Supply only test-owned placeholder files and
-reserved-example endpoints:
+필수 값이 일부만 있으면 시작하지 않는다.
+
+## Backend 실행 모드
+
+기본 Backend는 `source-only` 모드다.
+운영 overlay에서만 `production`으로 바꾼다.
+
+운영 모드에서는 다음을 실제로 확인한다.
+
+- DB 준비
+- Membership 정책
+- OIDC token 검증
+- 필요한 private Identity 연결
+
+DB가 준비되지 않으면 readiness를 실패로 표시한다.
+
+## Identity
+
+Place 사용자 Web과 Admin Web은 서로 다른 OIDC client manifest를 가진다.
+
+manifest에는 실제 secret을 넣지 않는다.
+Provisioner가 승인된 공개 Origin과 secret 저장 위치를 받아 실제 client를 만든다.
+
+manifest 파일이 있다는 이유만으로 Identity 연결이 끝났다고 보지 않는다.
+
+## Gateway
+
+공개 Route는 마지막에 활성화한다.
+
+그 전에 확인할 것:
+
+- immutable image digest
+- health/readiness
+- OIDC callback
+- 실제 내부 upstream
+- Header 제한
+- unknown Route 거절
+- rollback
+
+Gateway가 Backend DB나 내부 credential을 알게 하지 않는다.
+
+## PostGIS DB
+
+`database-runtime.json`과 `compose.database.yml`은 Place 전용 PostGIS 후보를 설명한다.
+기본적으로 host port를 공개하지 않는다.
+
+운영 DB를 활성화하기 전에 확인한다.
+
+- DB 관리자·migration·runtime 계정 분리
+- backup / restore
+- volume 소유권
+- 암호화된 capture 저장
+- migration 적용
+- runtime DDL 거절
+
+## Compose 설정 검사
+
+프로세스를 시작하지 않고 먼저 설정을 확인할 수 있다.
 
 ```powershell
 docker compose -f deploy/compose.yml -f deploy/compose.local.yml config
@@ -154,12 +164,9 @@ docker compose -f deploy/compose.yml -f deploy/compose.production.yml config
 docker compose -f deploy/compose.database.yml config
 ```
 
-The image base is digest-pinned. With Docker running, validate targets from the repository root:
+실제 비밀값 대신 테스트용 placeholder 파일을 사용한다.
 
-`backend-runtime` 이미지는 `/var/lib/place/captures`를 `node` 소유의 `0700` 디렉터리로 미리 만든다.
-새 named volume은 이 소유권을 상속해야 하며, 기존 volume을 재사용할 때는 배포 전에 Backend 실행
-사용자가 해당 경로에 쓸 수 있는지 확인한다. 캡처 파일은 보호된 keyring으로 암호화된 뒤 이 private
-volume에만 저장한다.
+## 이미지 build
 
 ```powershell
 docker build --target web-runtime --tag place-web-source .
@@ -167,9 +174,15 @@ docker build --target admin-web-runtime --tag place-admin-web-source .
 docker build --target backend-runtime --tag place-backend-source .
 ```
 
-Run the recovery rehearsal separately with Docker available:
+이 명령이 성공했다고 운영 배포가 완료된 것은 아니다.
 
-```powershell
-$env:PLACE_DATABASE_TEST_HOST='<test-owned-host>'
-npm run test:database-recovery
-```
+## 운영 활성화 전 최종 확인
+
+- 실제 Release가 발행됐는가
+- 세 이미지 digest가 검증됐는가
+- DB backup/restore가 됐는가
+- Identity client가 실제로 준비됐는가
+- Gateway Route가 실제 환경에서 통과하는가
+- rollback이 검증됐는가
+
+하나라도 남아 있으면 운영 활성 상태로 표시하지 않는다.

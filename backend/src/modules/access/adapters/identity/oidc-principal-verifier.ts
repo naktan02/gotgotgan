@@ -11,6 +11,7 @@ import type { ExternalPrincipal } from '../../domain/model.js'
 export type OidcPrincipalVerifierConfig = Readonly<{
   issuer: string
   audience: string
+  adminAudience?: string
   jwksUri: string
   algorithms: readonly ['RS256']
   allowInsecureLocalHttp?: boolean
@@ -51,7 +52,9 @@ export function createOidcPrincipalVerifier(
   keyResolver: JWTVerifyGetKey,
 ): PrincipalVerifier {
   trustedOidcUrl(config.issuer, 'issuer', config.allowInsecureLocalHttp === true)
-  if (config.audience.trim() === '') throw new Error('audience must not be empty.')
+  if (config.audience.trim() === '' || config.adminAudience?.trim() === '') {
+    throw new Error('audience must not be empty.')
+  }
 
   return {
     async verify(accessToken: string): Promise<ExternalPrincipal> {
@@ -59,7 +62,7 @@ export function createOidcPrincipalVerifier(
       try {
         const { payload } = await jwtVerify(accessToken, keyResolver, {
           issuer: config.issuer,
-          audience: config.audience,
+          audience: config.adminAudience ? [config.audience, config.adminAudience] : config.audience,
           algorithms: [...config.algorithms],
           requiredClaims: ['sub', 'exp', 'iat'],
         })

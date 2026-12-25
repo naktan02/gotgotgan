@@ -1,5 +1,6 @@
 import {
   createRemoteJWKSet,
+  decodeJwt,
   errors as joseErrors,
   jwtVerify,
   type JWTVerifyGetKey,
@@ -39,6 +40,7 @@ const assertionSchema = z.object({
 export type PlatformEntitlementSourceConfig = Readonly<{
   endpoint: URL
   audience: string
+  adminAudience?: string
   assertionIssuer: string
   verificationKey: KeyInput | JWTVerifyGetKey
   now?: () => Date
@@ -81,10 +83,19 @@ export function createPlatformEntitlementSource(
     async evaluate({ accessToken, principal }): Promise<PlatformEntitlementEvidence> {
       if (accessToken.trim() === '') throw new PlatformEntitlementVerificationError()
       try {
+        let audience = config.audience
+        if (config.adminAudience) {
+          // 전달 대상 선택에만 사용한다. 토큰의 실제 서명·audience는 Identity가 검증한다.
+          const claim = decodeJwt(accessToken).aud
+          const audiences = typeof claim === 'string' ? [claim] : claim ?? []
+          const selected = [config.audience, config.adminAudience].find(value => audiences.includes(value))
+          if (!selected) throw new PlatformEntitlementVerificationError()
+          audience = selected
+        }
         const response = await fetchImplementation(config.endpoint, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ accessToken, audience: config.audience }),
+          body: JSON.stringify({ accessToken, audience }),
           signal: AbortSignal.timeout(timeoutMs),
         })
         if (!response.ok) throw new PlatformEntitlementVerificationError()
@@ -94,7 +105,7 @@ export function createPlatformEntitlementSource(
           config.verificationKey,
           {
             issuer: config.assertionIssuer,
-            audience: config.audience,
+            audience,
             algorithms: ['ES256'],
             requiredClaims: ['sub', 'exp', 'iat', 'jti'],
             ...(config.now === undefined ? {} : { currentDate: config.now() }),

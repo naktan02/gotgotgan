@@ -57,6 +57,42 @@ describe('administrator session BFF', () => {
     expect(await response.json()).toMatchObject({ code: 'PLACE_ADMIN_AUTHORITY_REQUIRED' })
   })
 
+  it('preserves Backend authorization refusal instead of reporting an outage', async () => {
+    const http = createAdminSessionHttp({
+      resolveAuthRuntime: () => runtime(),
+      createBackendClient: () => ({
+        ready: vi.fn(),
+        currentMembership: vi.fn().mockResolvedValue(
+          Response.json({ code: 'PLACE_MEMBERSHIP_REQUIRED' }, { status: 403 }),
+        ),
+      }),
+      createCorrelationRef: () => 'correlation-forbidden',
+    })
+    const response = await http.current(new Request('https://admin.example/api/admin/session'))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({
+      code: 'PLACE_ADMIN_AUTHORITY_REQUIRED', retryable: false,
+    })
+  })
+
+  it('logs the failed stage without credentials or exception payloads', async () => {
+    const log = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const http = createAdminSessionHttp({
+        resolveAuthRuntime: () => ({
+          bff: { resolveSession: async () => { throw new Error('secret-token') } },
+        }),
+        createBackendClient: () => { throw new Error('not reached') },
+        createCorrelationRef: () => 'correlation-safe',
+      })
+      const response = await http.current(new Request('https://admin.example/api/admin/session'))
+      expect(response.status).toBe(503)
+      expect(log).toHaveBeenCalledExactlyOnceWith(JSON.stringify({
+        event: 'admin_session_failed', stage: 'session', correlationRef: 'correlation-safe',
+      }))
+    } finally { log.mockRestore() }
+  })
+
   it('fails closed when the OIDC runtime is not installed', async () => {
     const http = createAdminSessionHttp({
       resolveAuthRuntime: () => undefined,

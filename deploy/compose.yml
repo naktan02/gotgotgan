@@ -15,11 +15,7 @@ services:
     expose:
       - "${PLACE_WEB_PORT:?PLACE_WEB_PORT is required}"
     healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - "fetch('http://127.0.0.1:'+process.env.PORT+'/readyz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+      test: ["CMD-SHELL", "wget -q -T 3 -O /dev/null \"http://127.0.0.1:$${PORT}/readyz\""]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -36,11 +32,7 @@ services:
     expose:
       - "${PLACE_ADMIN_WEB_PORT:?PLACE_ADMIN_WEB_PORT is required}"
     healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - "fetch('http://127.0.0.1:'+process.env.PORT+'/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+      test: ["CMD-SHELL", "wget -q -T 3 -O /dev/null \"http://127.0.0.1:$${PORT}/healthz\""]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -58,11 +50,7 @@ services:
     expose:
       - "${PLACE_HTTP_PORT:?PLACE_HTTP_PORT is required}"
     healthcheck:
-      test:
-        - CMD
-        - node
-        - -e
-        - "fetch('http://127.0.0.1:'+process.env.PLACE_HTTP_PORT+'/readyz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+      test: ["CMD-SHELL", "wget -q -T 3 -O /dev/null \"http://127.0.0.1:$${PLACE_HTTP_PORT}/readyz\""]
       interval: 10s
       timeout: 5s
       retries: 6

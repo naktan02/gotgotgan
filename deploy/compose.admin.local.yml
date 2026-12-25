@@ -1,0 +1,6 @@
+services:
+  admin-web:
+    environment:
+      PLACE_ADMIN_OIDC_ALLOW_INSECURE_LOCAL_HTTP: "true"
+    extra_hosts:
+      - "identity.localhost:host-gateway"

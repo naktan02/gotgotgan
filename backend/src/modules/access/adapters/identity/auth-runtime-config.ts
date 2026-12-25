@@ -25,6 +25,7 @@ export function readAuthRuntimeConfig(environment: NodeJS.ProcessEnv): AuthRunti
     .object({
       PLACE_OIDC_ISSUER: z.string().url(),
       PLACE_OIDC_AUDIENCE: z.string().min(1),
+      PLACE_OIDC_ADMIN_AUDIENCE: z.string().trim().min(1).optional(),
       PLACE_OIDC_JWKS_URI: z.string().url(),
     })
     .parse(environment)
@@ -34,6 +35,7 @@ export function readAuthRuntimeConfig(environment: NodeJS.ProcessEnv): AuthRunti
     oidc: {
       issuer: oidc.PLACE_OIDC_ISSUER,
       audience: oidc.PLACE_OIDC_AUDIENCE,
+      ...(oidc.PLACE_OIDC_ADMIN_AUDIENCE ? { adminAudience: oidc.PLACE_OIDC_ADMIN_AUDIENCE } : {}),
       jwksUri: oidc.PLACE_OIDC_JWKS_URI,
       algorithms: ['RS256'],
       ...(common.PLACE_OIDC_ALLOW_INSECURE_LOCAL_HTTP === 'true'

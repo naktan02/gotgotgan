@@ -74,6 +74,7 @@ export function createAdminSessionHttp(dependencies: Dependencies) {
         )
       }
 
+      let stage = 'session'
       try {
         const session = await authRuntime.bff.resolveSession(request)
         if (session === undefined) {
@@ -85,6 +86,7 @@ export function createAdminSessionHttp(dependencies: Dependencies) {
             correlationRef,
           )
         }
+        stage = 'backend'
         const backend = dependencies.createBackendClient()
         const response = await backend.currentMembership(session.tokens.accessToken)
         if (response.status === 401) {
@@ -96,7 +98,19 @@ export function createAdminSessionHttp(dependencies: Dependencies) {
             correlationRef,
           )
         }
+        if (response.status === 403) {
+          return problem(
+            403,
+            'PLACE_ADMIN_AUTHORITY_REQUIRED',
+            'Administrator authority is required',
+            false,
+            correlationRef,
+          )
+        }
         if (!response.ok) {
+          console.warn(JSON.stringify({
+            event: 'admin_session_failed', stage, status: response.status, correlationRef,
+          }))
           return problem(
             503,
             'PLACE_ADMIN_BACKEND_UNAVAILABLE',
@@ -105,6 +119,7 @@ export function createAdminSessionHttp(dependencies: Dependencies) {
             correlationRef,
           )
         }
+        stage = 'membership_response'
         const parsed = currentMembershipSchema.safeParse(await response.json())
         if (!parsed.success) throw new Error('Current membership response is invalid')
         if (!allowedRoles.has(parsed.data.authorityRole)) {
@@ -126,6 +141,7 @@ export function createAdminSessionHttp(dependencies: Dependencies) {
           { status: 200, headers: headers('application/json') },
         )
       } catch {
+        console.warn(JSON.stringify({ event: 'admin_session_failed', stage, correlationRef }))
         return problem(
           503,
           'PLACE_ADMIN_BACKEND_UNAVAILABLE',

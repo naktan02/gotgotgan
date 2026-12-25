@@ -52,6 +52,18 @@ describe('OIDC principal verification', () => {
     await expect(verifier.verify(token)).resolves.toEqual({ issuer, subject: 'subject-1' })
   })
 
+  it.each([['place-service', true], ['place-admin', true], ['another-service', false]])(
+    'accepts only explicitly configured clients: %s', async (client, allowed) => {
+      const signed = await signedToken({ roles: ['owner'] }, client)
+      const verifier = createOidcPrincipalVerifier({ ...config(), adminAudience: 'place-admin' }, signed.keyResolver)
+      if (allowed) {
+        await expect(verifier.verify(signed.token)).resolves.toEqual({ issuer, subject: 'subject-1' })
+      } else {
+        await expect(verifier.verify(signed.token)).rejects.toEqual(new PrincipalVerificationError())
+      }
+    },
+  )
+
   it('rejects a wrong audience with a safe error', async () => {
     const wrongAudience = await signedToken({}, 'another-service')
     await expect(
@@ -92,6 +104,18 @@ describe('authentication runtime modes', () => {
     expect(() =>
       readAuthRuntimeConfig({ NODE_ENV: 'production', PLACE_AUTH_MODE: 'test' }),
     ).toThrow(/prohibited/)
+  })
+
+  it('keeps the member audience and explicitly loads the separate admin client', () => {
+    const environment = {
+      NODE_ENV: 'production', PLACE_AUTH_MODE: 'oidc', PLACE_OIDC_ISSUER: issuer,
+      PLACE_OIDC_AUDIENCE: audience, PLACE_OIDC_ADMIN_AUDIENCE: 'place-admin',
+      PLACE_OIDC_JWKS_URI: issuer + '/jwks',
+    }
+    expect(readAuthRuntimeConfig(environment)).toMatchObject({
+      oidc: { audience, adminAudience: 'place-admin' },
+    })
+    expect(() => readAuthRuntimeConfig({...environment, PLACE_OIDC_ADMIN_AUDIENCE: ' '})).toThrow()
   })
 
   it('requires every OIDC setting instead of using endpoint defaults', () => {

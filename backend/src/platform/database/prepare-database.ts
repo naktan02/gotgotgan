@@ -344,6 +344,37 @@ export async function prepareDatabase(): Promise<DatabasePreparationResult> {
   }
 }
 
+// 관리자 로그인 저장소만 접근하는 별도 계정을 준비한다. 제품 역할은 부여하지 않는다.
+export async function prepareAdminSessionDatabase(): Promise<{ ok: boolean }> {
+  const runtime = await readDatabaseRuntime()
+  const administratorUrl = await readSecretFile(runtime.configuration.administratorDatabaseUrlFileEnvironment)
+  const sessionUrl = new URL(await readSecretFile('PLACE_ADMIN_DATABASE_URL_FILE'))
+  const role = 'place_admin_sessions'
+  if (sessionUrl.username !== role || sessionUrl.pathname !== `/${runtime.database}` || !sessionUrl.password) {
+    throw new DatabasePreparationError('Admin session database credential does not match its owner.')
+  }
+  const administrator = new Client({ connectionString: administratorUrl })
+  try {
+    await administrator.connect()
+    await assertConnectedAuthority(administrator, runtime.database, runtime.roles.administrator)
+    await administrator.query('BEGIN')
+    await provisionLoginRole(administrator, role, decodeURIComponent(sessionUrl.password),
+      'place.database-role.v1:admin-sessions')
+    const identifier = escapeIdentifier(role)
+    await administrator.query(`GRANT CONNECT ON DATABASE ${escapeIdentifier(runtime.database)} TO ${identifier}`)
+    await administrator.query(`GRANT USAGE ON SCHEMA browser_auth TO ${identifier}`)
+    await administrator.query(`GRANT SELECT, INSERT, UPDATE, DELETE ON
+      browser_auth.sessions, browser_auth.oidc_transactions TO ${identifier}`)
+    await administrator.query('COMMIT')
+    return { ok: true }
+  } catch {
+    await administrator.query('ROLLBACK').catch(() => undefined)
+    return { ok: false }
+  } finally {
+    await administrator.end().catch(() => undefined)
+  }
+}
+
 /** Explicit CLI lifecycle for product-owned reference-data provisioning after migrations. */
 export async function withDatabaseOwner<T>(operation: (client: Client) => Promise<T>): Promise<T> {
   const runtime = await readDatabaseRuntime()

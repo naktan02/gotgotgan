@@ -119,6 +119,8 @@ export async function createProductionHttpRuntime(
           jwksUri: config.platformAccess.jwksUri,
           assertionIssuer: config.platformAccess.assertionIssuer,
           audience: config.platformAccess.audience,
+          ...(config.authentication.mode === 'oidc' && config.authentication.oidc.adminAudience
+            ? { adminAudience: config.authentication.oidc.adminAudience } : {}),
           timeoutMs: config.platformAccess.timeoutMilliseconds,
         })
     const productAuthorizer: ProductAuthorizer = async (authorization, permission) => {
