@@ -26,7 +26,7 @@ async function recordSnapshot(transfers, input) {
     snapshotId: input.snapshotId,
     ownerMemberId: transferOperationIds.memberId,
     connectionId: transferOperationIds.connectionId,
-    providerKey: 'naver',
+    providerKey: 'kakao',
     sourceRevision: `source-${input.snapshotId}`,
     provenance: {
       acquisitionKind: 'browser-network',
@@ -73,7 +73,7 @@ async function makeDetailAvailable(input) {
   const ingestionStore = new input.ingestion.PostgresIngestionStore(input.database.pool)
   await input.ingestion.recordSourceObservation({
     id: input.observationId,
-    providerKey: 'naver',
+    providerKey: 'kakao',
     externalPlaceId: input.providerPlaceId,
     observationKind: 'provider-detail',
     acquisitionKind: 'documented-api',
@@ -96,7 +96,7 @@ async function makeDetailAvailable(input) {
     sourceObservationId: input.observationId,
     parserVersion: input.parserVersion,
     name: input.name,
-    attributes: { providerKey: 'naver', providerPlaceId: input.providerPlaceId },
+    attributes: { providerKey: 'kakao', providerPlaceId: input.providerPlaceId },
     createdAt: input.at,
     store: ingestionStore,
   })
@@ -104,7 +104,7 @@ async function makeDetailAvailable(input) {
     `INSERT INTO ingestion.provider_place_detail_observations (
        provider_key, provider_place_id, source_observation_id,
        place_candidate_id, normalized_at, previous_source_observation_id, change_kind
-     ) VALUES ('naver',$1,$2::uuid,$3::uuid,$4::timestamptz,$5::uuid,$6)`,
+     ) VALUES ('kakao',$1,$2::uuid,$3::uuid,$4::timestamptz,$5::uuid,$6)`,
     [input.providerPlaceId, input.observationId, input.candidateId, input.at,
       input.previousObservationId ?? null,
       input.previousObservationId === undefined ? 'initial' : 'changed'],
@@ -113,7 +113,7 @@ async function makeDetailAvailable(input) {
     `UPDATE ingestion.provider_place_detail_jobs
      SET state = 'completed', completed_at = $2::timestamptz,
          updated_at = $2::timestamptz
-     WHERE provider_key = 'naver' AND provider_place_id = $1
+     WHERE provider_key = 'kakao' AND provider_place_id = $1
        AND state IN ('queued','waiting')`,
     [input.providerPlaceId, input.at],
   )
@@ -121,7 +121,7 @@ async function makeDetailAvailable(input) {
     `UPDATE ingestion.provider_place_detail_statuses
      SET status = 'available', last_detail_observation_id = $2::uuid,
          updated_at = $3::timestamptz
-     WHERE provider_key = 'naver' AND provider_place_id = $1`,
+     WHERE provider_key = 'kakao' AND provider_place_id = $1`,
     [input.providerPlaceId, input.observationId, input.at],
   )
 }
@@ -167,7 +167,7 @@ test('V3 draft refresh pins exact available evidence once and preserves user dec
   timeout: 120_000,
 }, async () => {
   const fixture = await startReadyTransferOperationsFixture(
-    'gotgotgan-import-plan-evidence-refresh',
+    'gotgotgan-import-plan-evidence-refresh', 'kakao',
   )
   const { database, transfers } = fixture
   const ingestion = await import('../../../dist/modules/ingestion/index.js')
@@ -236,13 +236,13 @@ test('V3 draft refresh pins exact available evidence once and preserves user dec
     await makeDetailAvailable({
       database, ingestion, providerPlaceId: autoA,
       observationId: observationA, candidateId: candidateA,
-      checksum: 'a'.repeat(64), parserVersion: 'naver-detail.v1',
+      checksum: 'a'.repeat(64), parserVersion: 'kakao-detail.v1',
       name: '자동 보강 A', at: '2026-09-03T02:10:00.000Z',
     })
     await makeDetailAvailable({
       database, ingestion, providerPlaceId: autoB,
       observationId: observationB, candidateId: candidateB,
-      checksum: 'b'.repeat(64), parserVersion: 'naver-detail.v1',
+      checksum: 'b'.repeat(64), parserVersion: 'kakao-detail.v1',
       name: '자동 보강 B', at: '2026-09-03T02:10:01.000Z',
     })
 
@@ -293,7 +293,7 @@ test('V3 draft refresh pins exact available evidence once and preserves user dec
       database, ingestion, providerPlaceId: autoA,
       observationId: refreshedObservationA, candidateId: refreshedCandidateA,
       previousObservationId: observationA,
-      checksum: 'c'.repeat(64), parserVersion: 'naver-detail.v2',
+      checksum: 'c'.repeat(64), parserVersion: 'kakao-detail.v2',
       name: '자동 보강 A 갱신', at: '2026-09-03T02:11:00.000Z',
     })
     const replayed = await transfers.applyImportPlanCommandV3(
@@ -343,7 +343,7 @@ test('concurrent evidence refresh and user decision allow exactly one revision w
   timeout: 120_000,
 }, async () => {
   const fixture = await startReadyTransferOperationsFixture(
-    'gotgotgan-import-plan-evidence-race',
+    'gotgotgan-import-plan-evidence-race', 'kakao',
   )
   const { database, transfers } = fixture
   const ingestion = await import('../../../dist/modules/ingestion/index.js')
@@ -363,7 +363,7 @@ test('concurrent evidence refresh and user decision allow exactly one revision w
     await makeDetailAvailable({
       database, ingestion, providerPlaceId,
       observationId: transferOperationId(610), candidateId: transferOperationId(611),
-      checksum: 'd'.repeat(64), parserVersion: 'naver-detail.v1',
+      checksum: 'd'.repeat(64), parserVersion: 'kakao-detail.v1',
       name: '경합 장소', at: '2026-09-03T02:20:00.000Z',
     })
 
@@ -451,7 +451,7 @@ test('standalone V3 projection cannot mix an old revision with refreshed items',
   timeout: 120_000,
 }, async () => {
   const fixture = await startReadyTransferOperationsFixture(
-    'gotgotgan-import-plan-projection-consistency',
+    'gotgotgan-import-plan-projection-consistency', 'kakao',
   )
   const { database, library, transfers, transfersModule } = fixture
   const ingestion = await import('../../../dist/modules/ingestion/index.js')
@@ -471,7 +471,7 @@ test('standalone V3 projection cannot mix an old revision with refreshed items',
     await makeDetailAvailable({
       database, ingestion, providerPlaceId,
       observationId: transferOperationId(660), candidateId: transferOperationId(661),
-      checksum: 'e'.repeat(64), parserVersion: 'naver-detail.v1',
+      checksum: 'e'.repeat(64), parserVersion: 'kakao-detail.v1',
       name: '투영 경합 장소', at: '2026-09-03T02:30:00.000Z',
     })
 

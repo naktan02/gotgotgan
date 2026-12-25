@@ -29,7 +29,7 @@ sequenceDiagram
 
 [저장 작업](application/import-materialization/)은 승인 후 DB에 남겨 둔 작업을 임대한다. 중단된 결과는 완료로 표시하지 않는다.
 재개해도 회원이 바꾼 목록 이름을 유지한다.
-[초기 상세 예약](adapters/persistence/source-snapshot-details/schedule-initial-details.ts)은 스냅샷 생성 때 발생할 수 있다. 저장은 상세 응답을 기다리지 않는다.
+[초기 상세 예약](adapters/persistence/source-snapshot-details/schedule-initial-details.ts)은 네이버 스냅샷을 제외한다. 다른 출처에서는 스냅샷 생성 때 발생할 수 있다. 저장은 상세 응답을 기다리지 않는다.
 
 ## 외부에 쓰는 요청은 언제 반복할 수 있는가
 

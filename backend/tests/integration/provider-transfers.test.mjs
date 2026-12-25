@@ -61,13 +61,13 @@ test('provider transfers require immutable snapshots and explicit approval', { t
     const transfers = new transfersModule.PostgresProviderTransfers({
       pool: database.pool,
       collections: new library.PostgresCollectionTransferReader(database.pool),
-      enabledConnectionAuthMethods: { naver: ['browser-session'] },
+      enabledConnectionAuthMethods: { kakao: ['manual-file'] },
       now: () => new Date(at),
     })
 
     const capabilities = await transfers.listCapabilities()
-    assert.deepEqual(capabilities.find((item) => item.providerKey === 'naver').connections, {
-      availability: 'available', multipleAccounts: true, authMethods: ['browser-session'],
+    assert.deepEqual(capabilities.find((item) => item.providerKey === 'kakao').connections, {
+      availability: 'available', multipleAccounts: true, authMethods: ['manual-file'],
     })
     assert.deepEqual(capabilities.find((item) => item.providerKey === 'google').connections, {
       availability: 'unavailable', multipleAccounts: true, authMethods: [],
@@ -78,9 +78,9 @@ test('provider transfers require immutable snapshots and explicit approval', { t
       kind: 'create',
       commandId: '01992d41-0000-7000-8000-000000000101',
       connectionId,
-      providerKey: 'naver',
-      label: '개인 네이버',
-      authMethod: 'browser-session',
+      providerKey: 'kakao',
+      label: '개인 카카오',
+      authMethod: 'manual-file',
     }
     const created = await transfers.applyConnectionCommand(memberId, createConnection)
     assert.equal(created.status, 'applied')
@@ -108,9 +108,9 @@ test('provider transfers require immutable snapshots and explicit approval', { t
       snapshotId,
       ownerMemberId: memberId,
       connectionId,
-      providerKey: 'naver',
-      sourceRevision: 'naver-library-42',
-      provenance: { acquisitionKind: 'browser-network', parserVersion: 'test-naver.v1' },
+      providerKey: 'kakao',
+      sourceRevision: 'kakao-library-42',
+      provenance: { acquisitionKind: 'browser-network', parserVersion: 'test-kakao.v1' },
       observedAt: '2026-09-03T01:00:02.000Z',
       capturedAt: '2026-09-03T01:00:03.000Z',
       lists: [{
@@ -118,7 +118,7 @@ test('provider transfers require immutable snapshots and explicit approval', { t
         observedName: '서울 라멘',
         sourcePosition: 0,
         items: [{
-          sourceItemId: 'saved-1', providerPlaceId: 'naver-place-1',
+          sourceItemId: 'saved-1', providerPlaceId: 'kakao-place-1',
           observedName: '라멘집', observedAddress: '서울시', observedCategory: '라멘',
           observedLocation: { latitude: 37.5, longitude: 127.0 },
           match: { status: 'matched', placeId }, sourcePosition: 0,
@@ -128,7 +128,7 @@ test('provider transfers require immutable snapshots and explicit approval', { t
           observedLocation: null,
           match: { status: 'unresolved', reason: 'missing-identity' }, sourcePosition: 1,
         }, {
-          sourceItemId: 'saved-3', providerPlaceId: 'naver-place-new',
+          sourceItemId: 'saved-3', providerPlaceId: 'kakao-place-new',
           observedName: '새 쇼유라멘집', observedAddress: '서울시 종로구',
           observedCategory: '쇼유라멘',
           observedLocation: { latitude: 37.57, longitude: 126.98 },
@@ -142,15 +142,15 @@ test('provider transfers require immutable snapshots and explicit approval', { t
        FROM transfers.source_snapshots WHERE id = $1::uuid`,
       [snapshotId],
     )).rows[0], {
-      acquisition_kind: 'browser-network', parser_version: 'test-naver.v1',
+      acquisition_kind: 'browser-network', parser_version: 'test-kakao.v1',
     })
     assert.equal((await transfers.recordSourceSnapshot({
       snapshotId,
       ownerMemberId: memberId,
       connectionId,
-      providerKey: 'naver',
-      sourceRevision: 'naver-library-42',
-      provenance: { acquisitionKind: 'browser-network', parserVersion: 'test-naver.v1' },
+      providerKey: 'kakao',
+      sourceRevision: 'kakao-library-42',
+      provenance: { acquisitionKind: 'browser-network', parserVersion: 'test-kakao.v1' },
       observedAt: '2026-09-03T01:00:02.000Z',
       capturedAt: '2026-09-03T01:00:03.000Z',
       lists: recorded.snapshot.lists.map((list) => ({
@@ -163,9 +163,9 @@ test('provider transfers require immutable snapshots and explicit approval', { t
         snapshotId,
         ownerMemberId: memberId,
         connectionId,
-        providerKey: 'naver',
-        sourceRevision: 'naver-library-42',
-        provenance: { acquisitionKind: 'browser-network', parserVersion: 'test-naver.v1' },
+        providerKey: 'kakao',
+        sourceRevision: 'kakao-library-42',
+        provenance: { acquisitionKind: 'browser-network', parserVersion: 'test-kakao.v1' },
         observedAt: '2026-09-03T01:00:02.000Z',
         capturedAt: '2026-09-03T01:00:04.000Z',
         lists: recorded.snapshot.lists.map((list) => ({
@@ -189,7 +189,7 @@ test('provider transfers require immutable snapshots and explicit approval', { t
            id, owner_membership_id, connection_id, provider_key, source_revision,
            content_digest, observed_at, captured_at
          ) VALUES (
-           '01992d41-0000-7000-8000-000000000099',$1::uuid,$2::uuid,'naver','bad-owner',
+           '01992d41-0000-7000-8000-000000000099',$1::uuid,$2::uuid,'kakao','bad-owner',
            repeat('a',64),$3::timestamptz,$3::timestamptz
          )`,
         [otherMemberId, connectionId, at],
@@ -199,12 +199,12 @@ test('provider transfers require immutable snapshots and explicit approval', { t
 
     await ingestion.recordSourceObservation({
       id: detailObservationId,
-      providerKey: 'naver', externalPlaceId: 'naver-place-new',
+      providerKey: 'kakao', externalPlaceId: 'kakao-place-new',
       acquisitionKind: 'documented-api', payloadChecksum: 'b'.repeat(64),
-      parserVersion: 'naver-place-detail.v1',
+      parserVersion: 'kakao-place-detail.v1',
       observedAt: '2026-09-03T01:00:03.000Z',
       acquiredAt: '2026-09-03T01:00:04.000Z',
-      captureReference: 'provider-detail:naver-place-new',
+      captureReference: 'provider-detail:kakao-place-new',
       observationKind: 'provider-detail',
       facts: {
         name: '검증된 쇼유라멘집', address: '서울시 종로구',
@@ -215,7 +215,7 @@ test('provider transfers require immutable snapshots and explicit approval', { t
     })
     await ingestion.recordPlaceCandidate({
       id: detailCandidateId, sourceObservationId: detailObservationId,
-      parserVersion: 'naver-place-detail.v1', name: '검증된 쇼유라멘집',
+      parserVersion: 'kakao-place-detail.v1', name: '검증된 쇼유라멘집',
       address: '서울시 종로구', location: { latitude: 37.57, longitude: 126.98 },
       attributes: { categoryLabel: '쇼유라멘' },
       createdAt: '2026-09-03T01:00:04.000Z', store: ingestionStore,
@@ -224,14 +224,14 @@ test('provider transfers require immutable snapshots and explicit approval', { t
       `INSERT INTO ingestion.provider_place_detail_observations (
          provider_key, provider_place_id, source_observation_id,
          place_candidate_id, normalized_at
-       ) VALUES ('naver','naver-place-new',$1::uuid,$2::uuid,$3::timestamptz)`,
+       ) VALUES ('kakao','kakao-place-new',$1::uuid,$2::uuid,$3::timestamptz)`,
       [detailObservationId, detailCandidateId, '2026-09-03T01:00:04.000Z'],
     )
     await database.pool.query(
       `UPDATE ingestion.provider_place_detail_statuses
        SET status = 'available', last_detail_observation_id = $1::uuid,
            updated_at = $2::timestamptz
-       WHERE provider_key = 'naver' AND provider_place_id = 'naver-place-new'`,
+       WHERE provider_key = 'kakao' AND provider_place_id = 'kakao-place-new'`,
       [detailObservationId, '2026-09-03T01:00:04.000Z'],
     )
 
@@ -297,12 +297,12 @@ test('provider transfers require immutable snapshots and explicit approval', { t
     }])
     await ingestion.recordSourceObservation({
       id: refreshedDetailObservationId,
-      providerKey: 'naver', externalPlaceId: 'naver-place-new',
+      providerKey: 'kakao', externalPlaceId: 'kakao-place-new',
       acquisitionKind: 'documented-api', payloadChecksum: 'c'.repeat(64),
-      parserVersion: 'naver-place-detail.v2',
+      parserVersion: 'kakao-place-detail.v2',
       observedAt: '2026-09-03T01:00:08.000Z',
       acquiredAt: '2026-09-03T01:00:09.000Z',
-      captureReference: 'provider-detail:naver-place-new:refresh',
+      captureReference: 'provider-detail:kakao-place-new:refresh',
       observationKind: 'provider-detail',
       facts: {
         name: '갱신된 쇼유라멘집', address: '서울시 종로구',
@@ -313,7 +313,7 @@ test('provider transfers require immutable snapshots and explicit approval', { t
     })
     await ingestion.recordPlaceCandidate({
       id: refreshedDetailCandidateId, sourceObservationId: refreshedDetailObservationId,
-      parserVersion: 'naver-place-detail.v2', name: '갱신된 쇼유라멘집',
+      parserVersion: 'kakao-place-detail.v2', name: '갱신된 쇼유라멘집',
       address: '서울시 종로구', location: { latitude: 37.57, longitude: 126.98 },
       attributes: { categoryLabel: '쇼유라멘' },
       createdAt: '2026-09-03T01:00:09.000Z', store: ingestionStore,
@@ -322,7 +322,7 @@ test('provider transfers require immutable snapshots and explicit approval', { t
       `INSERT INTO ingestion.provider_place_detail_observations (
          provider_key, provider_place_id, source_observation_id, place_candidate_id,
          normalized_at, previous_source_observation_id, change_kind
-       ) VALUES ('naver','naver-place-new',$1::uuid,$2::uuid,$3::timestamptz,$4::uuid,'changed')`,
+       ) VALUES ('kakao','kakao-place-new',$1::uuid,$2::uuid,$3::timestamptz,$4::uuid,'changed')`,
       [refreshedDetailObservationId, refreshedDetailCandidateId,
         '2026-09-03T01:00:09.000Z', detailObservationId],
     )
@@ -437,7 +437,7 @@ test('provider transfers require immutable snapshots and explicit approval', { t
     assert.equal(await interruptedPolicyWorker.runOnce(), 'retry-scheduled')
     const createdIdentity = (await database.pool.query(
       `SELECT canonical_place_id FROM places.provider_place_identities
-       WHERE provider_key = 'naver' AND external_place_id = 'naver-place-new'`,
+       WHERE provider_key = 'kakao' AND external_place_id = 'kakao-place-new'`,
     )).rows[0].canonical_place_id
     assert.deepEqual((await database.pool.query(
       `SELECT operation_item.canonical_place_id
@@ -452,7 +452,7 @@ test('provider transfers require immutable snapshots and explicit approval', { t
     await database.pool.query(
       `UPDATE ingestion.provider_place_detail_statuses
        SET last_detail_observation_id = $1::uuid, updated_at = $2::timestamptz
-       WHERE provider_key = 'naver' AND provider_place_id = 'naver-place-new'`,
+       WHERE provider_key = 'kakao' AND provider_place_id = 'kakao-place-new'`,
       [refreshedDetailObservationId, '2026-09-03T01:00:09.000Z'],
     )
     await assert.rejects(
@@ -536,16 +536,16 @@ test('provider transfers require immutable snapshots and explicit approval', { t
     assert.deepEqual((await database.pool.query(
       `SELECT
          (SELECT count(*)::int FROM ingestion.source_observations
-          WHERE provider_key = 'naver' AND external_place_id = 'naver-place-new') AS observations,
+          WHERE provider_key = 'kakao' AND external_place_id = 'kakao-place-new') AS observations,
          (SELECT count(*)::int FROM ingestion.place_candidates AS candidate
           JOIN ingestion.source_observations AS observation
             ON observation.id = candidate.source_observation_id
-          WHERE observation.external_place_id = 'naver-place-new') AS candidates,
+          WHERE observation.external_place_id = 'kakao-place-new') AS candidates,
          (SELECT count(*)::int FROM ingestion.resolution_decisions AS decision
           JOIN ingestion.place_candidates AS candidate ON candidate.id = decision.candidate_id
           JOIN ingestion.source_observations AS observation
             ON observation.id = candidate.source_observation_id
-          WHERE observation.external_place_id = 'naver-place-new') AS decisions`,
+          WHERE observation.external_place_id = 'kakao-place-new') AS decisions`,
     )).rows[0], { observations: 2, candidates: 2, decisions: 1 })
     assert.deepEqual((await database.pool.query(
       `SELECT decision.candidate_id, decision.evidence_observation_ids,
@@ -554,7 +554,7 @@ test('provider transfers require immutable snapshots and explicit approval', { t
        JOIN ingestion.place_candidates AS candidate ON candidate.id = decision.candidate_id
        JOIN ingestion.source_observations AS observation
          ON observation.id = candidate.source_observation_id
-       WHERE observation.external_place_id = 'naver-place-new'`,
+       WHERE observation.external_place_id = 'kakao-place-new'`,
     )).rows, [{
       candidate_id: detailCandidateId,
       evidence_observation_ids: [detailObservationId],
@@ -627,7 +627,7 @@ test('provider transfers require immutable snapshots and explicit approval', { t
       snapshotId: manualSnapshotId,
       ownerMemberId: memberId,
       connectionId,
-      providerKey: 'naver',
+      providerKey: 'kakao',
       sourceRevision: 'manual-review-only',
       provenance: { acquisitionKind: 'manual-capture', parserVersion: 'manual-capture.v1' },
       observedAt: '2026-09-03T01:00:07.000Z',
@@ -635,7 +635,7 @@ test('provider transfers require immutable snapshots and explicit approval', { t
       lists: [{
         sourceListId: 'manual-list', observedName: '직접 캡처', sourcePosition: 0,
         items: [{
-          sourceItemId: 'manual-item', providerPlaceId: 'naver-manual-place',
+          sourceItemId: 'manual-item', providerPlaceId: 'kakao-manual-place',
           observedName: '검토할 장소', observedAddress: null, observedCategory: null,
           observedLocation: null,
           match: { status: 'unresolved', reason: 'missing-identity' }, sourcePosition: 0,
@@ -656,7 +656,7 @@ test('provider transfers require immutable snapshots and explicit approval', { t
       eligible: true, reason: null,
     })
     assert.deepEqual(manualPlan.value.mappings[0].preview.items[0], {
-      sourceItemId: 'manual-item', providerPlaceId: 'naver-manual-place',
+      sourceItemId: 'manual-item', providerPlaceId: 'kakao-manual-place',
       observedName: '검토할 장소', observedAddress: null, placeId: null,
       status: 'add', decision: 'policy-create', providerDetailStatus: 'pending',
     })
@@ -666,7 +666,7 @@ test('provider transfers require immutable snapshots and explicit approval', { t
       commandId: '01992d41-0000-7000-8000-000000000106',
       transferId, connectionId, collectionId,
       expectedCollectionRevision: completedPlan.mappings[0].materialization.collectionRevision,
-      selection: { kind: 'all' }, target: { kind: 'new-list', name: '네이버 라멘' },
+      selection: { kind: 'all' }, target: { kind: 'new-list', name: '카카오 라멘' },
     })
     assert.equal(outbound.value.state, 'blocked')
     assert.deepEqual({ ...outbound.value.preview, items: [] }, {
@@ -690,21 +690,21 @@ test('provider transfers require immutable snapshots and explicit approval', { t
     let observationCalls = 0
     let providerUnavailable = false
     const replayTarget = {
-      providerKey: 'naver',
+      providerKey: 'kakao',
       async observe() {
         observationCalls += 1
         if (providerUnavailable) throw new Error('provider unavailable')
-        return { revision: 'naver-target-observation-1', lists: [] }
+        return { revision: 'kakao-target-observation-1', lists: [] }
       },
       async preflight(input) {
         preflightCalls += 1
         if (providerUnavailable) throw new Error('provider unavailable')
         return {
-          observationRevision: 'naver-target-observation-1',
+          observationRevision: 'kakao-target-observation-1',
           items: input.items.map((item) => ({
             placeId: item.placeId,
             status: 'add',
-            targetProviderPlaceId: 'naver-place-1',
+            targetProviderPlaceId: 'kakao-place-1',
           })),
         }
       },
@@ -712,7 +712,7 @@ test('provider transfers require immutable snapshots and explicit approval', { t
     const targetTransfers = new transfersModule.PostgresProviderTransfers({
       pool: database.pool,
       collections: new library.PostgresCollectionTransferReader(database.pool),
-      enabledConnectionAuthMethods: { naver: ['browser-session'] },
+      enabledConnectionAuthMethods: { kakao: ['manual-file'] },
       targets: [replayTarget],
       now: () => new Date(at),
     })
@@ -753,9 +753,9 @@ test('provider transfers require immutable snapshots and explicit approval', { t
       snapshotId: secondSnapshotId,
       ownerMemberId: memberId,
       connectionId,
-      providerKey: 'naver',
-      sourceRevision: 'naver-library-crash-recovery',
-      provenance: { acquisitionKind: 'browser-network', parserVersion: 'test-naver.v1' },
+      providerKey: 'kakao',
+      sourceRevision: 'kakao-library-crash-recovery',
+      provenance: { acquisitionKind: 'browser-network', parserVersion: 'test-kakao.v1' },
       observedAt: '2026-09-03T01:00:04.000Z',
       capturedAt: '2026-09-03T01:00:05.000Z',
       lists: [secondPlaceId, thirdPlaceId].map((canonicalPlaceId, sourcePosition) => ({
@@ -764,7 +764,7 @@ test('provider transfers require immutable snapshots and explicit approval', { t
         sourcePosition,
         items: [{
           sourceItemId: `recovery-item-${sourcePosition}`,
-          providerPlaceId: `naver-recovery-${sourcePosition}`,
+          providerPlaceId: `kakao-recovery-${sourcePosition}`,
           observedName: `복구 장소 ${sourcePosition}`,
           observedAddress: null,
           observedCategory: null,

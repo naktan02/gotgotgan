@@ -10,7 +10,7 @@ import {
 test('minimum bookmark import completes without detail, dedupes identity and preserves pinned evidence', {
   timeout: 120_000,
 }, async () => {
-  const fixture = await startReadyTransferOperationsFixture('gotgotgan-minimum-import')
+  const fixture = await startReadyTransferOperationsFixture('gotgotgan-minimum-import', 'kakao')
   const { database, transfers, transfersModule, library, materializer } = fixture
   const { memberId, connectionId } = transferOperationIds
   const ingestion = await import('../../../dist/modules/ingestion/index.js')
@@ -24,7 +24,7 @@ test('minimum bookmark import completes without detail, dedupes identity and pre
   const at = '2026-09-03T02:02:00.000Z'
   try {
     const captured = await transfers.recordSourceSnapshot({
-      snapshotId: id(700), ownerMemberId: memberId, connectionId, providerKey: 'naver',
+      snapshotId: id(700), ownerMemberId: memberId, connectionId, providerKey: 'kakao',
       sourceRevision: 'minimum-v1',
       provenance: { acquisitionKind: 'browser-network', parserVersion: 'saved-place.v1' },
       observedAt: '2026-09-03T02:01:00.000Z', capturedAt: '2026-09-03T02:01:01.000Z',
@@ -175,12 +175,12 @@ test('minimum bookmark import completes without detail, dedupes identity and pre
     assert.ok(published.places.every((row) => row.place === null))
     assert.deepEqual((await database.pool.query(
       `SELECT status FROM ingestion.provider_place_detail_statuses
-       WHERE provider_key = 'naver' AND provider_place_id = 'minimum-theme-park'`,
+       WHERE provider_key = 'kakao' AND provider_place_id = 'minimum-theme-park'`,
     )).rows, [{ status: 'pending' }])
     await database.pool.query(
       `UPDATE ingestion.provider_place_detail_statuses SET status = 'unavailable',
          updated_at = $1::timestamptz
-       WHERE provider_key = 'naver' AND provider_place_id = 'minimum-theme-park'`, [at],
+       WHERE provider_key = 'kakao' AND provider_place_id = 'minimum-theme-park'`, [at],
     )
     const afterFailure = await transfers.getImportPlanV3(memberId, id(702))
     assert.equal(afterFailure.state, 'completed')

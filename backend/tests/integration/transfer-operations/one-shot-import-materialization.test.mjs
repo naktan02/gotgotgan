@@ -72,6 +72,10 @@ test('one-shot multi-list snapshot reaches private Collections without a connect
       })),
     })
 
+    const detailCount = async () => (await database.pool.query(
+      "SELECT count(*)::int AS n FROM ingestion.provider_place_detail_statuses WHERE provider_key = 'naver'",
+    )).rows[0].n
+    assert.equal(await detailCount(), 0, 'opening a Naver snapshot must not schedule place checks')
     const created = await transfers.applyImportPlanCommandV4(memberId, {
       schemaVersion: 'import-plan-command.v4',
       commandId: id(807),

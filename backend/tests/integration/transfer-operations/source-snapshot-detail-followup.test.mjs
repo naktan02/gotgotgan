@@ -87,7 +87,7 @@ async function detailFollowups(database) {
   )).rows
 }
 
-test('saved-place snapshots schedule one detail follow-up per provider identity', {
+test('only eligible providers schedule detail checks on capture and replay', {
   timeout: 120_000,
 }, async () => {
   const fixture = await startReadyTransferOperationsFixture(
@@ -415,12 +415,6 @@ test('saved-place snapshots schedule one detail follow-up per provider identity'
       status: 'unavailable',
       job_count: 0,
       active_job_count: 0,
-    }, {
-      provider_key: 'naver',
-      provider_place_id: providerPlaceId,
-      status: 'pending',
-      job_count: 1,
-      active_job_count: 1,
     }])
   } finally {
     await fixture.close()

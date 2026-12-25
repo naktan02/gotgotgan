@@ -120,7 +120,8 @@ export async function startTransferOperationsPostgresDatabase(prefix, options) {
   }
 }
 
-export async function startReadyTransferOperationsFixture(prefix) {
+export async function startReadyTransferOperationsFixture(prefix, providerKey = 'naver') {
+  const authMethod = providerKey === 'naver' ? 'browser-session' : 'manual-file'
   const fixture = await startTransferOperationsPostgresDatabase(prefix)
   const {
     memberId, otherMemberId, connectionId, collectionId, placeId,
@@ -163,7 +164,7 @@ export async function startReadyTransferOperationsFixture(prefix) {
       fixture.database.pool,
     )
     const target = {
-      providerKey: 'naver',
+      providerKey,
       async observe() {
         return { revision: 'target-observation-1', lists: [] }
       },
@@ -173,7 +174,7 @@ export async function startReadyTransferOperationsFixture(prefix) {
           items: input.items.map((item) => ({
             placeId: item.placeId,
             status: 'add',
-            targetProviderPlaceId: `naver-${item.placeId}`,
+            targetProviderPlaceId: `${providerKey}-${item.placeId}`,
           })),
         }
       },
@@ -183,7 +184,7 @@ export async function startReadyTransferOperationsFixture(prefix) {
       materializer,
       collections: collectionReader,
       targets: [target],
-      enabledConnectionAuthMethods: { naver: ['browser-session'] },
+      enabledConnectionAuthMethods: { [providerKey]: [authMethod] },
       now: () => new Date(at),
     })
     const createdConnection = await transfers.applyConnectionCommand(memberId, {
@@ -191,9 +192,9 @@ export async function startReadyTransferOperationsFixture(prefix) {
       kind: 'create',
       commandId: transferOperationId(100),
       connectionId,
-      providerKey: 'naver',
-      label: '검증된 네이버 계정',
-      authMethod: 'browser-session',
+      providerKey,
+      label: providerKey === 'naver' ? '검증된 네이버 계정' : '검증된 카카오 계정',
+      authMethod,
     })
     assert.equal(createdConnection.status, 'applied')
     const verifiedConnection = await transfers.recordConnectionObservation({

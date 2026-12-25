@@ -26,7 +26,7 @@ sequenceDiagram
 ```
 
 [공유 링크](../../backend/src/modules/transfers/adapters/persistence/provider-transfers/one-shot-source-snapshots.ts)와
-[커넥터](../../backend/src/modules/transfers/adapters/persistence/connector-captures/capture-context.ts)는
+[커넥터](../../backend/src/modules/transfers/adapters/persistence/connector-captures/capture-context.ts)는 네이버 목록의 확인을 예약하지 않는다. 다른 출처는
 [항목의 외부 ID](../../backend/src/modules/transfers/adapters/persistence/source-snapshot-details/schedule-initial-details.ts)로 예약한다.
 [가져오기 계획](../api/public-http-v1.md#웹에서-외부-목록을-승인하는-경로)을 승인한 뒤에는 재시도하더라도 원본 항목을 바꾸지 않는다.
 
