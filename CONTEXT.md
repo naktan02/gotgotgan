@@ -17,6 +17,8 @@
 | Anonymous Visitor | 로그인하지 않은 사용자다. 공개로 허용한 정보만 볼 수 있다. | 회원, 로그인 Guest |
 | Public Projection | 로그인하지 않은 사용자에게 공개하기로 고른 필드만 모은 정보다. | 원본 DB 행, 비공개 필드 |
 | Access Decision | 현재 요청을 허용할지 거절할지 곳곳간이 내린 결과다. | 화면에서 버튼을 숨기는 것, Gateway 라우팅 |
+| Personal Place | 한 회원이 보관하는 장소다. 공용 장소와 연결되지 않아도 된다. | 공용 장소, 원본 목록 한 줄 |
+| Collection Exclusion | 회원이 특정 목록에서 직접 뺀 장소의 복원 여부를 다시 판단하기 위한 기록이다. | 모든 목록에서 삭제, 원본 목록에서 사라짐 |
 | Canonical Place | 곳곳간이 관리하는 하나의 실제 장소 ID다. 외부 지도 서비스와 독립적이다. | 외부 서비스의 장소 항목 |
 | Canonical Place Profile | 한 Canonical Place를 현재 어떻게 설명할지 정한 검증된 정보 묶음이다. | 외부 서비스 원본 응답 |
 | Place Operational Status | 영업 중, 임시 휴업, 폐업, 모름 같은 장소 운영 상태다. | Canonical Place 자체를 없애는 것 |
