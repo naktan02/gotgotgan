@@ -6,27 +6,28 @@
 ```mermaid
 flowchart TD
   subgraph verified["서버와 일회용 DB에서 확인"]
-    A["1 · DB 공통 처리"] --> J["2 · 작업자 실행"]
-    J --> T["3 · SQL 분리"]
-    T --> D["4 · 개인 장소 DB"]
-    D --> K["5 · 개인 저장 API"]
-    K -->|"승인한 항목만 저장"| I["6 · 네이버 연결"]
+    A["1~3 · 공통 처리"] --> K["4~5 · 개인 저장"]
+    K -->|"승인한 항목만 저장"| I["6 · 네이버"]
   end
-  I -->|"내 목록에서 후보 선택"| R["7 · 검색과 추천"]
+  I -->|"수집 권한 확인"| W["실사용 점검"]
+  I -->|"개인 기록으로 시작"| R["7 · 메뉴 검색"]
+  W -->|"다른 지도 연동"| G["Google 지도"]
   I -->|"허용한 ID만 전달"| V["8 · 공용 확인"]
   V -.->|"권한 없음"| P["개인 기록 유지"]
-  R -->|"추천 효과 검증"| C["9 · 참여자 추천"]
-  V -->|"발행 근거 확보"| C
-  K -.->|"재개 시 실제 API와 대조"| F["화면 작업 보류"]
+  R -->|"공용 근거가 필요할 때"| V
+  R -.->|"검색 품질 확인 후"| C["추천 보류"]
+  K -.->|"재개 시 API 대조"| F["화면 보류"]
   style verified fill:#e1f4ec,stroke:#79bba4,color:#124f43
-  style R fill:#e7effc,stroke:#355da5,color:#1d4475,stroke-width:2px
-  style F fill:#fff2ee,stroke:#da8975,color:#82341f
+  style W fill:#e7effc,stroke:#355da5,stroke-width:2px
+  style F fill:#fff2ee,stroke:#da8975
+  style C fill:#fff2ee,stroke:#da8975
 ```
 
-## 다음은 7단계 개인 검색과 추천이다
+## 다음은 네이버 실사용 점검과 개인 메뉴 검색이다
 
-1~6단계는 서버 코드와 일회용 DB에서 검증했다(`source-only`).
-[서비스 전체 흐름](../product/vision-and-scope.md) 중 직접 등록과 선택 복원은 [회원 API](../api/public-http-v1.md#개인-장소를-저장하고-다시-선택하는-순서)에서 가능하다. 네이버 전송은 [개인 저장 경로](../domain/ingestion-and-resolution.md)를 쓴다.
+1~6단계는 서버 코드와 일회용 DB에서 확인했다(`source-only`).
+[서비스 흐름](../product/vision-and-scope.md)에서 네이버는 [공유 목록을 승인한 뒤 개인 저장](../domain/ingestion-and-resolution.md)하는 범위까지다.
+계정 전체 수집과 운영 배포는 남아 있다. 추천과 화면 구현은 보류한다.
 
 ### 확인한 범위
 
@@ -37,13 +38,25 @@ flowchart TD
 - [x] 5. [두 회원 동시 저장](../data/2026-12-25-database-review.md#새-개인-장소-db에서-확인한-범위)에서 태그·평가·글·공개 복사·내보내기를 대조했다. [검색과 전송 설정](../architecture/module-layout.md)을 분리하고 [서버 시작과 종료](../../backend/tests/integration/database-migrations.test.mjs)를 확인했다.
 - [x] 6. [네이버 승인과 저장](../../backend/tests/integration/transfer-operations/naver-personal-import.test.mjs)에서 미승인·취소·변조를 차단하고 공용 변경과 확인 예약이 0건임을 확인했다.
 - [x] 6. [여러 목록과 원본 ID](../../backend/tests/integration/transfer-operations/one-shot-import-materialization.test.mjs)를 구분하고 [500건 순서와 SQL 호출 수](../data/2026-12-25-database-review.md#네이버-목록을-미리-보는-데-필요한-sql)를 대조했다.
+- [x] 6. [공유 링크 수집](../testing/integration.md#가져오기에서-어디까지-확인하는가)에서 짧은 페이지와 목록 ID 불일치, 2,000건의 복구·승인·저장 순서를 검증했다.
 
-### 7~9단계에서 검색과 공용 검증을 분리한다
+### 목록 연동에서 먼저 확인할 것
 
+- [ ] [네이버 실사용](../integrations/saved-place-web-import-feasibility.md#네이버에서-지금-가능한-범위)은 허용 범위가 확인되면 [수집 작업자](../operations/worker-runtime.md#웹-목록-수집)와 API를 함께 띄워 실제 링크의 전체 수·순서·개인 저장 결과를 대조한다.
+- [ ] [승인 전 미리보기](../../backend/src/modules/transfers/adapters/persistence/provider-transfers/import-plan-drafts.ts)에서 신규·유지·복원 후보를 구분한다. 재가져오기 후 실제 수와 비교한다.
+- [ ] [네이버 내보내기](../integrations/saved-place-web-import-feasibility.md#어떻게-내보내는가)는 개인 전용 목록에서 허용된 장소 링크만 내보내고 링크 열기와 외부 저장 확인을 분리한다.
+- [ ] [Google 파일](../integrations/saved-place-web-import-feasibility.md#google-목록은-파일로-먼저-받는다)은 한국어 표본으로 중복·누락·재가져오기를 검증한다. 내보내기는 21건 분할과 미확인 지점 처리를 대조한다.
+
+### 7~8단계에서 검색과 공용 검증을 분리한다
+
+- [ ] 7. [메뉴 자료](../integrations/menu-search.md)는 출처와 확인일을 보관하고 지로라멘·시오라멘의 오탐, 오래된 메뉴와 회원 간 노출 여부를 대조한다.
 - [ ] 7. [개인 검색](../data/personal-places.md)에서 목록·태그·지역·분류·별칭을 조합하고 중복 없이 이어 읽는다.
-- [ ] 7. [AI 추천](../integrations/ai-orchestrator.md)이 비거나 늦거나 허용 밖 ID를 주면 같은 조건의 검색으로 돌아간다.
 - [ ] 8. [확인 작업](../domain/ingestion-and-resolution.md#저장-후-확인-작업을-선별하는-목표-흐름)을 출처·장소 ID별 하나로 제한하고 임대 중단·권리 만료를 재현한다.
 - [ ] 8. [공용 연결](../domain/canonical-place.md)을 식별자별 하나로 제한하고 이전·폐업·ID 재사용과 [변경 순서](../data/2026-12-25-database-review.md)를 대량 재생한다.
+
+### 추천 재개 후 확인할 것
+
+- [ ] [AI 추천](../integrations/ai-orchestrator.md)이 비거나 늦거나 허용 밖 ID를 주면 같은 조건의 검색으로 돌아간다.
 - [ ] 9. [참여자 추천](../domain/sharing-and-recommendation.md)의 소수 집단 비노출, 반복 저장 중복 제거, 철회 후 재계산을 확인하고 출시를 결정한다.
 
 ## 언제 병행하고 언제 멈추는가

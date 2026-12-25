@@ -1,6 +1,7 @@
 # 외부 연동 문서
 
 - [네이버·Google·카카오 가져오기와 내보내기](saved-place-web-import-feasibility.md)
+- [지점별 메뉴를 확보하고 내 목록에서 찾는 방법](menu-search.md)
 - [출처별 구현과 연결 조건](providers.md)
 - [개인 검색의 AI 사용 범위](ai-orchestrator.md)
 - [지도와 검색의 역할](maps.md)
