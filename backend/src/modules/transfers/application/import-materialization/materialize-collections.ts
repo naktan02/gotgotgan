@@ -37,7 +37,7 @@ export type MappingItem = Readonly<{
 export type PersonalImportTarget = Omit<ImportedCollectionMaterialization, 'source' | 'items'> & {
   planId: string
   source: ImportedCollectionMaterialization['source'] & {
-    providerKey: 'naver'
+    providerKey: 'naver' | 'google'
     oneShotMethod?: OneShotMethod
   }
 }

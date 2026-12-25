@@ -31,19 +31,19 @@ export async function insertSnapshotRows(
     lat: item.observedLocation?.latitude, lon: item.observedLocation?.longitude,
     canonical_id: item.match.status === 'matched' ? item.match.placeId : null,
     reason: item.match.status === 'unresolved' ? item.match.reason : null,
-    position: item.sourcePosition, facts: item.providerListedFacts,
+    position: item.sourcePosition, facts: item.providerListedFacts, notes: item.privateNotes,
   })))
   await client.query(
     `INSERT INTO transfers.source_snapshot_items (
        snapshot_id, source_list_id, source_item_id, provider_place_id, observed_name, observed_address,
-       observed_category, observed_location, canonical_place_id, match_reason, source_position, provider_listed_facts
+       observed_category, observed_location, canonical_place_id, match_reason, source_position, provider_listed_facts, private_notes
      )
      SELECT $1, list_id, id, provider_id, name, address, category,
             CASE WHEN lat IS NOT NULL THEN ST_SetSRID(ST_MakePoint(lon, lat), 4326) END,
-            canonical_id, reason, position, facts
+            canonical_id, reason, position, facts, notes
      FROM jsonb_to_recordset($2::jsonb) AS item(
        list_id text, id text, provider_id text, name text, address text, category text,
-       lat float8, lon float8, canonical_id uuid, reason text, position integer, facts jsonb
+       lat float8, lon float8, canonical_id uuid, reason text, position integer, facts jsonb, notes jsonb
      )`,
     [snapshotId, JSON.stringify(items)],
   )

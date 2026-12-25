@@ -9,28 +9,20 @@ const identifierSchema = z.union([
 const optionalTextSchema = z.string().max(100_000).nullable().optional()
 const optionalTimestampSchema = z.number().int().nonnegative().safe().nullable().optional()
 
-const folderSchema = z.union([
-  z.object({ shareId: identifierSchema, name: z.string().min(1).max(1_000) }).passthrough()
-    .transform((value) => ({ ...value, listId: value.shareId })),
-  z.object({ shareID: identifierSchema, name: z.string().min(1).max(1_000) }).passthrough()
-    .transform((value) => ({ ...value, listId: value.shareID })),
-])
+const count = z.number().int().nonnegative().safe().optional()
+const folderInfo = z.object({
+  shareId: identifierSchema.optional(), shareID: identifierSchema.optional(), bookmarkCount: count,
+})
+const folderSchema = folderInfo.extend({ name: z.string().min(1).max(1000) }).transform(value => {
+  if (value.shareID && value.shareId && value.shareID !== value.shareId) changed()
+  return { listId: value.shareId ?? value.shareID ?? '', name: value.name, bookmarkCount: value.bookmarkCount }
+}).refine(value => /^[A-Za-z0-9_-]{1,512}$/.test(value.listId))
 
-const folderPageSchema = z.union([
-  z.object({
-    folders: z.array(folderSchema),
-    count: z.number().int().nonnegative().safe().optional(),
-    totalCount: z.number().int().nonnegative().safe().optional(),
-  }).passthrough().transform((value) => ({
-    ...value,
-    folderList: value.folders,
-    totalCount: value.totalCount ?? value.count,
-  })),
-  z.object({
-    folderList: z.array(folderSchema),
-    totalCount: z.number().int().nonnegative().safe().optional(),
-  }).passthrough(),
-])
+const folderPageSchema = z.object({
+  folders: z.array(folderSchema).optional(), folderList: z.array(folderSchema).optional(),
+  count, totalCount: count,
+}).refine(page => (page.folders === undefined) !== (page.folderList === undefined))
+  .transform(page => ({ ...page, folderList: page.folders ?? page.folderList! }))
 
 export function isNaverSavedFolderResponse(body: Uint8Array): boolean {
   try {
@@ -51,6 +43,7 @@ const bookmarkSchema = z.object({
   creationTime: optionalTimestampSchema,
   address: optionalTextSchema,
   memo: optionalTextSchema,
+  comment: optionalTextSchema,
   url: optionalTextSchema,
   mcid: optionalTextSchema,
   mcidName: optionalTextSchema,
@@ -61,6 +54,7 @@ const bookmarkSchema = z.object({
 }).passthrough()
 
 const bookmarkPageSchema = z.object({
+  folder: folderInfo.optional(),
   shareId: identifierSchema.optional(),
   shareID: identifierSchema.optional(),
   bookmarkList: z.array(bookmarkSchema).optional(),
@@ -68,7 +62,7 @@ const bookmarkPageSchema = z.object({
   count: z.number().int().nonnegative().safe().optional(),
   totalCount: z.number().int().nonnegative().safe().optional(),
 }).passthrough().refine(
-  (value) => value.bookmarkList !== undefined || value.bookmarks !== undefined,
+  (value) => (value.bookmarkList !== undefined) !== (value.bookmarks !== undefined),
   { message: 'A bookmark collection is required.' },
 )
 
@@ -85,6 +79,7 @@ export type NaverCollectedBookmark = Readonly<{
   createdAtEpochMilliseconds?: number
   address?: string
   memo?: string
+  comment?: string
   url?: string
   categoryCode?: string
   categoryLabel?: string
@@ -163,6 +158,7 @@ function collectedBookmark(value: z.infer<typeof bookmarkSchema>): NaverCollecte
     ...(present(value.creationTime) ? { createdAtEpochMilliseconds: value.creationTime } : {}),
     ...(present(value.address) ? { address: value.address } : {}),
     ...(present(value.memo) ? { memo: value.memo } : {}),
+    ...(present(value.comment) ? { comment: value.comment } : {}),
     ...(present(value.url) ? { url: value.url } : {}),
     ...(present(value.mcid) ? { categoryCode: value.mcid } : {}),
     ...(present(value.mcidName) ? { categoryLabel: value.mcidName } : {}),
@@ -231,7 +227,7 @@ export class NaverSavedPlaceCollector {
       }))
     }
 
-    const folders: Array<{ listId: string; name: string }> = []
+    const folders: Array<z.infer<typeof folderSchema>> = []
     const seenLists = new Set<string>()
     let folderStart = 0
     let folderTotal: number | undefined
@@ -246,14 +242,16 @@ export class NaverSavedPlaceCollector {
       const parsed = folderPageSchema.safeParse(await request(url))
       if (!parsed.success) throw collectionError('NAVER saved-place response schema changed')
       for (const folder of parsed.data.folderList) {
-        if (!/^[A-Za-z0-9_-]{1,512}$/.test(folder.listId) || seenLists.has(folder.listId)) changed()
+        if (seenLists.has(folder.listId)) changed()
         seenLists.add(folder.listId)
-        folders.push({ listId: folder.listId, name: folder.name })
+        folders.push(folder)
         if (folders.length > this.configuration.maximumLists) {
           throw collectionError('NAVER saved-place collection exceeded configured limits')
         }
       }
-      const page = pageEnd(folderTotal, parsed.data.totalCount, folderStart, parsed.data.folderList.length)
+      const length = parsed.data.folderList.length
+      const total = parsed.data.totalCount ?? (parsed.data.count === length ? undefined : parsed.data.count)
+      const page = pageEnd(folderTotal, total, folderStart, length)
       folderStart = page.next
       folderTotal = page.total
       if (page.done) break
@@ -264,7 +262,7 @@ export class NaverSavedPlaceCollector {
     let cursor = 0
     let failed = false
     const read = async (folder: typeof folders[number]): Promise<NaverCollectedList> => {
-      let total: number | undefined
+      let total = folder.bookmarkCount
       const bookmarks: NaverCollectedBookmark[] = []
       const seenBookmarks = new Set<string>()
       let bookmarkStart = 0
@@ -280,7 +278,9 @@ export class NaverSavedPlaceCollector {
         }).toString()
         const parsed = bookmarkPageSchema.safeParse(await request(url))
         if (!parsed.success) throw collectionError('NAVER saved-place response schema changed')
-        if ([parsed.data.shareId, parsed.data.shareID].some(id => id !== undefined && id !== folder.listId)) changed()
+        const info = parsed.data.folder
+        const ids = [parsed.data.shareId, parsed.data.shareID, info?.shareId, info?.shareID]
+        if (ids.some(id => id !== undefined && id !== folder.listId)) changed()
         const pageBookmarks = parsed.data.bookmarks ?? parsed.data.bookmarkList ?? []
         for (const bookmark of pageBookmarks) {
           if (seenBookmarks.has(bookmark.bookmarkId)) changed()
@@ -291,13 +291,16 @@ export class NaverSavedPlaceCollector {
             throw collectionError('NAVER saved-place collection exceeded configured limits')
           }
         }
-        const page = pageEnd(total, parsed.data.totalCount ?? parsed.data.count, bookmarkStart, pageBookmarks.length)
+        const reported = parsed.data.totalCount ?? info?.bookmarkCount ??
+          (parsed.data.count === pageBookmarks.length ? undefined : parsed.data.count)
+        const page = pageEnd(total, reported, bookmarkStart, pageBookmarks.length)
+        if (info?.bookmarkCount !== undefined && page.total !== info.bookmarkCount) changed()
         total = page.total
         bookmarkStart = page.next
         if (page.done) break
         if (failed) changed()
       }
-      return { ...folder, bookmarks }
+      return { listId: folder.listId, name: folder.name, bookmarks }
     }
     // Each worker owns a list at a time. No page races within a list.
     const worker = async () => {

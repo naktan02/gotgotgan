@@ -47,5 +47,20 @@ export async function writePersonalImport(client: PoolClient, input: PersonalImp
       context.memberId, source.providerKey],
   )
   if (recorded.rowCount !== items.length) throw new Error('import-invariant-violated')
+  const notes = items.flatMap(item => Object.entries(item.privateNotes ?? {}).map(([kind, body]) =>
+    ({ external_id: item.providerPlaceId, kind, body })))
+  // Leave the member's own editable note untouched. One note can occur in many source lists.
+  if (notes.length) {
+    await client.query(
+      `INSERT INTO library.personal_import_notes
+         (membership_id, personal_place_id, provider_key, kind, body, body_hash, recorded_at)
+       SELECT $1, src.personal_place_id, $2, n.kind, n.body, sha256(convert_to(n.body, 'UTF8')), $4
+       FROM jsonb_to_recordset($3::jsonb) AS n(external_id text, kind text, body text)
+       JOIN library.personal_place_sources src ON src.membership_id = $1 AND src.provider_key = $2
+         AND src.provider_place_id = n.external_id
+       ON CONFLICT DO NOTHING`,
+      [context.memberId, source.providerKey, JSON.stringify(notes), context.occurredAt],
+    )
+  }
   return target.finish(changes.added.length > 0)
 }

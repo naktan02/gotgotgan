@@ -33,13 +33,14 @@ export function describeMemberConnector() {
     process: 'member-connector' as const,
     service: 'place' as const,
     state: 'source-only' as const,
-    provider: 'naver' as const,
+    providers: ['naver', 'google'] as const,
     capabilities: [
       'dedicated-profile-login' as const,
       'redacted-network-observation' as const,
+      'one-time-naver-login', 'google-takeout-import', 'google-maps-file-export',
       'full-saved-place-collection' as const,
     ],
-    captureSubmission: 'not-integrated' as const,
+    captureSubmission: 'source-only' as const,
     liveAcquisition: 'integration-gated' as const,
   }
 }

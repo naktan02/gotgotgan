@@ -8,7 +8,8 @@ export async function memberApi(origin: string, tokenFile: string, signal: Abort
   }
   const token = (await readFile(tokenFile, 'utf8')).trim()
   if (!token || /\s/.test(token)) throw new Error('Member authentication is required')
-  return async (path: '/v1/transfers/personal-imports' | '/v4/transfers/import-plan-commands', input: unknown) => {
+  return async (path: '/v1/transfers/personal-imports' | '/v4/transfers/import-plan-commands' |
+    '/v1/transfers/google-exports', input: unknown) => {
     const body = JSON.stringify(input)
     if (Buffer.byteLength(body) > 32 * 1024 * 1024) throw new Error('Member capture too large')
     const response = await fetch(new URL(path, origin), {

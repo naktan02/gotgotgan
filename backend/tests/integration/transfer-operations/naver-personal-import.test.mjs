@@ -303,7 +303,7 @@ test('One-time member capture saves private lists, duplicate memberships and pin
   const { pool } = fixture.database
   const path = '/v1/transfers/personal-imports'
   const pin = { bookmarkId: 'pin', name: '여기', location: { latitude: 37, longitude: 127 } }
-  const point = { bookmarkId: '1', name: '라멘', providerPlaceId: '1234' }
+  const point = { bookmarkId: '1', name: '라멘', providerPlaceId: '1234', note: '현금만\n가능', comment: '좌석 있음' }
   const folder = { listId: 'private', name: '비공개', bookmarks: [point, pin] }
   const batch = { schemaVersion: 'personal-import.v1', commandId: randomUUID(), providerKey: 'naver',
     lists: [folder, { listId: 'second', name: '기본', bookmarks: [point] },
@@ -329,5 +329,77 @@ test('One-time member capture saves private lists, duplicate memberships and pin
   const lists = await Promise.all(create.mappings.map(m => places.list({ memberId, collectionId: m.target.collectionId })))
   assert.deepEqual(lists.map(l => l.items.map(row => row.name)), [['라멘', '여기'], ['라멘'], []])
   assert.equal(lists[0].items[0].id, lists[1].items[0].id)
+  assert.deepEqual(lists[0].items[0].importedNotes, [
+    { provider: 'naver', kind: 'comment', text: '좌석 있음' },
+    { provider: 'naver', kind: 'note', text: '현금만\n가능' },
+  ])
   await assertPrivate(pool)
+})
+
+test('Takeout CSV and GeoJSON reach only the private library after approval', async t => {
+  const fixture = await startReadyTransferOperationsFixture('gotgotgan-personal-files')
+  const { app, post, places, command, approve, run } = setup(fixture)
+  t.after(async () => { await app.close(); await fixture.close() })
+  const { pool } = fixture.database
+  const path = '/v1/transfers/personal-imports'
+  const csv = { listId: 'csv', name: '면', bookmarks: [
+    { name: '라멘, "소금"', note: '비밀메모', comment: '비밀댓글', mapsUrl: 'https://www.google.com/maps/place/?q=place_id:ChIJ123' },
+  ] }
+  const geo = { listId: 'stars', name: '별표', bookmarks: [
+    { name: '별표', mapsUrl: 'http://maps.google.com/?cid=192', address: '서울', location: { longitude: 127, latitude: 37 } },
+    csv.bookmarks[0],
+  ] }
+  const batch = { schemaVersion: 'personal-import.v1', commandId: randomUUID(), providerKey: 'google', lists: [csv, geo] }
+  await post(path, { ...batch, memberId: otherMemberId }, 400)
+  await post(path, { ...batch, lists: [csv, { ...geo, bookmarks: [
+    { name: '위조', mapsUrl: 'https://www.google.com.evil.invalid/maps/place/test' },
+  ] }] }, 400)
+  await post(path, { ...batch, lists: [csv, csv] }, 400)
+  assert.equal((await pool.query('SELECT count(*)::int n FROM transfers.source_snapshots')).rows[0].n, 0)
+  const result = await post(path, batch, 201)
+  assert.equal(result.snapshots.length, 1)
+  assert.deepEqual((await post(path, batch, 200)).snapshots, result.snapshots)
+  await post(path, { ...batch, lists: [csv] }, 409)
+  const snapshot = result.snapshots[0]
+  const create = { kind: 'create', planId: randomUUID(), snapshotId: snapshot.snapshotId,
+    expectedSnapshotVersion: snapshot.snapshotVersion, mappings: snapshot.lists.map(list => ({
+      sourceListId: list.sourceListId, target: { kind: 'new', collectionId: randomUUID(), name: list.name },
+    })) }
+  await command(create, 404, 'b')
+  const plan = await command(create)
+  assert.equal((await pool.query('SELECT count(*)::int n FROM library.personal_places WHERE canonical_place_id IS NULL')).rows[0].n, 0)
+  await approve(plan)
+  assert.equal(await run(), 'completed')
+  const lists = await Promise.all(plan.mappings.map(m => places.list({ memberId, collectionId: m.target.collectionId })))
+  assert.deepEqual(lists.flatMap(list => list.items.map(i => i.name)).sort(), ['라멘, "소금"', '별표', '라멘, "소금"'].sort())
+  assert.ok(lists.every(list => list.items.every(i => !i.note && !i.canonicalPlaceId)))
+  assert.equal((await pool.query('SELECT count(*)::int n FROM library.personal_places WHERE canonical_place_id IS NULL')).rows[0].n, 2)
+  await assertPrivate(pool)
+  const index = lists.findIndex(l => l.items.length === 2)
+  const collectionId = plan.mappings[index].target.collectionId
+  const request = { schemaVersion: 'google-export.v1', collectionId, expectedVersion: lists[index].version, includeNames: true }
+  const exportPath = '/v1/transfers/google-exports'
+  await post(exportPath, request, 404, 'b')
+  await post(exportPath, { ...request, expectedVersion: 'changed' }, 409)
+  const current = await post(exportPath, { schemaVersion: 'google-export.v1', collectionId }, 200)
+  assert.equal(current.collectionVersion, request.expectedVersion)
+  const outbound = await post(exportPath, request, 200)
+  assert.deepEqual(outbound.shortlists.map(s => s.count), [1])
+  assert.match(outbound.shortlists[0].url, /place_ids=ChIJ123/)
+  assert.ok(outbound.files[0].csv.includes('https://maps.google.com/?cid=192'))
+  assert.match(outbound.files[0].csv, /라멘/)
+  assert.ok(!JSON.stringify(outbound).includes('비밀'))
+  const search = { schemaVersion: 'personal-place-query.v1', scope: 'history', query: '비밀댓글' }
+  const records = await post('/v1/library/personal-places/query', search, 200)
+  assert.equal(records.items.length, 1)
+  assert.equal(records.items[0].importedNotes.length, 2)
+  assert.equal((await post('/v1/library/personal-places/query', search, 200, 'b')).items.length, 0)
+  const hidden = await post(exportPath, { ...request, includeNames: false }, 200)
+  assert.ok(!JSON.stringify(hidden).includes('라멘'))
+  await places.change({ context: { memberId, operationId: randomUUID(), occurredAt: at }, collectionId,
+    expectedVersion: request.expectedVersion, kind: 'remove', placeIds: [lists[index].items[0].id] })
+  await post(exportPath, request, 409)
+  const updated = await places.list({ memberId, collectionId })
+  const after = await post(exportPath, { ...request, expectedVersion: updated.version }, 200)
+  assert.equal(after.total, 1)
 })

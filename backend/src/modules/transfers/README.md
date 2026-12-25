@@ -19,7 +19,7 @@ sequenceDiagram
   participant U as 회원
   participant T as 전송 모듈
   participant L as 개인 보관함
-  U->>T: 네이버 목록 미리보기
+  U->>T: 개인 목록 미리보기
   T-->>U: 원본과 대상 목록의 버전
   U->>T: 건너뛸 항목 지정 후 승인
   T->>T: 원본·승인 항목·임대 확인
@@ -34,7 +34,7 @@ sequenceDiagram
 ```
 
 [저장 작업자](application/import-materialization/)가 승인한 목록을 하나씩 처리한다.
-네이버는 [개인 저장](../library/adapters/persistence/personal-places/import.ts)으로 보낸다.
+네이버와 Google은 [개인 저장](../library/adapters/persistence/personal-places/import.ts)으로 보낸다.
 [확인 예약](adapters/persistence/source-snapshot-details/schedule-initial-details.ts)과 공용 장소 생성은 건너뛴다.
 
 - [승인](adapters/persistence/provider-transfers/import-plan-approval.ts)과 [적용](adapters/persistence/import-materialization/approved-items.ts)에서 같은 원본과 대상을 대조한다. 재실행하면 이미 확정한 목록은 유지한다.

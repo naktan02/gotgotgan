@@ -23,6 +23,7 @@ import { SourceSnapshotProjection } from './provider-transfers/source-snapshot-p
 export class PostgresProviderTransfers
 implements ProviderTransfers, ImportSourceTransfers,
   TrustedProviderTransferObservations, TrustedImportSourceObservations {
+  readonly readPersonal: NonNullable<import('../../domain/model.js').CollectionTransferReader['readPersonal']>
   readonly savePersonalBatch: ReturnType<typeof personalBatchWriter>
   private readonly connections: ProviderConnections
   private readonly snapshots: ProviderSourceSnapshots
@@ -33,6 +34,10 @@ implements ProviderTransfers, ImportSourceTransfers,
 
   constructor(options: ProviderTransferOptions) {
     const context = new ProviderTransferContext(options)
+    this.readPersonal = async input => {
+      if (!context.collections.readPersonal) throw new Error('Member export is unavailable')
+      return context.collections.readPersonal(input)
+    }
     this.savePersonalBatch = personalBatchWriter(context)
     this.connections = new ProviderConnections(context)
     this.snapshots = new ProviderSourceSnapshots(context)

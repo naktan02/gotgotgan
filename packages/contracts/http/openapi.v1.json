@@ -10638,6 +10638,57 @@
         "description": "Requires an authenticated member browser session. The request Origin header and the body placeOrigin must both exactly match the configured public origin."
       }
     },
+    "/v1/transfers/google-exports": {
+      "post": {
+        "operationId": "exportGoogleMapsV1",
+        "summary": "exportGoogleMapsV1",
+        "security": [
+          {
+            "placeBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleExportV1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Generate Maps links and My Maps CSV for this member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleExportResultV1"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ProductRequestInvalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
+          },
+          "404": {
+            "description": "Collection not found"
+          },
+          "409": {
+            "description": "Collection changed"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProductUnavailable"
+          }
+        }
+      }
+    },
     "/v1/transfers/personal-imports": {
       "post": {
         "operationId": "capturePersonalImportV1",
@@ -13384,6 +13435,38 @@
                 "items": {
                   "type": "object",
                   "properties": {
+                    "importedNotes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string",
+                            "enum": [
+                              "google",
+                              "naver"
+                            ]
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "note",
+                              "comment"
+                            ]
+                          },
+                          "text": {
+                            "type": "string",
+                            "maxLength": 4000
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "kind",
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "id": {
                       "type": "string",
                       "format": "uuid",
@@ -13470,6 +13553,38 @@
                 "items": {
                   "type": "object",
                   "properties": {
+                    "importedNotes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "provider": {
+                            "type": "string",
+                            "enum": [
+                              "google",
+                              "naver"
+                            ]
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "note",
+                              "comment"
+                            ]
+                          },
+                          "text": {
+                            "type": "string",
+                            "maxLength": 4000
+                          }
+                        },
+                        "required": [
+                          "provider",
+                          "kind",
+                          "text"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
                     "id": {
                       "type": "string",
                       "format": "uuid",
@@ -32169,116 +32284,355 @@
         ],
         "additionalProperties": false
       },
-      "PersonalImportV1": {
+      "GoogleExportV1": {
         "type": "object",
         "properties": {
           "schemaVersion": {
             "type": "string",
-            "const": "personal-import.v1"
+            "const": "google-export.v1"
           },
-          "commandId": {
+          "collectionId": {
             "type": "string",
             "format": "uuid",
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
-          "providerKey": {
+          "expectedVersion": {
             "type": "string",
-            "const": "naver"
+            "minLength": 1,
+            "maxLength": 512
           },
-          "lists": {
-            "minItems": 1,
-            "maxItems": 400,
+          "includeNames": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "collectionId"
+        ],
+        "additionalProperties": false
+      },
+      "GoogleExportResultV1": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "google-export-result.v1"
+          },
+          "collectionVersion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "shortlists": {
             "type": "array",
             "items": {
               "type": "object",
               "properties": {
-                "listId": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9_-]{1,512}$"
+                "count": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 20
                 },
-                "name": {
+                "url": {
                   "type": "string",
-                  "minLength": 1,
-                  "maxLength": 120,
-                  "pattern": "^[^\\u0000-\\u001F]+$"
-                },
-                "bookmarks": {
-                  "maxItems": 2000,
-                  "type": "array",
-                  "items": {
-                    "type": "object",
-                    "properties": {
-                      "bookmarkId": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z0-9_-]{1,512}$"
-                      },
-                      "providerPlaceId": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z0-9_-]{1,512}$"
-                      },
-                      "name": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 200,
-                        "pattern": "^[^\\u0000-\\u001F]+$"
-                      },
-                      "address": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 500,
-                        "pattern": "^[^\\u0000-\\u001F]+$"
-                      },
-                      "category": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 300,
-                        "pattern": "^[^\\u0000-\\u001F]+$"
-                      },
-                      "location": {
-                        "type": "object",
-                        "properties": {
-                          "latitude": {
-                            "type": "number",
-                            "minimum": -90,
-                            "maximum": 90
-                          },
-                          "longitude": {
-                            "type": "number",
-                            "minimum": -180,
-                            "maximum": 180
-                          }
-                        },
-                        "required": [
-                          "latitude",
-                          "longitude"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "required": [
-                      "bookmarkId",
-                      "name"
-                    ],
-                    "additionalProperties": false
-                  }
+                  "maxLength": 2048
                 }
               },
               "required": [
-                "listId",
-                "name",
-                "bookmarks"
+                "count",
+                "url"
               ],
               "additionalProperties": false
+            }
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "csv": {
+                  "type": "string"
+                },
+                "rows": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2000
+                }
+              },
+              "required": [
+                "csv",
+                "rows"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "needsReview": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
           }
         },
         "required": [
           "schemaVersion",
-          "commandId",
-          "providerKey",
-          "lists"
+          "collectionVersion",
+          "total",
+          "shortlists",
+          "files",
+          "needsReview"
         ],
         "additionalProperties": false
+      },
+      "PersonalImportV1": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "schemaVersion": {
+                "type": "string",
+                "const": "personal-import.v1"
+              },
+              "commandId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "providerKey": {
+                "type": "string",
+                "const": "naver"
+              },
+              "lists": {
+                "minItems": 1,
+                "maxItems": 400,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "listId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_-]{1,512}$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "^[^\\u0000-\\u001F\\ud800-\\udfff]+$"
+                    },
+                    "bookmarks": {
+                      "maxItems": 2000,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "pattern": "^[^\\u0000-\\u001F\\ud800-\\udfff]+$"
+                          },
+                          "address": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500,
+                            "pattern": "^[^\\u0000-\\u001F\\ud800-\\udfff]+$"
+                          },
+                          "note": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4000,
+                            "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f\\ud800-\\udfff]+$"
+                          },
+                          "comment": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4000,
+                            "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f\\ud800-\\udfff]+$"
+                          },
+                          "location": {
+                            "type": "object",
+                            "properties": {
+                              "latitude": {
+                                "type": "number",
+                                "minimum": -90,
+                                "maximum": 90
+                              },
+                              "longitude": {
+                                "type": "number",
+                                "minimum": -180,
+                                "maximum": 180
+                              }
+                            },
+                            "required": [
+                              "latitude",
+                              "longitude"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "bookmarkId": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,512}$"
+                          },
+                          "providerPlaceId": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,512}$"
+                          },
+                          "category": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 300,
+                            "pattern": "^[^\\u0000-\\u001F\\ud800-\\udfff]+$"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "bookmarkId"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "listId",
+                    "name",
+                    "bookmarks"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "schemaVersion",
+              "commandId",
+              "providerKey",
+              "lists"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "schemaVersion": {
+                "type": "string",
+                "const": "personal-import.v1"
+              },
+              "commandId": {
+                "type": "string",
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+              },
+              "providerKey": {
+                "type": "string",
+                "const": "google"
+              },
+              "lists": {
+                "minItems": 1,
+                "maxItems": 400,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "listId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "pattern": "^[^\\u0000-\\u001F\\ud800-\\udfff]+$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120,
+                      "pattern": "^[^\\u0000-\\u001F\\ud800-\\udfff]+$"
+                    },
+                    "bookmarks": {
+                      "maxItems": 2000,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "pattern": "^[^\\u0000-\\u001F\\ud800-\\udfff]+$"
+                          },
+                          "address": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 500,
+                            "pattern": "^[^\\u0000-\\u001F\\ud800-\\udfff]+$"
+                          },
+                          "note": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4000,
+                            "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f\\ud800-\\udfff]+$"
+                          },
+                          "comment": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4000,
+                            "pattern": "^[^\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f\\ud800-\\udfff]+$"
+                          },
+                          "location": {
+                            "type": "object",
+                            "properties": {
+                              "latitude": {
+                                "type": "number",
+                                "minimum": -90,
+                                "maximum": 90
+                              },
+                              "longitude": {
+                                "type": "number",
+                                "minimum": -180,
+                                "maximum": 180
+                              }
+                            },
+                            "required": [
+                              "latitude",
+                              "longitude"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "mapsUrl": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 4096,
+                            "pattern": "^[^\\u0000-\\u001F\\ud800-\\udfff]+$"
+                          }
+                        },
+                        "required": [
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "listId",
+                    "name",
+                    "bookmarks"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "schemaVersion",
+              "commandId",
+              "providerKey",
+              "lists"
+            ],
+            "additionalProperties": false
+          }
+        ]
       },
       "PersonalImportResultV1": {
         "type": "object",
@@ -32322,13 +32676,13 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 512,
-                        "pattern": "^[^\\u0000-\\u001F]+$"
+                        "pattern": "^[^\\u0000-\\u001F\\ud800-\\udfff]+$"
                       },
                       "name": {
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 120,
-                        "pattern": "^[^\\u0000-\\u001F]+$"
+                        "pattern": "^[^\\u0000-\\u001F\\ud800-\\udfff]+$"
                       },
                       "itemCount": {
                         "type": "integer",

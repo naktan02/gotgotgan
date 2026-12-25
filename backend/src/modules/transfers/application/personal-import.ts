@@ -1,6 +1,7 @@
 import { maximumImportItems, type PersonalImportV1, type PersonalImportResultV1 } from '@place/contracts/transfers'
 
 import type { SourceSnapshotCaptureV3 } from '../domain/model.js'
+import { googleReference } from './google-maps.js'
 import { transferFingerprint } from './identity.js'
 
 type List = SourceSnapshotCaptureV3['lists'][number]
@@ -14,21 +15,33 @@ export type SavePersonalBatch = (memberId: string, batch: PersonalBatch) => Prom
 
 export class InvalidPersonalImport extends Error {}
 
-function naverLists(input: PersonalImportV1): List[] {
-  return input.lists.map(({ listId, name, bookmarks }, sourcePosition) => ({
-    sourceListId: listId, observedName: name, sourcePosition,
-    items: bookmarks.map((item, position) => ({
-      sourceItemId: item.bookmarkId,
-      providerPlaceId: item.providerPlaceId ?? 'pin:' + transferFingerprint([listId, item.bookmarkId]),
-      observedName: item.name, observedAddress: item.address ?? null, observedCategory: item.category ?? null,
-      observedLocation: item.location ?? null, sourcePosition: position,
-      match: { status: 'unresolved', reason: 'missing-identity' },
-    })),
-  }))
+function memberLists(input: PersonalImportV1): List[] {
+  return input.lists.map(({ listId, name, bookmarks }, sourcePosition) => {
+    const seen = new Map<string, number>()
+    const items = bookmarks.map((item, position) => {
+      const { comment } = item
+      const notes = { ...(item.note ? { note: item.note } : {}), ...(comment ? { comment } : {}) }
+      const common = {
+        observedName: item.name, observedAddress: item.address ?? null, observedLocation: item.location ?? null,
+        sourcePosition: position, match: { status: 'unresolved', reason: 'missing-identity' } as const,
+        ...(item.note || comment ? { privateNotes: notes } : {}),
+      }
+      if ('bookmarkId' in item) {
+        return { ...common, observedCategory: item.category ?? null, sourceItemId: item.bookmarkId,
+          providerPlaceId: item.providerPlaceId ?? 'pin:' + transferFingerprint([listId, item.bookmarkId]) }
+      }
+      const ref = googleReference(item)
+      if (!ref) throw new InvalidPersonalImport()
+      const ordinal = seen.get(ref) ?? 0
+      seen.set(ref, ordinal + 1)
+      return { ...common, observedCategory: null, sourceItemId: transferFingerprint([ref, ordinal]), providerPlaceId: ref }
+    })
+    return { sourceListId: listId, observedName: name, sourcePosition, items }
+  })
 }
 
 export function personalBatch(input: PersonalImportV1): PersonalBatch {
-  const lists = naverLists(input)
+  const lists = memberLists(input)
   const seen = new Set<string>()
   const groups: List[][] = []
   let size = 0
@@ -50,6 +63,8 @@ export function personalBatch(input: PersonalImportV1): PersonalBatch {
   }
   return {
     providerKey: input.providerKey, commandId: input.commandId, groups,
-    provenance: { acquisitionKind: 'browser-network', parserVersion: 'naver-member.v1' },
+    provenance: input.providerKey === 'google'
+      ? { acquisitionKind: 'account-export', parserVersion: 'google-takeout.v1' }
+      : { acquisitionKind: 'browser-network', parserVersion: 'naver-member.v1' },
   }
 }

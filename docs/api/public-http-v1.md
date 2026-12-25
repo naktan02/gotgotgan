@@ -46,9 +46,13 @@ sequenceDiagram
 
 | 입력 | 결과 |
 |---|---|
-| 네이버 목록과 장소 | 32 MiB 이내, 목록 400개, 목록당 2천 항목, 총 5만 소속까지 검증한다 |
+| 네이버 목록 또는 Google 파일에서 추린 장소 | 32 MiB 이내, 목록 400개, 목록당 2천 항목, 총 5만 소속까지 검증한다 |
 | 같은 회원·명령·내용 | 같은 미리보기를 돌려준다. 내용이 바뀌면 409로 거절한다 |
 | 정상 원본 | 목록을 쪼개지 않고 50개·1만 항목 이내씩 한 트랜잭션에서 보관한다. 각 `snapshotId`와 `snapshotVersion`으로 위의 v4 계획을 만들고 승인한다 |
+
+`POST /v1/transfers/google-exports`는 `library.read`와 목록 소유권을 확인한다.
+`collectionId`로 현재 목록을 읽는다. 선택값 `expectedVersion`이 현재 버전과 다르면 409로 거절한다.
+`includeNames`가 참일 때만 이름을 반출한다. 결과에 목록 버전·[지도 링크와 CSV](../integrations/saved-place-web-import-feasibility.md#google-지도로-보낼-때)·확인할 개인 ID를 담는다. 웹 중계나 외부 쓰기는 없다.
 
 ## 인증과 회원
 
@@ -134,6 +138,7 @@ sequenceDiagram
 - 조회의 `schemaVersion`은 `personal-place-query.v1`이다. 기본 20건, 최대 50건이다. 같은 조건에서 `nextCursor`를 다음 `cursor`로 보낸다. 토큰이 잘못됐거나 목록이 바뀌면 400을 받고 첫 페이지부터 읽는다.
 - 변경의 `schemaVersion`은 `personal-place-command.v1`이다. `collectionId`와 `expectedCollectionRevision`, 새 `commandId`를 보낸다. 한 번에 1~1,000건이며 본문은 최대 1 MiB다.
 - 처음 적용하면 201, 같은 명령의 재전송은 원래 결과와 200을 받는다. 다른 회원의 목록은 404, 버전 충돌과 명령 ID 재사용은 409, 선택 오류는 422다.
+- 회원이 쓴 `note`와 가져온 `importedNotes`를 구분한다. 가져온 메모와 댓글은 `history`에서 본문으로 검색할 수 있다.
 - [개인 장소](../data/personal-places.md)의 이름과 메모는 소유자에게만 준다. 공용 ID가 있는 항목도 목록에서 읽을 수 있다. 공용 항목 변경은 기존 목록 명령을 쓴다.
 
 ### 목록과 방문 및 글

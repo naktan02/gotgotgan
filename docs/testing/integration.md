@@ -19,8 +19,16 @@
 
 ## 가져오기에서 어디까지 확인하는가
 
-[네이버 전송 검사](../../backend/tests/integration/transfer-operations/naver-personal-import.test.mjs)는 서버의 승인 API와 실제 저장 작업자를 실행한다.
+[네이버와 Google 전송 검사](../../backend/tests/integration/transfer-operations/naver-personal-import.test.mjs)는 서버의 승인 API와 실제 저장 작업자를 실행한다.
 미승인·취소·변조와 정상 저장에서 상세 확인 작업과 공용 변경은 모두 0건이어야 한다. 같은 회원의 다른 수집과 다른 회원의 같은 목록도 구분한다.
+
+| 회원 PC에서 가져오기 | 성공 조건 |
+|---|---|
+| [임시 브라우저](../../apps/member-connector/src/acquisition/tests/playwright-authenticated-json-session.test.ts)와 [페이지 검사](../../apps/member-connector/src/acquisition/tests/naver-saved-place-collector.test.ts) | 모의 로그인·취소 뒤 창을 닫는다. 짧은 페이지도 끝까지 읽고 중복·다른 목록·누락을 거절한다 |
+| [Takeout 변환](../../apps/member-connector/src/adapters/providers/google/tests/takeout.test.ts)과 [반출](../../backend/src/modules/transfers/tests/google-maps.test.ts) | 합성 CSV와 GeoJSON에서 메모·댓글·좌표를 구분한다. 반출은 20개·2,048자·2천 행 한도와 수식 입력을 대조한다 |
+| 개인 저장과 기록 | 51개 목록을 나눠 보관해도 명령 재전송으로 중복되지 않는다. 두 목록에 있는 동일한 메모는 한 번 남고 다른 회원의 기록 검색이나 지도 반출에 나오지 않는다 |
+
+실계정 로그인·외부 사이트의 최종 저장·운영 배포는 이 검사에 포함되지 않는다.
 
 | 공유 링크 검사 | 성공 조건 |
 |---|---|

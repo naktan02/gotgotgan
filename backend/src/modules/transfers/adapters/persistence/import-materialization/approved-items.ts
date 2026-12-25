@@ -10,19 +10,20 @@ export const approvedItemKey = `encode(sha256(convert_to(jsonb_build_array(
   mapping.expected_collection_version, mapping.expected_binding_version,
   item.source_list_id, item.source_item_id, item.preview_status, item.decision_kind,
   snapshot_item.provider_place_id, snapshot_item.observed_name, snapshot_item.source_position
-)::text, 'UTF8')), 'hex')`
+)::text || coalesce(snapshot_item.private_notes::text, ''), 'UTF8')), 'hex')`
 
 export type ApprovedItem = Readonly<{
   sourceItemId: string
   providerPlaceId: string
   name: string
+  privateNotes: Record<string, string> | null
   key: string
 }>
 
 export async function approvedItems(client: PoolClient, operation: ClaimedImportOperation, list: MappingRow) {
   const { rows } = await client.query<ApprovedItem>(
     `SELECT item.source_item_id AS "sourceItemId", snapshot_item.provider_place_id AS "providerPlaceId",
-            snapshot_item.observed_name AS name, approved.item_key AS key
+            snapshot_item.observed_name AS name, snapshot_item.private_notes AS "privateNotes", approved.item_key AS key
      FROM transfers.import_plan_items item
      JOIN transfers.import_plans plan ON plan.id = item.plan_id
      JOIN transfers.import_plan_mappings mapping USING (plan_id, source_list_id)

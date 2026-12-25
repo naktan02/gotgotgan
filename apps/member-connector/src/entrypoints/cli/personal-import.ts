@@ -1,3 +1,7 @@
+import { readFile, stat } from 'node:fs/promises'
+import { basename } from 'node:path'
+import type { GoogleListV1, PersonalImportV1 } from '@place/contracts/transfers'
+import { takeoutList } from '../../adapters/providers/google/takeout.js'
 import { randomUUID } from 'node:crypto'
 import { createInterface } from 'node:readline/promises'
 
@@ -24,10 +28,23 @@ async function readNaver(signal: AbortSignal) {
   return naverCapture(collected, randomUUID())
 }
 
-export async function importPersonal(repositoryRoot: string, signal: AbortSignal) {
+async function readGoogle(files: string[], signal: AbortSignal): Promise<PersonalImportV1> {
+  const lists: GoogleListV1[] = []
+  let size = 0
+  for (const file of files) {
+    const info = await stat(file)
+    size += info.size
+    if (!info.isFile() || size > 32 * 1024 * 1024) throw new Error('Invalid file size')
+    const bytes = await readFile(file, { signal })
+    lists.push(takeoutList(basename(file), new TextDecoder('utf-8', { fatal: true }).decode(bytes)))
+  }
+  return { schemaVersion: 'personal-import.v1', commandId: randomUUID(), providerKey: 'google', lists }
+}
+
+export async function importPersonal(repositoryRoot: string, signal: AbortSignal, files?: string[]) {
   const origin = process.env.PLACE_MEMBER_API_ORIGIN ?? ''
   const send = await memberApi(origin, outsideRepository(process.env.PLACE_MEMBER_ACCESS_TOKEN_FILE ?? '', repositoryRoot), signal)
-  const input = await readNaver(signal)
+  const input = files ? await readGoogle(files, signal) : await readNaver(signal)
   if (!input.lists.length) {
     process.stdout.write('가져올 목록이 없습니다.\n')
     return
@@ -35,7 +52,7 @@ export async function importPersonal(repositoryRoot: string, signal: AbortSignal
   const terminal = createInterface({ input: process.stdin, output: process.stdout })
   const ask = async (prompt: string) => (await terminal.question(prompt + ' [y/N] ', { signal })).trim() === 'y'
   try {
-    if (!await ask(`목록 ${input.lists.length}개를 ${origin}에 보내 미리보기를 만들까요?`)) return
+    if (!await ask(`목록 ${input.lists.length}개와 개인 메모·댓글을 ${origin}에 보내 미리보기를 만들까요?`)) return
     await submitLists(input, send, ({ lists, items, existing }) =>
       ask(`목록 ${lists}개 중 기존 ${existing}개, 장소 항목 ${items}개를 개인 저장할까요?`),
     id => process.stdout.write(`저장 작업 접수 ${id}\n`))

@@ -27,6 +27,7 @@ export type PersonalPlace = Readonly<{
   name: string | null
   canonicalPlaceId: string | null
   note: string | null
+  importedNotes?: readonly { provider: 'google' | 'naver'; kind: 'note' | 'comment'; text: string }[]
 }>
 
 export type PersonalPage = Readonly<{

@@ -10,9 +10,30 @@ export type CollectionTransferSnapshot = Readonly<{
   items: readonly Readonly<{ placeId: string; sourcePosition: number }>[]
 }>
 
-/** A deliberately narrow export boundary: only canonical Place identity and Collection order. */
+/** Canonical transfer and owner-only export use separate projections. */
 export class PostgresCollectionTransferReader {
   constructor(private readonly pool: Pool) {}
+
+  async readPersonal(input: Readonly<{ memberId: string; collectionId: string }>) {
+    const { rows } = await this.pool.query<{
+      revision: string; id: string | null; name: string | null; reference: string | null
+    }>(
+      `SELECT c.revision::text, p.id, p.display_name AS name, src.reference
+       FROM library.collections c
+       LEFT JOIN library.collection_items i ON i.collection_id = c.id AND i.excluded_at IS NULL
+       LEFT JOIN library.personal_places p ON p.membership_id = c.owner_membership_id AND p.id = i.personal_place_id
+       LEFT JOIN LATERAL (
+         SELECT s.provider_place_id AS reference FROM library.personal_place_sources s
+         WHERE s.membership_id = p.membership_id AND s.personal_place_id = p.id AND s.provider_key = 'google'
+         ORDER BY s.provider_place_id LIMIT 1
+       ) src ON true
+       WHERE c.id = $1 AND c.owner_membership_id = $2 ORDER BY i.position, p.id`,
+      [input.collectionId, input.memberId],
+    )
+    if (!rows.length) return undefined
+    return { version: collectionVersion(input.collectionId, rows[0]!.revision),
+      items: rows.flatMap(({ id, name, reference }) => id ? [{ id, name, reference }] : []) }
+  }
 
   async readTarget(input: Readonly<{ memberId: string; collectionId: string }>) {
     const collection = await this.pool.query<{ revision: string }>(

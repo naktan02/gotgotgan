@@ -1,5 +1,4 @@
-import type { SavePersonalBatch } from '../../application/personal-import.js'
-import { registerPersonalImports } from './register-personal-imports.js'
+import { registerPersonalImports, type MemberTransfers } from './register-personal-imports.js'
 import {
   importPlanCommandRequestV2Schema,
   importPlanCommandResultV2Schema,
@@ -49,7 +48,7 @@ import {
 
 export type ProviderTransferHttpDependencies = Readonly<{
   authorizer: ProductAuthorizer
-  transfers: ProviderTransfers & Partial<ImportSourceTransfers> & { savePersonalBatch?: SavePersonalBatch }
+  transfers: ProviderTransfers & Partial<ImportSourceTransfers> & MemberTransfers
 }>
 
 function invalid(

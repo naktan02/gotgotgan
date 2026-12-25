@@ -8,13 +8,14 @@ describe('member connector CLI interface', () => {
       process: 'member-connector',
       service: 'place',
       state: 'source-only',
-      provider: 'naver',
+      providers: ['naver', 'google'],
       capabilities: [
         'dedicated-profile-login',
         'redacted-network-observation',
+        'one-time-naver-login', 'google-takeout-import', 'google-maps-file-export',
         'full-saved-place-collection',
       ],
-      captureSubmission: 'not-integrated',
+      captureSubmission: 'source-only',
       liveAcquisition: 'integration-gated',
     })
   })

@@ -33,7 +33,9 @@ describe('NAVER member saved-place collector', () => {
       const result = await collector.collectAll({
         client: {
           get: async ({ url }) => json(
-            url.pathname.endsWith('/folders') ? fixture.folderPage : fixture.bookmarkPage,
+            url.searchParams.get('start') === '0'
+              ? (url.pathname.endsWith('/folders') ? fixture.folderPage : fixture.bookmarkPage)
+              : (url.pathname.endsWith('/folders') ? { folders: [] } : { bookmarks: [] }),
           ),
         },
         signal: AbortSignal.timeout(1_000),
@@ -53,7 +55,7 @@ describe('NAVER member saved-place collector', () => {
             categoryLabel: '공공기관',
           }],
         }],
-        summary: { listCount: 1, bookmarkCount: 1, requestCount: 2 },
+        summary: { listCount: 1, bookmarkCount: 1, requestCount: variant === 'legacy' ? 4 : 2 },
       })
     },
   )
@@ -84,6 +86,7 @@ describe('NAVER member saved-place collector', () => {
           useTime: 1_700_000_200_000,
           address: '주소 A',
           memo: '개인 메모 A',
+          comment: '개인 댓글 A',
           url: 'https://example.invalid/a',
           mcid: 'DINING',
           mcidName: '음식점',
@@ -130,6 +133,7 @@ describe('NAVER member saved-place collector', () => {
         longitude: 126.9,
         latitude: 37.5,
         memo: '개인 메모 A',
+        comment: '개인 댓글 A',
         categoryCode: 'DINING',
         categoryLabel: '음식점',
         categoryPath: ['category-a'],
@@ -201,6 +205,12 @@ describe('account completeness', () => {
       Number(url.searchParams.get('start')))) } })
   const folders = { folderList: [{ shareId: 'private', name: '비공개' }], totalCount: 1 }
   const item = { bookmarkId: '1', name: '장소' }
+  it('requires an empty page when count describes the page rather than the total', async () => {
+    const result = await collect((id, start) => id === 'folders'
+      ? { folders: start === 0 ? folders.folderList : [], count: start === 0 ? 1 : 0 }
+      : { bookmarks: start < 2 ? [{ ...item, bookmarkId: start }] : [], count: start < 2 ? 1 : 0 })
+    expect(result.summary).toMatchObject({ listCount: 1, bookmarkCount: 2, requestCount: 5 })
+  })
   it('does not stop at short folder or bookmark pages', async () => {
     const result = await collect((id, start) => id === 'folders'
       ? { folderList: [{ shareId: 'id' + start, name: '비공개' }], totalCount: 2 }
@@ -212,6 +222,8 @@ describe('account completeness', () => {
     { totalCount: 1, bookmarks: [] }, { totalCount: 2, bookmarks: [item] },
     { totalCount: 1, shareId: 'other', bookmarks: [item] },
     { totalCount: 1, shareID: 'other', bookmarks: [item] },
+    { totalCount: 1, folder: { shareId: 'other' }, bookmarks: [item] },
+    { totalCount: 1, folder: { bookmarkCount: 230 }, bookmarks: [item] },
   ])('rejects incomplete, repeating or mismatched pages', async page => {
     await expect(collect(id => id === 'folders' ? folders : page)).rejects.toThrow()
   })

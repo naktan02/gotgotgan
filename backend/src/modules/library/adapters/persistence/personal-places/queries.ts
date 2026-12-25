@@ -5,7 +5,17 @@ import { personalPlacePage } from '../../../application/library-cursor.js'
 import type { PersonalPlace, PersonalPlaces } from '../../../application/personal-places/commands.js'
 import { InvalidLibraryCursorError } from '../../../domain/queries.js'
 
-const fields = `p.id, p.display_name AS name, p.note, p.canonical_place_id AS "canonicalPlaceId"`
+const ownNotes = `FROM library.personal_import_notes n
+  WHERE n.membership_id = p.membership_id AND n.personal_place_id = p.id`
+
+const baseFields = `p.id, p.display_name AS name, p.note, p.canonical_place_id AS "canonicalPlaceId"`
+const fields = `${baseFields},
+  (SELECT json_agg(json_build_object('provider', n.provider_key, 'kind', n.kind, 'text', n.body)
+    ORDER BY n.recorded_at, n.kind, n.body_hash) ${ownNotes}) AS "importedNotes"`
+
+function optionalNotes({ importedNotes, ...row }: PersonalPlace): PersonalPlace {
+  return importedNotes ? { ...row, importedNotes } : row
+}
 
 export async function listPersonalPlaces(pool: Pool, input: Parameters<PersonalPlaces['list']>[0]) {
   const { memberId, collectionId, reviewIds, importPlanId } = input
@@ -45,7 +55,7 @@ export async function listPersonalPlaces(pool: Pool, input: Parameters<PersonalP
   }
   return {
     version: collectionVersion(collectionId, revision),
-    items: result.rows.slice(0, page.limit).flatMap(({ key, revision, ...item }) => item.id === null ? [] : [item]),
+    items: result.rows.slice(0, page.limit).flatMap(({ key, revision, ...item }) => item.id === null ? [] : [optionalNotes(item)]),
     ...(result.rows.length > page.limit ? { nextCursor: page.next(result.rows[page.limit - 1]!.key, revision) } : {}),
   }
 }
@@ -60,19 +70,25 @@ export async function searchPersonalPlaces(pool: Pool, input: Parameters<Persona
     SELECT 1 FROM library.collection_items i
     WHERE i.membership_id = p.membership_id AND i.personal_place_id = p.id AND i.excluded_at IS NULL
   )`)
-  if (query) filters.push(`strpos(lower(concat_ws(' ', p.display_name, p.note)), lower($${values.push(query)})) > 0`)
+  if (query) {
+    const parameter = '$' + values.push(query)
+    const direct = `strpos(lower(concat_ws(' ', p.display_name, p.note)), lower(${parameter})) > 0`
+    filters.push(scope === 'history'
+      ? `(${direct} OR EXISTS (SELECT 1 ${ownNotes} AND strpos(lower(n.body), lower(${parameter})) > 0))`
+      : direct)
+  }
   if (page.after !== null) filters.push(`(p.created_at, p.id) < (
     SELECT created_at, id FROM library.personal_places
     WHERE membership_id = $1::uuid AND id = $${values.push(page.after)}::uuid
   )`)
   const result = await pool.query<PersonalPlace>(
-    `SELECT ${fields} FROM library.personal_places p
+    `SELECT ${scope === 'history' ? fields : baseFields} FROM library.personal_places p
      WHERE ${filters.join(' AND ')}
      ORDER BY p.created_at DESC, p.id DESC LIMIT $2`,
     values,
   )
   return {
-    items: result.rows.slice(0, page.limit),
+    items: result.rows.slice(0, page.limit).map(optionalNotes),
     ...(result.rows.length > page.limit ? { nextCursor: page.next(result.rows[page.limit - 1]!.id) } : {}),
   }
 }

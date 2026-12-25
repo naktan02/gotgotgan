@@ -13,6 +13,8 @@
     "check:architecture": "node scripts/verify-module-layout.mjs",
     "check:extension": "node scripts/verify-extension-builds.mjs",
     "check": "npm run check:architecture && npm run typecheck && npm run test && npm run build && node dist/entrypoints/cli/main.js --check && npm run check:extension",
+    "export:google": "npm run build && node dist/entrypoints/cli/main.js --export-google",
+    "import:google": "npm run build && node dist/entrypoints/cli/main.js --import-google",
     "import:naver": "npm run build && node dist/entrypoints/cli/main.js --import-naver",
     "login:naver": "npm run build && node dist/entrypoints/cli/main.js --login-naver",
     "observe:naver": "npm run build && node dist/entrypoints/cli/main.js --observe-naver",

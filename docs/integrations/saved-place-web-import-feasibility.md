@@ -2,14 +2,14 @@
 
 ## 어떤 경로부터 지원하는가
 
-2026-12-25 기준, 네이버 공유 링크와 회원 PC에서 개인 저장까지는 `source-only`다.
+2026-12-25 기준, 네이버와 Google 목록의 개인 저장은 `source-only`다.
 로그인한 환경에서 읽은 사례와 설치 없이 전체 계정을 가져올 수 있는 제품 기능을 구분한다.
 
 | 출처와 경로 | 확인한 범위 | 제품 판단 |
 |---|---|---|
 | 네이버 공유 링크 | 일부 공개 이상인 특정 목록에서 비로그인 조회와 다음 페이지 확인 | 여러 링크를 미리 보고 승인하는 일회성 경로. 비공식 응답 형식 변경·차단에 대비한다 |
 | 네이버 로그인 | [PC 도구](../../apps/member-connector/README.md#회원-pc에서-한-번-가져오기)가 임시 Chrome을 열고 전체 목록을 읽는다 | 확장 프로그램과 원격 브라우저는 쓰지 않는다. 현재 실제 계정의 비공개 목록 대조는 남았다 |
-| Google 지도 | Takeout에서 사용자가 파일을 내려받을 수 있다 | [파일 미리보기와 선택 저장](#google-목록은-파일로-먼저-받는다)이 첫 후보이며 미구현이다 |
+| Google 지도 | [회원 PC에서 파일을 읽고 전송](#google-목록은-파일로-먼저-받는다)한 뒤 승인한다 | [개인 목록 반출](#google-지도로-보낼-때)은 지도 링크와 CSV 생성까지다. 사용자가 Google에서 저장한다 |
 | 카카오맵 | 폴더 공유 화면 확인 | 구조화된 목록과 개인 즐겨찾기 읽기 범위를 확인할 때까지 비활성화한다 |
 
 ## 네이버에서 지금 가능한 범위
@@ -20,11 +20,10 @@ flowchart TD
     A["공유 링크"]
     B["비공개 목록"]
   end
-  subgraph server["곳곳간 서버"]
+  subgraph server[" "]
     C["수집 작업자"]
     D["원본 보관"]
     E["개인 저장"]
-
     Y["해당 목록 실패"]
     C -->|"✅ 모든 페이지 확인"| D
     C -.->|"❌ 개수 또는 ID 불일치"| Y
@@ -33,7 +32,7 @@ flowchart TD
   A -->|"설정과 작업자 필요"| C
   B -->|"직접 로그인"| X["회원 PC의 임시 Chrome"]
   X -->|"모든 목록 확인 후 창 닫기"| T["전송 동의"]
-  T -->|"장소와 목록만"| D
+  T -->|"허용한 개인 자료"| D
   style Y fill:#fff1e9,stroke:#be6739
   style E fill:#e1f4ec,stroke:#79bba4
 ```
@@ -48,6 +47,20 @@ flowchart TD
 
 ## 어떻게 내보내는가
 
+### 네이버 저장을 시도한 사례
+
+| 출처 | 보고한 결과 | 확인하지 못한 점 |
+|---|---|---|
+| [GPTers의 기존 비공개 목록 실험](https://www.gpters.org/nocode/post/113-places-featured-whenever) | 로그인한 브라우저에서 등록 장소 108개와 주소 핀 5개를 추가하고 목록을 다시 읽어 원본과 대조했다 | 단일 계정의 화면 조작 사례다. 외부 서비스용 쓰기 권한과 안정성은 입증하지 않는다 |
+| [블랙와코의 새 비공개 목록 실험](https://blackwako.com/ai에게-네이버-지도-저장을-맡겨봤다-카페·디저트·베/) | 49곳을 담았다고 보고했다. 사용자 확인이 필요했고 약 한 시간이 걸렸다 | 건수 대조만으로 지점 일치를 알 수 없다 |
+
+두 사례는 화면에서 저장할 수 있다는 근거다. 이번 범위는 조사까지다.
+[자동 접근 정책](https://policy.naver.com/rules/disclaimer.html)과 [약관](https://policy.naver.com/rules/service.html)에 따라 상용 연동 허용 범위를 먼저 확인한다.
+허용된다면 기존 목록과 공개 범위를 기록하고 장소 ID와 주소 핀을 나눠 대조한다. 이미 있는 곳은 건너뛴다.
+불확실한 지점은 본인이 선택한다. 저장 결과가 모호하면 해당 목록을 다시 읽고 누락 여부를 확인한 뒤에만 재시도를 검토한다.
+
+### 회원이 직접 저장하는 방법
+
 | 목적지 | 회원이 하는 일 | 곳곳간이 판정할 수 있는 결과 |
 |---|---|---|
 | 원래의 네이버 공유 목록 | [공유받은 리스트 저장](https://help.naver.com/service/5637/contents/21479?lang=ko&osType=COMMONOS)을 누른다 | 원본 링크를 다시 제공할 때만 가능하다. 곳곳간에서 편집한 구성이 반영되지는 않는다 |
@@ -59,27 +72,29 @@ flowchart TD
 [네이버 지도 API](https://guide.ncloud-docs.com/docs/application-maps-overview), [지역 검색](https://api.ncloud-docs.com/docs/naver-api-hub-search-local), [저장 도움말](https://help.naver.com/service/5637/contents/8264?lang=ko&osType=COMMONOS)에서 개인 즐겨찾기의 일괄 추가·수정용 공개 API는 확인하지 못했다.
 제휴 전에는 자동 쓰기를 끈다. 제휴 시에도 [실행 권한과 결과 대조](../../backend/src/modules/transfers/README.md)를 거치고 결과 불명인 요청을 재전송하지 않는다.
 
-[기존 내보내기 조회](../../backend/src/modules/library/adapters/persistence/canonical-items.ts)는 공용 ID가 있는 소속만 읽는다.
-개인 전용 장소에는 소유권과 현재 소속을 확인하는 별도 회원 조회가 필요하다.
-승인한 목적지의 식별자만 보내고 개인 별칭을 외부 검색어로 자동 전송하지 않는다.
+[회원 전용 반출](../../backend/src/modules/library/adapters/persistence/postgres-collection-transfer-reader.ts)은 목록 소유자와 현재 소속을 함께 확인한다.
+[공용 ID 전용 조회](../../backend/src/modules/library/adapters/persistence/canonical-items.ts)는 기존 공개 경로에 유지한다.
 
 ## Google 목록은 파일로 먼저 받는다
 
-| 입력 | 제안하는 처리 | 확인할 예외 |
+| 입력 | 현재 처리 | 확인할 예외 |
 |---|---|---|
-| [Takeout 저장 목록](https://support.google.com/maps/answer/7280933?hl=en) | 필요한 목록의 파일만 선택한다. [Saved CSV](https://developers.google.com/data-portability/schema-reference/save)에서 장소와 목록을 구분한다 | 목록 설명·빈 행·따옴표, 지도가 아닌 저장 URL, 메모는 별도로 처리한다 |
-| [별표 표시 장소](https://developers.google.com/data-portability/schema-reference/local_actions) | GeoJSON 형식을 별도 판별한다. 좌표는 경도·위도 순이다 | `[0,0]`은 미확인이다. CSV와 겹치면 개인 장소를 한 번만 만들고 양쪽 소속은 유지한다 |
+| [Takeout 저장 목록](https://support.google.com/maps/answer/7280933?hl=en) | 필요한 목록의 파일만 선택한다. [Saved CSV](https://developers.google.com/data-portability/schema-reference/save)에서 장소와 목록을 구분한다 | 제목·URL과 메모·댓글을 읽는다. 목록 설명과 빈 줄은 건너뛴다. 지원하지 않는 URL이나 손상된 행이 있으면 전송을 거절한다 |
+| [별표 표시 장소](https://developers.google.com/data-portability/schema-reference/local_actions) | GeoJSON 형식을 별도 판별한다. 좌표는 경도·위도 순이다 | `[0,0]`은 미확인이다. CSV와 같은 외부 키이면 개인 장소 하나에 양쪽 소속을 유지한다 |
 | 공유 목록 URL | 목록 자체의 공식 가져오기는 미확인이다 | 단일 장소 URL 변환이 목록 전체 조회 권한을 주지는 않는다 |
 
-두 형식은 Data Portability 스키마를 바탕으로 한 후보이다. 실제 한국어 Takeout 표본에서 파일 구성·헤더·기본 목록 누락을 대조해야 한다.
-파일 지문은 같은 업로드의 재실행을 구별한다. 수정한 파일은 회원이 기존 대상 목록을 지정하고, 안정된 ID가 없는 행은 합치기 전에 검토한다.
-[별도 입력 계약](../adr/0025-web-one-shot-saved-place-imports.md)으로 받은 뒤 [미리보기와 승인](../api/public-http-v1.md#웹에서-외부-목록을-승인하는-경로)을 재사용한다. 현재 Google 어댑터와 개인 저장 분기는 미구현이다.
+[PC 변환기](../../apps/member-connector/src/adapters/providers/google/takeout.ts)는 압축을 푼 UTF-8 파일을 읽는다.
+전체 파일과 태그는 전송하지 않는다. 메모와 댓글은 [개인 기록](../data/personal-places.md#어디까지-저장하는가)으로만 쓴다.
+목록 키는 확장자를 뺀 파일명이다. 다른 계정이나 같은 이름의 목록은 처음부터 고유한 이름을 정해 계속 사용한다.
+장소는 Google Place ID, CID, 정리한 지도 링크 순으로 구분한다. 링크가 없는 좌표 핀은 별도 키를 쓴다.
+단축 링크를 서버에서 따라가지 않는다. 서로 다른 형식의 링크가 같은 지점을 가리키는지는 보장할 수 없다.
 
 ### Google 지도로 보낼 때
 
 - 이미 사용할 수 있는 Google Place ID가 있으면 [Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)의 `map_action=shortlist`로 최대 20개씩 연다. 인코딩한 URL은 2,048자 안에서 나눈다.
 - 사용자가 선택한 단일 장소 URL이나 구체적인 이름·주소는 [Resolution API](https://developers.google.com/maps/ai/maps-experience-agent-tools/resolution-api)로 최대 20건씩 대조할 수 있다. 결제 계정·용도·전송 동의를 확인하고, 성공한 장소에 대해 반환된 `saveToMapsUrl`을 그대로 쓴다. 미해결 항목은 따로 남긴다.
-- 21개면 20개와 1개로 나뉜다. 하나의 기존 목록에 자동 병합된다고 보장할 수 없다. 큰 묶음은 아래 My Maps 파일 경로도 제공할 수 있다.
+- [Google 내보내기](../../backend/src/modules/transfers/application/google-maps.ts)는 ID가 21개면 20개와 1개로 나눈다. 하나의 목록으로 자동 병합하지 않는다.
+- 개별 확인 대상은 `needsReview`로 표시한다. [PC 명령](../../apps/member-connector/README.md#google-파일-가져오기와-내보내기)으로 CSV를 2천 행씩 받는다. 기본값은 이름을 비운다. My Maps에서 위치로 쓸 장소명은 동의한 경우에만 포함한다. 동명 지점과 위치가 비어 있는 행은 직접 확인한다.
 
 ## 어디까지 보존할 수 있는가
 
@@ -131,5 +146,5 @@ KakaoMap 공식 블로그에는 폴더 공유 기능이 소개돼 있다.
 - 화면을 재개하면 링크별 목록·항목 수와 실패 이유를 보여 주고 승인받는다. 링크를 제출해도 소유자 인증으로 표시하지 않는다.
 - 공유 응답의 프로필과 메모는 개인 정보일 수 있다. 필요한 원본만 짧게 암호화해 보관하고 로그·추적·오류에는 남기지 않는다. 허용 필드 밖의 값은 버린다.
 - 파일은 실제 형식과 크기를 검사하고 압축 폭탄·경로 이탈·수식 실행 위험을 차단한다. 원본과 변환한 자료의 보존 기간과 삭제 시점을 사전에 고지한다.
-- 출처별 메모가 필요하면 별도 기록으로 둔다. 개인 메모·태그나 음식 분류로 자동 변환하지 않는다.
+- 회원 제출 메모·댓글은 출처별로 구분한다. 공용 사실이나 메뉴 판매 근거로 사용하지 않는다.
 - 자동 검사는 `source-only` 범위다. 실제 외부 연동은 승인된 계정·목록에서 인증, 전체 페이지, 형식 변경과 제한, 세션 폐기를 확인한 후 판정한다.

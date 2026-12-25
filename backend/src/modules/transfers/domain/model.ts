@@ -254,6 +254,7 @@ export type SourceSnapshotCapture = Readonly<{
     sourcePosition: number
     items: readonly Readonly<{
       /** Server-only typed venue evidence; existing public capture schemas do not accept it. */
+      privateNotes?: Readonly<{ note?: string; comment?: string }>
       providerListedFacts?: import('./provider-listed-facts.js').ProviderListedFactsV1
       sourceItemId: string
       providerPlaceId: string | null
@@ -297,6 +298,9 @@ export type CollectionTransferSnapshot = Readonly<{
 }>
 
 export interface CollectionTransferReader {
+  readPersonal?(input: Readonly<{ memberId: string; collectionId: string }>): Promise<{
+    version: string; items: { id: string; name: string | null; reference: string | null }[]
+  } | undefined>
   readTarget(input: Readonly<{ memberId: string; collectionId: string }>):
     Promise<Pick<CollectionTransferSnapshot, 'collectionId' | 'collectionVersion'> | undefined>
   read(input: Readonly<{ memberId: string; collectionId: string }> ):

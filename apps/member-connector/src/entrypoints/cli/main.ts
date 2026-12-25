@@ -1,3 +1,4 @@
+import { exportGoogle } from './google-export.js'
 import { importPersonal } from './personal-import.js'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
@@ -11,7 +12,9 @@ import { describeMemberConnector, runMemberConnectorCommand } from './run-comman
 
 const repositoryRoot = fileURLToPath(new URL('../../../../..', import.meta.url))
 
-function selectedCommand(): 'import-naver' | '--check' | 'login-naver' | 'observe-naver' | 'collect-naver' {
+function selectedCommand(): 'export-google' | 'import-google' | 'import-naver' | '--check' | 'login-naver' | 'observe-naver' | 'collect-naver' {
+  if (process.argv[2] === '--export-google' && [5, 6].includes(process.argv.length)) return 'export-google'
+  if (process.argv[2] === '--import-google' && process.argv.length > 3 && process.argv.length <= 403) return 'import-google'
   if (process.argv.length !== 3) throw new Error('Unsupported command')
   if (process.argv[2] === '--import-naver') return 'import-naver'
   if (process.argv[2] === '--check') return '--check'
@@ -32,6 +35,8 @@ async function main(): Promise<void> {
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
   try {
+    if (command === 'export-google') return await exportGoogle(repositoryRoot, process.argv.slice(3), controller.signal)
+    if (command === 'import-google') return await importPersonal(repositoryRoot, controller.signal, process.argv.slice(3))
     if (command === 'import-naver') return await importPersonal(repositoryRoot, controller.signal)
     const config = loadMemberConnectorConfig(command, process.env, repositoryRoot)
     const browser = config.command === 'collect-naver'

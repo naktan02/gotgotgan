@@ -27,6 +27,9 @@ export const personalPlaceQuerySchema = z.discriminatedUnion('scope', [
 const page = {
   schemaVersion: z.literal('personal-place-page.v1'),
   items: z.array(z.object({
+    importedNotes: z.array(z.object({
+      provider: z.enum(['google', 'naver']), kind: z.enum(['note', 'comment']), text: z.string().max(4000),
+    }).strict()).optional(),
     id: uuidSchema, name: z.string().nullable(), note: z.string().nullable(), canonicalPlaceId: uuidSchema.nullable(),
   }).strict()).max(50),
   nextCursor: libraryCursorSchema.optional(),
