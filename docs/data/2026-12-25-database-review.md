@@ -159,13 +159,27 @@ CREATE INDEX job_history ON ingestion.provider_place_detail_jobs
 | 처리 | 변경 전 1건 | 변경 전 500건 | 변경 후 1건 | 변경 후 2,000건 |
 |---|---:|---:|---:|---:|
 | 원본 보관과 재조회 | 10 | 509 | 10 | 10 |
-| 초안 생성과 미리보기 | 17 | 516 | 16 | 16 |
+| 초안 생성과 미리보기 | 17 | 516 | 15 | 15 |
 
-[목록과 항목](../../backend/src/modules/transfers/adapters/persistence/provider-transfers/snapshot-rows.ts)을 각각 한 번에 넣고 [승인 초안](../../backend/src/modules/transfers/adapters/persistence/provider-transfers/import-plan-drafts.ts)은 목록별로 한꺼번에 기록한다.
-네이버 초안은 공용 상세 조회를 생략한다. 목록 수에 따라 호출 수가 달라진다.
+[목록과 항목](../../backend/src/modules/transfers/adapters/persistence/provider-transfers/snapshot-rows.ts)을 각각 한 번에 넣고 [승인 초안](../../backend/src/modules/transfers/adapters/persistence/provider-transfers/import-plan-drafts.ts)의 대상 조회와 기록을 계획 단위로 묶는다.
+네이버 초안은 공용 상세 조회를 생략한다.
 
 승인 후 실제 작업자를 실행하고 50건씩 읽어 2,000건의 원본 순서를 대조했다.
-표에는 승인·저장 작업자·외부 통신 비용이 포함되지 않는다. 응답 시간은 별도 측정이 필요하다.
+표에는 승인·저장 작업자·외부 통신 비용이 포함되지 않는다.
+
+### 두 회원이 각 20개 목록을 동시에 가져온 결과
+
+[동시 가져오기 검사](../../backend/tests/integration/transfer-operations/personal-import-load.test.mjs)를 로컬 Docker의 일회용 PostgreSQL에서 실행했다. 각 회원은 같은 외부 ID 2,000개와 서로 다른 개인 장소를 가진다. 재가져오기에서는 회원별 메모 20개를 덮어썼다.
+
+| 단계 | 두 회원 합산 SQL 변경 전 → 후 | 변경 후 두 회원 완료 시간 |
+|---|---:|---:|
+| 신규 초안 | 222 → 30회 | 285ms |
+| 재가져오기 초안 | 224 → 32회 | 370ms |
+| 신규 승인 | 30 → 30회 | 188ms |
+| 재가져오기 승인 | 34 → 34회 | 295ms |
+| 두 저장 작업자 | 미계측 | 신규 889ms · 재가져오기 804ms |
+
+미리보기의 대상과 원본 항목을 일괄 읽고 쓴 결과다. 처리 시간은 외부 통신이 빠진 한 번의 개발 환경 관측이다. 배포 부하 목표와 95백분위 지연은 별도로 검증한다.
 
 ### 두 회원이 같은 출처의 장소를 동시에 저장한 결과
 

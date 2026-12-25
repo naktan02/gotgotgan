@@ -45,6 +45,13 @@ export type PersonalImportState = {
 }
 
 type ImportCollections = CollectionTransferReader & {
+  readPersonalImportTargets?: (input: {
+    memberId: string; providerKey: string; importSourceId: string; oneShotMethod?: string
+    mappings: readonly { sourceListId: string; target: { collectionId: string; kind: 'new' | 'existing' } }[]
+  }) => Promise<ReadonlyMap<string, {
+    binding: Awaited<ReturnType<CollectionTransferReader['readImportBinding']>>
+    observed: Awaited<ReturnType<CollectionTransferReader['readTarget']>>
+  }>>
   readPersonalImportState?: (client: Pick<PoolClient, 'query'>, input: {
     memberId: string; providerKey: string; importSourceId: string; method: string | null
     items: { list: string; bookmark: string; external: string; collection: string }[]

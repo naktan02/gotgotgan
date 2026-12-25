@@ -14,11 +14,22 @@ type TargetInput = Readonly<{
   requireObservedBinding?: boolean
 }>
 
-export const importBindingSql = `SELECT collection_id, import_source_id, binding_revision::text
+function selectImportBinding(sourceList: '$4' | 'requested.source_list_id') {
+  return `SELECT collection_id, import_source_id, binding_revision::text
   FROM library.import_source_list_bindings
-  WHERE owner_membership_id = $1::uuid AND provider_key = $2 AND source_list_id = $4
+  WHERE owner_membership_id = $1::uuid AND provider_key = $2 AND source_list_id = ${sourceList}
     AND CASE WHEN $5::text IS NULL THEN import_source_id = $3::uuid
              ELSE one_shot_method = $5 END`
+}
+
+export const importBindingSql = selectImportBinding('$4')
+export const personalImportTargetsSql = `
+  SELECT requested.source_list_id, b.collection_id, b.import_source_id, b.binding_revision,
+         c.id AS target_id, c.revision::text AS target_revision
+  FROM jsonb_to_recordset($4::jsonb) AS requested(source_list_id text, target_id uuid, reuse_binding boolean)
+  LEFT JOIN LATERAL (${selectImportBinding('requested.source_list_id')}) b ON true
+  LEFT JOIN library.collections c ON c.owner_membership_id = $1::uuid
+    AND c.id = coalesce(CASE WHEN requested.reuse_binding THEN b.collection_id END, requested.target_id)`
 
 export type BindingRow = { collection_id: string; import_source_id: string; binding_revision: string }
 

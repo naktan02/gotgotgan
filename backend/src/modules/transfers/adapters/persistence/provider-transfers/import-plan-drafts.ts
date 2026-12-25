@@ -64,7 +64,6 @@ export class ImportPlanDrafts {
     const snapshot = contractMajor === 4
       ? await this.sourceSnapshots.getV3(memberId, command.snapshotId)
       : await this.snapshots.get(memberId, command.snapshotId)
-    const targetIds = command.mappings.map((mapping) => mapping.target.collectionId)
     if (snapshot === undefined) {
       return this.reject(
         command.commandId, memberId, kind, fingerprint, 'not-found', at, contractMajor,
@@ -85,16 +84,29 @@ export class ImportPlanDrafts {
         command.commandId, memberId, kind, fingerprint, 'invalid-selection', at, contractMajor,
       )
     }
-    for (const targetId of new Set(targetIds)) {
-      const sameTarget = command.mappings.filter(
-        (mapping) => mapping.target.collectionId === targetId,
-      )
-      if (sameTarget.length > 1 && sameTarget.some((mapping) => mapping.target.kind === 'new')) {
+    const targetKinds = new Map<string, 'new' | 'existing'>()
+    for (const { target } of command.mappings) {
+      const previous = targetKinds.get(target.collectionId)
+      if (previous && (previous === 'new' || target.kind === 'new')) {
         return this.reject(
           command.commandId, memberId, kind, fingerprint, 'invalid-selection', at, contractMajor,
         )
       }
+      targetKinds.set(target.collectionId, target.kind)
     }
+    const sourceLists = new Map(snapshot.lists.map(list => [list.sourceListId, list]))
+    const oneShotMethod = personal && 'source' in snapshot && snapshot.source.kind === 'one-shot'
+      ? snapshot.source.acquisitionMethod : undefined
+    const importSource = {
+      ...(oneShotMethod ? { oneShotMethod } : {}),
+      memberId, providerKey: snapshot.providerKey,
+      importSourceId: 'source' in snapshot ? snapshot.source.importSourceId : snapshot.connectionId,
+    }
+    const collections = this.context.collections
+    const personalTargets = personal
+      ? await collections.readPersonalImportTargets?.({ ...importSource, mappings: command.mappings })
+      : undefined
+    if (personal && !personalTargets) throw new Error('Personal import targets unavailable')
     const prepared: Array<{
       sourceList: SnapshotList
       target: typeof command.mappings[number]['target']
@@ -102,26 +114,16 @@ export class ImportPlanDrafts {
       expectedBindingVersion: string | null
     }> = []
     for (const mapping of command.mappings) {
-      const sourceList = snapshot.lists.find(
-        (list) => list.sourceListId === mapping.sourceListId,
-      )
+      const sourceList = sourceLists.get(mapping.sourceListId)
       if (sourceList === undefined) {
         return this.reject(
           command.commandId, memberId, kind, fingerprint, 'invalid-selection', at, contractMajor,
         )
       }
       let existingPlaceIds: ReadonlySet<string> = new Set()
-      const oneShotMethod = personal && 'source' in snapshot && snapshot.source.kind === 'one-shot'
-        ? snapshot.source.acquisitionMethod : undefined
-      const binding = await this.context.collections.readImportBinding({
-        ...(oneShotMethod ? { oneShotMethod } : {}),
-        memberId,
-        providerKey: snapshot.providerKey,
-        importSourceId: 'source' in snapshot
-          ? snapshot.source.importSourceId
-          : snapshot.connectionId,
-        sourceListId: mapping.sourceListId,
-      })
+      const binding = personalTargets
+        ? personalTargets.get(mapping.sourceListId)?.binding
+        : await collections.readImportBinding({ ...importSource, sourceListId: mapping.sourceListId })
       // Reopening a known list proposes the existing destination in the draft.
       // An explicit, conflicting existing destination must never be redirected.
       const reuse = personal && binding && mapping.target.kind === 'new'
@@ -130,9 +132,10 @@ export class ImportPlanDrafts {
           command.commandId, memberId, kind, fingerprint, 'invalid-selection', at, contractMajor,
         )
       }
-      const target = { memberId, collectionId: reuse ? binding.collectionId : mapping.target.collectionId }
-      const exported = personal ? undefined : await this.context.collections.read(target)
-      const observed = personal ? await this.context.collections.readTarget(target) : exported
+      const exported = personal ? undefined : await collections.read({
+        memberId, collectionId: mapping.target.collectionId,
+      })
+      const observed = personalTargets ? personalTargets.get(mapping.sourceListId)?.observed : exported
       if (reuse && !observed) {
         return this.reject(command.commandId, memberId, kind, fingerprint, 'not-found', at, contractMajor)
       }
@@ -187,29 +190,34 @@ export class ImportPlanDrafts {
           readOpaqueRevision('source-snapshot', snapshot.snapshotVersion, snapshot.snapshotId),
           contractMajor, at],
       )
-      for (const entry of prepared) {
-        await client.query(
-          `INSERT INTO transfers.import_plan_source_lists (plan_id, snapshot_id, source_list_id)
-           VALUES ($1::uuid,$2::uuid,$3)`,
-          [command.planId, command.snapshotId, entry.sourceList.sourceListId],
-        )
-        const operationId = deterministicOperationId(
-          'import-plan', command.planId, entry.sourceList.sourceListId,
-        )
-        await client.query(
-          `INSERT INTO transfers.import_plan_mappings (
+      await client.query(
+        `INSERT INTO transfers.import_plan_source_lists (plan_id, snapshot_id, source_list_id)
+         SELECT $1::uuid, $2::uuid, source_list_id FROM unnest($3::text[]) AS lists(source_list_id)`,
+        [command.planId, command.snapshotId, prepared.map(entry => entry.sourceList.sourceListId)],
+      )
+      const mappingRows = prepared.map(({ sourceList, target, expectedBindingVersion }) => ({
+        source_list_id: sourceList.sourceListId, target_kind: target.kind, collection_id: target.collectionId,
+        target_name: target.kind === 'new' ? target.name : null,
+        collection_version: target.kind === 'existing' ? target.expectedCollectionRevision : null,
+        binding_version: expectedBindingVersion,
+        operation_id: deterministicOperationId('import-plan', command.planId, sourceList.sourceListId),
+      }))
+      await client.query(
+        `INSERT INTO transfers.import_plan_mappings (
              plan_id, source_list_id, target_kind, target_collection_id, target_name,
              expected_collection_version, expected_binding_version,
              materialization_state, materialization_operation_id,
              collection_version, rejection_code
-           ) VALUES ($1::uuid,$2,$3,$4::uuid,$5,$6,$7,'pending',$8::uuid,NULL,NULL)`,
-          [command.planId, entry.sourceList.sourceListId, entry.target.kind,
-            entry.target.collectionId, entry.target.kind === 'new' ? entry.target.name : null,
-            entry.target.kind === 'existing'
-              ? entry.target.expectedCollectionRevision : null,
-            entry.expectedBindingVersion, operationId],
-        )
-        const decisions = entry.sourceList.items.map(item => {
+         )
+         SELECT $1::uuid, source_list_id, target_kind, collection_id, target_name,
+                collection_version, binding_version, 'pending', operation_id, NULL, NULL
+         FROM jsonb_to_recordset($2::jsonb) AS mapping(
+           source_list_id text, target_kind text, collection_id uuid, target_name text,
+           collection_version text, binding_version text, operation_id uuid
+         )`,
+        [command.planId, JSON.stringify(mappingRows)],
+      )
+      const decisions = prepared.flatMap(entry => entry.sourceList.items.map(item => {
           const evidence = personal && item.observedName.trim()
             ? { sourceObservationId: null, placeCandidateId: null, snapshotId: snapshot.snapshotId }
             : evidenceItems.get(JSON.stringify([
@@ -226,25 +234,25 @@ export class ImportPlanDrafts {
             ? policyCreate ? 'add' : 'unresolved'
             : entry.existingPlaceIds.has(resolved) ? 'already-present' : 'add'
           return {
-            id: item.sourceItemId, resolved, status,
+            list_id: entry.sourceList.sourceListId, id: item.sourceItemId, resolved, status,
             decision: policyCreate ? 'policy-create' : resolved === null ? 'none' : 'snapshot-match',
             observation: policyCreate ? evidence.sourceObservationId : null,
             candidate: policyCreate ? evidence.placeCandidateId : null,
             snapshot: policyCreate ? evidence.snapshotId : null,
           }
-        })
-        await client.query(
-          `INSERT INTO transfers.import_plan_items (
+      }))
+      await client.query(
+        `INSERT INTO transfers.import_plan_items (
              plan_id, source_list_id, source_item_id, resolved_place_id, preview_status, decision_kind,
              evidence_source_observation_id, evidence_place_candidate_id, evidence_snapshot_id
            )
-           SELECT $1, $2, id, resolved, status, decision, observation, candidate, snapshot
-           FROM jsonb_to_recordset($3::jsonb) AS decision_item(
-             id text, resolved uuid, status text, decision text, observation uuid, candidate uuid, snapshot uuid
+           SELECT $1::uuid, list_id, id, resolved, status, decision, observation, candidate, snapshot
+           FROM jsonb_to_recordset($2::jsonb) AS decision_item(
+             list_id text, id text, resolved uuid, status text, decision text, observation uuid,
+             candidate uuid, snapshot uuid
            )`,
-          [command.planId, entry.sourceList.sourceListId, JSON.stringify(decisions)],
-        )
-      }
+        [command.planId, JSON.stringify(decisions)],
+      )
       const value = await this.project(client, memberId, command.planId, contractMajor)
       if (value === undefined) throw new Error('import plan projection unavailable')
       const result = await this.context.recordAccepted(client, {

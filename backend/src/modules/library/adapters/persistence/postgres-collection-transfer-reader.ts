@@ -1,7 +1,7 @@
 import type { Pool } from 'pg'
 
 import { readPersonalImportState } from './personal-places/import-review.js'
-import { importBindingSql, type BindingRow } from './import-target.js'
+import { importBindingSql, personalImportTargetsSql, type BindingRow } from './import-target.js'
 import { canonicalItemsSql } from './canonical-items.js'
 import { collectionVersion, importBindingVersion } from '../../application/collection-version.js'
 
@@ -10,6 +10,15 @@ export type CollectionTransferSnapshot = Readonly<{
   collectionVersion: string
   items: readonly Readonly<{ placeId: string; sourcePosition: number }>[]
 }>
+
+function projectBinding(providerKey: string, sourceListId: string, row: BindingRow) {
+  return {
+    collectionId: row.collection_id,
+    bindingVersion: importBindingVersion({
+      providerKey, importSourceId: row.import_source_id, sourceListId, revision: row.binding_revision,
+    }),
+  }
+}
 
 /** Canonical transfer and owner-only export use separate projections. */
 export class PostgresCollectionTransferReader {
@@ -76,14 +85,25 @@ export class PostgresCollectionTransferReader {
     const row = (await this.pool.query<BindingRow>(importBindingSql,
       [input.memberId, input.providerKey, input.importSourceId, input.sourceListId, input.oneShotMethod ?? null],
     )).rows[0]
-    return row === undefined ? undefined : {
-      collectionId: row.collection_id,
-      bindingVersion: importBindingVersion({
-        providerKey: input.providerKey,
-        importSourceId: row.import_source_id,
-        sourceListId: input.sourceListId,
-        revision: row.binding_revision,
-      }),
-    }
+    return row === undefined ? undefined : projectBinding(input.providerKey, input.sourceListId, row)
+  }
+
+  async readPersonalImportTargets(input: Readonly<{
+    memberId: string; providerKey: string; importSourceId: string; oneShotMethod?: string
+    mappings: readonly { sourceListId: string; target: { collectionId: string; kind: 'new' | 'existing' } }[]
+  }>) {
+    const requested = input.mappings.map(({ sourceListId, target }) => ({
+      source_list_id: sourceListId, target_id: target.collectionId, reuse_binding: target.kind === 'new',
+    }))
+    const { rows } = await this.pool.query<BindingRow & {
+      source_list_id: string; target_id: string | null; target_revision: string | null
+    }>(personalImportTargetsSql, [input.memberId, input.providerKey, input.importSourceId,
+      JSON.stringify(requested), input.oneShotMethod ?? null])
+    return new Map(rows.map(row => [row.source_list_id, {
+      binding: row.collection_id === null ? undefined : projectBinding(input.providerKey, row.source_list_id, row),
+      observed: row.target_id === null ? undefined : {
+        collectionId: row.target_id, collectionVersion: collectionVersion(row.target_id, row.target_revision!),
+      },
+    }]))
   }
 }
