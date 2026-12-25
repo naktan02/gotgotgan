@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 
 import {
   InvalidLibraryCursorError,
+  InvalidLibraryQueryError,
   type LibraryPlaceState,
   type LibraryTagMatch,
 } from '../domain/queries.js'
@@ -217,4 +218,31 @@ export function encodePlaceOrganizationCursor(
   cursor: PlaceOrganizationCursor,
 ): string {
   return encode({ v: 1, kind: 'place-organization', placeId, ...cursor })
+}
+
+// Only the position or row ID travels with a digest. Never embed a member ID, note or query.
+export function personalPlacePage(
+  { cursor, limit = 20 }: Readonly<{ cursor?: string; limit?: number }>,
+  filter: Readonly<Record<string, unknown>>,
+) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+    throw new InvalidLibraryQueryError('Personal place page size is invalid.')
+  }
+  const digest = createHash('sha256').update(JSON.stringify(filter)).digest('base64url')
+  const previous = readPayload(cursor)
+  const ordered = filter.scope === 'list'
+  if (previous && (
+    previous.v !== 1 || previous.kind !== 'personal-places' || previous.digest !== digest ||
+    (ordered
+      ? !Number.isInteger(previous.key) || Number(previous.key) < 0 || Number(previous.key) > 2_147_483_647
+      : !validUuid(previous.key)) ||
+    (filter.collectionId !== undefined && !/^\d{1,19}$/.test(String(previous.revision)))
+  )) throw new InvalidLibraryCursorError('Personal place cursor is invalid.')
+  return {
+    limit,
+    after: previous?.key ?? null,
+    revision: previous?.revision,
+    next: (key: string | number, revision?: string) =>
+      encode({ v: 1, kind: 'personal-places', digest, key, revision }),
+  }
 }

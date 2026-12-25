@@ -45,11 +45,23 @@ test('private places survive removal and only selected items rejoin a list', { t
       const { version } = await list(collectionId, actor.memberId)
       return store.change({ context: actor, collectionId, expectedVersion: version, kind: 'save', items })
     }
+    const pageInput = { memberId: memberA, collectionId: collectionA, limit: 2 }
+    const page = await store.list(pageInput)
+    assert.equal(page.items.length, 2)
+    assert.ok(page.nextCursor)
+    const end = await store.list({ ...pageInput, cursor: page.nextCursor })
+    assert.equal(end.items.length, 1)
+    assert.equal(end.nextCursor, undefined)
+    assert.deepEqual([...page.items, ...end.items], (await list()).items)
+    for (const changes of [{ collectionId: collectionA2 }, { reviewIds: 'all' }, { memberId: memberB }]) {
+      await assert.rejects(store.list({ ...pageInput, cursor: page.nextCursor, ...changes }), library.InvalidLibraryCursorError)
+    }
     const manual = { name: '우리 집 앞', note: '일요일 아침' }
     const original = { context: context(), kind: 'save', items: [manual],
       expectedVersion: (await list()).version, collectionId: collectionA }
     const first = await store.change(original)
     assert.equal(first.status, 'applied')
+    await assert.rejects(store.list({ ...pageInput, cursor: page.nextCursor }), library.InvalidLibraryCursorError)
     assert.equal((await store.change(original)).status, 'replayed')
     assert.equal((await store.change({ ...original, items: [{ name: '바꿔치기' }] })).rejection.code, 'operation-id-reused')
     assert.equal((await store.change({ ...original, context: context() })).rejection.code, 'version-conflict')
@@ -97,7 +109,7 @@ test('private places survive removal and only selected items rejoin a list', { t
     const criteria = { memberId: memberA, placeId: ids[2], placeKind: 'personal', limit: 10 }
     assert.deepEqual((await history.listPlaceVisits(criteria)).items.map((v) => v.visitId), [visit.id])
     assert.equal((await history.listPlaceVisits({ ...criteria, memberId: memberB })).items.length, 0)
-    assert.deepEqual((await store.search({ memberId: memberA, scope: 'history', query: '다' }))
+    assert.deepEqual((await store.search({ memberId: memberA, scope: 'history', query: '다' })).items
       .map((row) => row.id), [ids[2]])
     const review = await save(input)
     assert.deepEqual(review.value.review, ids)
@@ -106,10 +118,10 @@ test('private places survive removal and only selected items rejoin a list', { t
     assert.deepEqual(candidates.items.map((p) => p.name).sort(), ['가', '나', '다'])
     assert.equal((await select('include', ids)).rejection.code, 'invalid-selection')
     assert.deepEqual((await list()).items.map((row) => row.id).filter((id) => ids.includes(id)), [])
-    assert.deepEqual((await store.search({ memberId: memberA, scope: 'history', query: '일요일' }))
+    assert.deepEqual((await store.search({ memberId: memberA, scope: 'history', query: '일요일' })).items
       .map((row) => row.id), first.value.added)
-    assert.deepEqual(await store.search({ memberId: memberB, scope: 'history', query: '일요일' }), [])
-    const recommended = await store.search({ memberId: memberA, scope: 'recommendations', query: '' })
+    assert.deepEqual((await store.search({ memberId: memberB, scope: 'history', query: '일요일' })).items, [])
+    const recommended = (await store.search({ memberId: memberA, scope: 'recommendations', query: '' })).items
     assert.deepEqual(recommended.filter((row) => row.canonicalPlaceId === null).map((row) => row.id), [ids[0]])
     assert.equal((await select('restore', [ids[0], randomUUID()])).status, 'rejected')
     assert.deepEqual((await save(input)).value.review, ids)
@@ -121,7 +133,7 @@ test('private places survive removal and only selected items rejoin a list', { t
 
     // A failure after resolving one valid name must roll back the entire command.
     await assert.rejects(save([{ name: '롤백 확인' }, { name: 'X'.repeat(201) }]), { code: '23514' })
-    assert.deepEqual(await store.search({ memberId: memberA, scope: 'history', query: '롤백 확인' }), [])
+    assert.deepEqual((await store.search({ memberId: memberA, scope: 'history', query: '롤백 확인' })).items, [])
     const contenders = [{ name: '경합', source: { provider: 'google', placeId: '가' } }]
     const [left, right] = await Promise.all([save(contenders), save(contenders, collectionA2)])
     assert.deepEqual(left.value.added, right.value.added)
@@ -153,7 +165,27 @@ test('private places survive removal and only selected items rejoin a list', { t
     assert.equal(repeat.result.value.added.length, 0)
     assert.equal(bulk.calls, single.calls)
     assert.ok(repeat.calls <= bulk.calls)
-    assert.equal((await list()).items.filter((row) => row.name?.startsWith('일괄 ')).length, 1000)
+    const allIds = async (readPage) => {
+      const ids = []
+      let cursor
+      do {
+        const page = await readPage({ limit: 50, ...(cursor ? { cursor } : {}) })
+        assert.ok(page.items.length <= 50)
+        ids.push(...page.items.map((row) => row.id))
+        assert.ok(ids.length < 1100)
+        cursor = page.nextCursor
+      } while (cursor)
+      return ids
+    }
+    assert.deepEqual((await allIds((input) => store.list({ ...pageInput, ...input }))).slice(-1000),
+      bulk.result.value.added)
+    const historyInput = { memberId: memberA, scope: 'history', query: '일괄' }
+    const hits = await allIds((input) => store.search({ ...historyInput, ...input }))
+    assert.deepEqual(hits, [...bulk.result.value.added].sort().reverse())
+    const { nextCursor: cursor } = await store.search(historyInput)
+    for (const changes of [{ memberId: memberB }, { query: '' }, { scope: 'recommendations' }]) {
+      await assert.rejects(store.search({ ...historyInput, cursor, ...changes }), library.InvalidLibraryCursorError)
+    }
 
     const lifecycle = new library.PostgresCollectionLifecycle(pool)
     assert.equal((await lifecycle.apply({
@@ -161,9 +193,9 @@ test('private places survive removal and only selected items rejoin a list', { t
     })).status, 'applied')
     assert.equal(await list(), undefined)
     assert.deepEqual((await history.listPlaceVisits(criteria)).items.map((v) => v.visitId), [visit.id])
-    assert.deepEqual((await store.search({ memberId: memberA, scope: 'history', query: '일요일' }))
+    assert.deepEqual((await store.search({ memberId: memberA, scope: 'history', query: '일요일' })).items
       .map((row) => row.id), first.value.added)
-    assert.deepEqual(await store.search({ memberId: memberA, scope: 'recommendations', query: '일괄 ' }), [])
+    assert.deepEqual((await store.search({ memberId: memberA, scope: 'recommendations', query: '일괄 ' })).items, [])
   } finally {
     await fixture.close()
   }

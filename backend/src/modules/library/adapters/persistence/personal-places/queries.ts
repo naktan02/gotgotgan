@@ -1,0 +1,73 @@
+import type { Pool } from 'pg'
+
+import { collectionVersion } from '../../../application/collection-version.js'
+import { personalPlacePage } from '../../../application/library-cursor.js'
+import type { PersonalPlace, PersonalPlaces } from '../../../application/personal-places/commands.js'
+import { InvalidLibraryCursorError } from '../../../domain/queries.js'
+
+const fields = `p.id, p.display_name AS name, p.note, p.canonical_place_id AS "canonicalPlaceId"`
+
+export async function listPersonalPlaces(pool: Pool, input: Parameters<PersonalPlaces['list']>[0]) {
+  const { memberId, collectionId, reviewIds } = input
+  const review = reviewIds !== undefined
+  const ids = reviewIds === 'all' || !reviewIds ? null : [...reviewIds].sort()
+  const page = personalPlacePage(input, { memberId, collectionId, scope: review ? 'review' : 'list', ids })
+  const key = review ? 'i.personal_place_id' : 'i.position'
+  const conditions = review
+    ? `i.excluded_at IS NOT NULL AND ($3::uuid IS NULL OR i.personal_place_id > $3)
+       AND ($5::uuid[] IS NULL OR i.personal_place_id = ANY($5))`
+    : 'i.excluded_at IS NULL AND i.position > coalesce($3::int, -1)'
+  // Read the revision and a bounded page from one snapshot, including for an empty list.
+  const result = await pool.query<PersonalPlace & { revision: string; key: string | number }>(
+    `SELECT c.revision::text, page.key, ${fields}
+     FROM library.collections c
+     LEFT JOIN LATERAL (
+       SELECT i.personal_place_id, ${key} AS key
+       FROM library.collection_items i
+       WHERE i.collection_id = c.id AND ${conditions}
+       ORDER BY ${key} LIMIT $4
+     ) page ON true
+     LEFT JOIN library.personal_places p
+       ON p.membership_id = c.owner_membership_id AND p.id = page.personal_place_id
+     WHERE c.id = $1::uuid AND c.owner_membership_id = $2::uuid
+     ORDER BY page.key`,
+    [collectionId, memberId, page.after, page.limit + 1, ...(review ? [ids] : [])],
+  )
+  const revision = result.rows[0]?.revision
+  if (revision === undefined) return undefined
+  if (page.revision !== undefined && page.revision !== revision) {
+    throw new InvalidLibraryCursorError('Collection changed. Reopen this list.')
+  }
+  return {
+    version: collectionVersion(collectionId, revision),
+    items: result.rows.slice(0, page.limit).flatMap(({ key, revision, ...item }) => item.id === null ? [] : [item]),
+    ...(result.rows.length > page.limit ? { nextCursor: page.next(result.rows[page.limit - 1]!.key, revision) } : {}),
+  }
+}
+
+export async function searchPersonalPlaces(pool: Pool, input: Parameters<PersonalPlaces['search']>[0]) {
+  const { memberId, scope } = input
+  const query = input.query.trim()
+  const page = personalPlacePage(input, { memberId, scope, query })
+  const filters = ['p.membership_id = $1::uuid']
+  const values: unknown[] = [memberId, page.limit + 1]
+  if (scope === 'recommendations') filters.push(`EXISTS (
+    SELECT 1 FROM library.collection_items i
+    WHERE i.membership_id = p.membership_id AND i.personal_place_id = p.id AND i.excluded_at IS NULL
+  )`)
+  if (query) filters.push(`strpos(lower(concat_ws(' ', p.display_name, p.note)), lower($${values.push(query)})) > 0`)
+  if (page.after !== null) filters.push(`(p.created_at, p.id) < (
+    SELECT created_at, id FROM library.personal_places
+    WHERE membership_id = $1::uuid AND id = $${values.push(page.after)}::uuid
+  )`)
+  const result = await pool.query<PersonalPlace>(
+    `SELECT ${fields} FROM library.personal_places p
+     WHERE ${filters.join(' AND ')}
+     ORDER BY p.created_at DESC, p.id DESC LIMIT $2`,
+    values,
+  )
+  return {
+    items: result.rows.slice(0, page.limit),
+    ...(result.rows.length > page.limit ? { nextCursor: page.next(result.rows[page.limit - 1]!.id) } : {}),
+  }
+}

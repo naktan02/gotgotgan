@@ -29,21 +29,27 @@ export type PersonalPlace = Readonly<{
   note: string | null
 }>
 
+export type PersonalPage = Readonly<{
+  items: readonly PersonalPlace[]
+  nextCursor?: string
+}>
+
+type PageRequest = Readonly<{
+  memberId: string
+  limit?: number
+  cursor?: string
+}>
+
 export interface PersonalPlaces {
   change(input: PersonalPlaceChange): Promise<LibraryWriteResult<PersonalPlaceReceipt>>
-  list(input: Readonly<{
-    memberId: string
+  list(input: PageRequest & Readonly<{
     collectionId: string
-    reviewIds?: readonly string[]
-  }>): Promise<Readonly<{
-    version: OpaqueVersion
-    items: readonly PersonalPlace[]
-  }> | undefined>
-  search(input: Readonly<{
-    memberId: string
+    reviewIds?: 'all' | readonly string[]
+  }>): Promise<(PersonalPage & Readonly<{ version: OpaqueVersion }>) | undefined>
+  search(input: PageRequest & Readonly<{
     scope: 'recommendations' | 'history'
     query: string
-  }>): Promise<readonly PersonalPlace[]>
+  }>): Promise<PersonalPage>
 }
 
 // Identical names alone are insufficient evidence of identity.
