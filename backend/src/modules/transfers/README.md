@@ -1,82 +1,18 @@
-# Transfers Module
+# 외부 목록 전송
 
-아래는 기존 코드의 처리 순서다. [개인 저장 우선 전환](../../../../docs/domain/ingestion-and-resolution.md#저장-후-확인-작업을-선별하는-목표-흐름)에서 공용 ID 의존을 없앤다.
+전송 모듈은 출처와 승인 근거, 외부 적용 결과를 관리한다.
+[출처별 지원 범위](../../../../docs/integrations/saved-place-web-import-feasibility.md) · [웹 호출](../../../../docs/api/public-http-v1.md) · [목표 순서](../../../../docs/domain/ingestion-and-resolution.md#저장-후-확인-작업을-선별하는-목표-흐름)
 
-외부 장소 서비스에서 목록을 가져오거나
-곳곳간 Collection을 외부로 내보내는 작업을 관리한다.
+## 어떤 자료를 승인하는가
 
-credential 자체를 저장하는 Module이 아니다.
+| 경계 | 판단 |
+|---|---|
+| 획득 | 계정·공유 링크·파일·격리 브라우저 중 허용한 수단을 쓴다. 일회성 입력을 계정 연결로 기록하지 않는다 |
+| 스냅샷 | 출처와 목록·장소 ID, 이름과 순서, 획득 방식과 해석기 버전을 남긴다. 좌표·분류는 출처가 준 값만 쓰고 개인 별칭을 구분한다 |
+| [계획](adapters/persistence/provider-transfers/import-plan-drafts.ts) | 생성·연결 후보와 건너뛸 곳, 사용자 판단이 필요한 곳을 나눈다. 화면·계획·원본의 상한은 서로 다르다. 일부 처리와 전체 성공을 구분한다 |
+| [근거 갱신](adapters/persistence/provider-transfers/import-plan-evidence-refresh.ts) | `refresh-evidence`는 결정하지 않은 초안 항목만 바꾼다. [승인](adapters/persistence/provider-transfers/import-plan-approval.ts) 뒤에는 고정한 근거로 재시도한다 |
 
-## 맡는 일
-
-- Provider 연결 상태
-- 가져온 Saved Place Snapshot
-- Import Plan
-- 사용자 승인
-- Outbound Preview
-- 외부 적용 결과와 재확인 기록
-
-저장하지 않는 것:
-
-- 비밀번호
-- Cookie
-- token 원문
-- Browser Profile 경로
-
-## 가져오기 방식
-
-외부 장소는 여러 방식으로 들어올 수 있다.
-
-- 연결된 계정
-- 공유 링크
-- 내보낸 파일
-- 선택형 원격 Browser Session
-
-획득 방식이 달라도 결과는 공통 Snapshot과 Import Plan으로 정리한다.
-
-실제 지원되지 않는 Provider를 가짜 connection으로 만들지 않는다.
-테스트용 fixture가 성공했다고 실제 Provider 연결이 된 것은 아니다.
-
-## Snapshot
-
-Snapshot은 외부에서 관찰한 장소 목록을 변경 없이 보존하는 기준이다.
-
-보존할 수 있는 정보:
-
-- Provider와 목록 ID
-- Provider Place ID
-- 원본 장소명
-- 원본 순서
-- Provider가 직접 준 좌표·분류
-- 획득 방식과 Parser version
-
-개인 별칭과 외부 Provider의 공식 장소명을 섞지 않는다.
-원본 값이 없으면 다른 개인 값을 끌어와 채우지 않는다.
-
-## Import Plan
-
-Snapshot을 바로 Library에 적용하지 않는다.
-먼저 Import Plan을 만든다.
-
-각 Item은 다음 중 하나가 될 수 있다.
-
-- 새 Place 생성 후보
-- 기존 Place 연결 후보
-- 건너뜀
-- 사용자 결정 필요
-
-승인된 Plan의 근거를 나중에 조용히 바꾸지 않는다.
-재시도는 처음 승인한 근거를 그대로 사용한다.
-
-`refresh-evidence` 같은 명령은 아직 결정하지 않은 Draft Item에만 새 근거를 연결한다.
-이미 사용자가 결정한 Item은 바꾸지 않는다.
-
-## 실제 Library 반영
-
-Import 승인 요청 안에서 모든 변경을 한꺼번에 하지 않는다.
-승인되면 durable operation을 만들고 Worker가 처리한다.
-
-Worker는 다음을 수행한다.
+## 저장 작업자는 언제 목록을 바꾸는가
 
 ```mermaid
 sequenceDiagram
@@ -91,41 +27,11 @@ sequenceDiagram
   L-->>T: 저장 결과
 ```
 
-중간에 실패하면 완료로 표시하지 않는다.
-남은 작업은 명시적 resume 뒤 이어간다.
+[저장 작업](application/import-materialization/)은 승인 후 DB에 남겨 둔 작업을 임대한다. 중단된 결과는 완료로 표시하지 않는다.
+재개해도 회원이 바꾼 목록 이름을 유지한다.
+[초기 상세 예약](adapters/persistence/source-snapshot-details/schedule-initial-details.ts)은 스냅샷 생성 때 발생할 수 있다. 저장은 상세 응답을 기다리지 않는다.
 
-사용자가 Collection 이름을 바꾼 뒤에는 재가져오기가 그 이름을 덮어쓰지 않는다.
-
-## Provider 상세정보와의 관계
-
-가져오기와 Provider 상세 수집은 별개다.
-
-Import Plan에는 현재 상세 상태를 보여줄 수 있지만
-상세 수집 완료를 기다려야만 저장할 수 있는 것은 아니다.
-
-스냅샷 생성 시 [초기 확인 예약](adapters/persistence/source-snapshot-details/schedule-initial-details.ts)이 수집 모듈의 DB 함수를 호출한다. 최종 승인보다 앞설 수 있다.
-
-## Capture 권한
-
-Browser Connector Capture는 짧은 1회용 권한을 사용한다.
-
-권한은 다음 정보와 연결한다.
-
-- Provider connection
-- account fingerprint
-- installation
-- Origin
-- 만료 시각
-- 허용된 양
-
-연결이 해제되거나 다른 계정으로 바뀌면 기존 Capture 권한을 폐기한다.
-재연결했다고 폐기된 token을 다시 살리지 않는다.
-
-이미 저장된 Snapshot과 승인 이력은 연결 해제 때문에 자동 삭제하지 않는다.
-
-## 결과가 불확실한 외부 쓰기
-
-외부 Provider로 쓰는 작업은 결과가 불확실하면 자동으로 다시 보내지 않는다.
+## 외부에 쓰는 요청은 언제 반복할 수 있는가
 
 ```mermaid
 flowchart TB
@@ -136,32 +42,10 @@ flowchart TB
   end
 ```
 
-Preview 승인만으로 외부 적용 성공으로 표시하지 않는다.
+미리보기 승인은 외부 적용 성공을 보장하지 않는다. [실행 권한과 확인 경로](transport/http/register-outbound-execution-http.ts)를 구분한다.
 
-## 크기 제한
+## 연결 해제와 삭제
 
-큰 Snapshot은 저장할 수 있어도
-현재 UI와 Plan이 한 번에 처리할 수 있는 양에는 별도 제한이 있다.
-
-일부만 처리했는데 전체 성공처럼 보이게 하지 않는다.
-필요하면 pagination을 추가한다.
-
-정확한 현재 상한은 schema와 코드의 validation을 정본으로 본다.
-README에 특정 숫자를 반복해서 복사하지 않는다.
-
-## 회원 삭제
-
-Import Source와 승인 기록은 감사·복구에 필요한 자료일 수 있다.
-회원 삭제 요청이 들어왔다고 raw DB row를 바로 연쇄 삭제하지 않는다.
-
-실제 물리 삭제는 보존 기간과 법적·운영 기준이 정해진 별도 Workflow로 처리한다.
-그 전에는 논리적 비활성 상태와 실제 물리 삭제를 구분한다.
-
-## 관련 문서
-
-- [ADR 0025: Web one-shot import](../../../../docs/adr/0025-web-one-shot-saved-place-imports.md)
-- [Ingestion Module](../ingestion/README.md)
-- [Library Module](../library/README.md)
-
-정확한 DB lock, revision과 receipt 규칙은 코드·migration·integration test를 확인한다.
-README에 장애 기록과 migration 세부를 계속 쌓지 않는다.
+- 수집 권한은 연결·계정 지문, 설치·출처, 기한·허용량에 묶어 짧게 한 번만 쓴다. 암호·쿠키·토큰 원문과 프로필 경로는 저장하지 않는다.
+- 연결 해제·계정 변경 시 권한을 폐기한다. 재연결해도 되살리지 않는다. 이미 승인한 스냅샷과 이력은 별도다.
+- 회원 비활성화와 실제 삭제를 분리한다. 감사와 복구에 필요한 원본·승인 기록은 [보존 규칙](../../../../docs/data/captures-and-retention.md)에 따라 정리한다.

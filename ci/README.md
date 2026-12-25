@@ -2,12 +2,18 @@
 
 고정 소스를 검사하고, 같은 소스에서 만든 산출물을 인수한 뒤 Controller에 등록한다.
 
-```text
-고정 소스 ─┬─ Linux 전체 검사 → 두 웹 앱·Backend·Connector·브라우저 회귀
-           └─ Windows 로컬 검사 → 계약·배포 선언·Connector 진단과 확장 빌드
-고정 소스 ─── 세 운영 이미지 → source-only 실행·Worker → 시험 DB·복원 → 같은 이미지 ID 보관
-                                  ↓
-                    산출물·복원 검증 → Controller 인수 → 전환
+```mermaid
+flowchart TD
+  subgraph ci["Jenkins"]
+    S["고정한 커밋"] -->|"✅ Linux 전체 검사"| L["웹·서버·커넥터<br/>브라우저 검사"]
+    S -->|"✅ 같은 커밋 빌드"| I["운영 이미지 3개"]
+    I -->|"✅ 상태와 작업자 확인"| D["시험 DB 복원"]
+    D -->|"✅ 같은 이미지 ID 보관"| A["산출물·복원 기록"]
+    L -->|"✅ 검사 통과"| A
+    D -.->|"❌ 복원 실패"| H["인수 중단"]
+  end
+  S -->|"✅ Windows 로컬 검사"| W["계약·배포 선언<br/>커넥터·확장"]
+  A -->|"✅ 검증 후 인수"| C["Controller 전환"]
 ```
 
 검사 범위와 도구 버전은 [실행 선언](execution.json), 준비 방법은

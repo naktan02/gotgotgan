@@ -38,25 +38,20 @@ node backend/dist/entrypoints/worker/main.js --process-web-import-acquisitions
 
 ## 승인한 항목 저장
 
-Legacy Provider Identity별 Materialization loop는 목록 item과 같은 transaction에서 만든 intent를 claim한다.
-Canonical link가 있으면 재사용하고, 없으면 가져온 Source Snapshot evidence로 create/link한 뒤 여러
-회원 intent를 private Collection에 멱등 반영한다. Provider 상세 Adapter나 사용자 profile은 호출하지
-않는다. Compose의 `worker-import-materialization`은 이 loop를 계속 실행하고 장애 시 재시작한다.
+[실행 구성](../../deploy/compose.yml)은 같은 서버 이미지에서 작업자를 따로 실행한다.
+둘 다 보호 파일 `PLACE_DATABASE_URL_FILE`과 크기가 제한된 연결 풀을 사용한다.
 
-```powershell
-node backend/dist/entrypoints/worker/main.js --run-import-materialization
-node backend/dist/entrypoints/worker/main.js --materialize-imported-places
-```
+| 작업자 | 읽을 작업과 중단 조건 |
+|---|---|
+| `worker-transfer-materialization` | 승인된 `transfers.operations`만 처리한다. 임대 갱신용으로 연결이 최소 두 개 필요하다 |
+| `worker-import-materialization` | 수집 항목과 함께 만든 요청을 출처별 장소 ID로 묶는다. 같은 공용 연결을 재사용하거나 원본 근거로 생성한 뒤 회원별 목록에 중복 없이 넣는다 |
 
-첫 명령은 서비스용 연속 실행이고 두 번째는 기존 대기 작업 전환·운영 복구용 bounded 1회 실행이다.
-둘 다 보호된 DB URL, lease, idle poll, 1회 최대 작업 수 설정만 사용한다.
+### 전송 계획을 승인한 경우
 
-승인된 v2 `TransferOperation`은 같은 backend image의 별도
-`worker-transfer-materialization` 컨테이너가 처리한다. 구형 queue와 하나의 loop로 합치지 않으며
-`PLACE_DATABASE_URL_FILE`과 bounded Pool 설정을 공유한다. lease 갱신용 별도 연결을 보장하기 위해
-이 프로세스는 DB Pool 연결 수를 최소 2개로 요구한다. 각 loop는 승인 작업을 claim하기 전에
-만료된 v2 connector import grant/capture와 outbound receipt를 먼저 정리한다. 정리가 실패하면 같은
-loop에서 새 materialization을 시작하지 않는다. [만료와 본문 삭제](../data/captures-and-retention.md)는 별도다.
+매 차례 만료된 v2 수집 권한·본문과 외부 쓰기 접수 기록을 먼저 정리한다.
+정리가 실패하면 그 차례에는 새 저장 작업을 시작하지 않는다. [본문 삭제 기준](../data/captures-and-retention.md)을 확인한다.
+
+아래는 각각 연속 실행, 단발 실행, 설정 검사다. 목적에 맞는 한 줄만 실행한다.
 
 ```powershell
 node backend/dist/entrypoints/transfer-materialization-main.js
@@ -64,38 +59,54 @@ node backend/dist/entrypoints/transfer-materialization-main.js --once
 node backend/dist/entrypoints/transfer-materialization-main.js --check
 ```
 
-상세 상태를 바꾸는
-Provider Detail Job은 별도 Module Interface와 PostgreSQL Adapter를 사용하며 실제 PostGIS에서
-검증됐다. NAVER read-only Adapter와 별도 process composition도 존재하지만 Runner/Pack artifact가
-운영 image에 포함되지는 않았다. 활성화할 때는 아래 명령과 절대경로 설정을 함께 사용한다.
+### 수집 항목별 요청을 처리하는 경우
+
+회원 프로필과 상세 조회는 사용하지 않는다. 임대 시간·대기 간격·처리 한도를 설정한다.
+첫 줄은 장애 시 재시작하는 서비스용이고 두 번째 줄은 대기 작업을 한 번 처리할 때 쓴다.
+
+```powershell
+node backend/dist/entrypoints/worker/main.js --run-import-materialization
+node backend/dist/entrypoints/worker/main.js --materialize-imported-places
+```
+
+## 네이버 장소 상세 확인
+
+읽기 전용 작업이다. [상태 저장 검사](../../backend/tests/integration/provider-place-details.test.mjs)와 실제 실행을 구분한다.
+운영 이미지에 Runner와 Pack은 포함되지 않는다.
+
+| 설정 | 확인할 값 |
+|---|---|
+| 실행 파일 | `PLACE_TRACEFORGE_RUNNER_FILE`의 절대 경로와 `PLACE_TRACEFORGE_RUNNER_SHA256` |
+| 수집 도구 | `PLACE_TRACEFORGE_NAVER_PACK_FILE`의 절대 경로, `PLACE_TRACEFORGE_NAVER_PACK_SHA256`과 `PLACE_TRACEFORGE_NAVER_PACK_VERSION` |
+| 임시 프로필 | `PLACE_TRACEFORGE_PROFILE_ROOT` 아래 `naver-anonymous-*`를 실행별로 만들고 종료 때 지운다 |
+| 재확인 | 기본 7일이다. `PLACE_PROVIDER_DETAIL_FRESHNESS_MILLISECONDS`와 `PLACE_PROVIDER_DETAIL_REFRESH_BATCH_SIZE`로 주기와 예약량을 정한다 |
+
+작업자 DB와 임대·유휴 시간, 시도·작업·재시도 한도를 설정한다.
+인증 요구가 나오면 사용자 조치가 필요한 상태로 끝낸다. 첫 줄은 단발, 두 번째 줄은 연속 실행이다.
 
 ```powershell
 node backend/dist/entrypoints/worker/main.js --process-provider-place-details
 node backend/dist/entrypoints/worker/main.js --run-provider-place-details
 ```
 
-필수 설정은 `PLACE_TRACEFORGE_RUNNER_FILE`, `PLACE_TRACEFORGE_RUNNER_SHA256`,
-`PLACE_TRACEFORGE_NAVER_PACK_FILE`, `PLACE_TRACEFORGE_NAVER_PACK_SHA256`,
-`PLACE_TRACEFORGE_NAVER_PACK_VERSION`, `PLACE_TRACEFORGE_PROFILE_ROOT`와 Worker DB 그룹이다.
-lease/idle/attempt/job/retry 상한도 환경으로
-제한한다. 기본 freshness는 7일이며 `PLACE_PROVIDER_DETAIL_FRESHNESS_MILLISECONDS`와
-`PLACE_PROVIDER_DETAIL_REFRESH_BATCH_SIZE`로 주기와 1회 예약량을 제한한다. 실행마다
-`naver-anonymous-*` 임시 profile을 만들고 종료 때 삭제한다. challenge 감지는
-자동 해결이 아니라 terminal user-action 상태다.
+## 기한이 지난 암호화 파일 삭제
 
-아래 만료 캡처 정리는 v2 DB connector capture가 아니라 legacy 암호화 파일 capture를 다루며,
-Materialization loop와 분리된 1회 명령이다.
+파일로 저장한 원본만 처리한다. v2 DB 본문은 전송 작업자가 처리한다.
+운영자는 실행 주기와 동시 실행 수를 정하고 외부 볼륨을 백업에서 제외한다. 비루트 `node` 사용자만 읽고 쓸 수 있게 한다.
+
+| 준비 항목 | 조건 |
+|---|---|
+| 연결 | `PLACE_DATABASE_URL_FILE`과 작업자 연결 풀 설정 |
+| 파일 | 절대 경로 `PLACE_CAPTURE_ROOT`와 크기 한도 `PLACE_CAPTURE_MAXIMUM_BYTES` |
+| 키 | `PLACE_CAPTURE_KEYRING_FILE`은 `place-capture-keyring.v1` 보호 JSON이다. 활성 키를 지정하고 32바이트를 패딩 없는 base64url로 표현한다 |
+| 처리량 | `PLACE_CAPTURE_SWEEP_BATCH_SIZE`는 최대 1,000건이다 |
+
+아래 두 방식 중 하나로 실행한다.
 
 ```powershell
 node backend/dist/entrypoints/worker/main.js --sweep-expired-captures
 docker compose -f deploy/compose.yml -f deploy/compose.production.yml --profile maintenance run --rm worker-capture-sweep
 ```
 
-명령은 `PLACE_DATABASE_URL_FILE`, bounded Worker Pool 설정, 절대 `PLACE_CAPTURE_ROOT`,
-`PLACE_CAPTURE_KEYRING_FILE`, `PLACE_CAPTURE_MAXIMUM_BYTES`, 최대 1,000의
-`PLACE_CAPTURE_SWEEP_BATCH_SIZE`를 모두 요구한다. keyring은 `place-capture-keyring.v1` 보호 JSON이며
-활성 key와 canonical unpadded base64url 32-byte key만 받는다. 출력은 examined/deleted/missing/failed
-건수뿐이고 secret, reference, 경로, 사용자 식별자는 포함하지 않는다. 실패 건수가 있으면 다시
-실행할 수 있도록 non-zero로 종료한다. 스케줄 주기와 동시 실행 제한은 배포 운영자가 소유한다.
-외부 volume은 image의 비루트 `node` 사용자만 읽고 쓰도록 배포 전에 소유권과 backup 제외 정책을
-설정해야 한다. startup/DB 오류도 내부 주소나 원문 예외 대신 안정된 Worker 실패 메시지만 출력한다.
+결과는 확인·삭제·누락·실패 건수만 출력한다. 실패가 있으면 0이 아닌 종료 코드를 반환한다.
+시작과 DB 오류에서도 경로·주소·비밀·개인 ID와 원문 예외를 남기지 않는다.

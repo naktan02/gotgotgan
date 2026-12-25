@@ -1,65 +1,38 @@
-# Privacy and sharing
+# 개인 자료와 공유 응답
 
-Private is the default for personal library data, visits, ratings, notes, entries, imports, and
-provider connections. Public and explicitly shared projections enumerate allowed fields rather than
-filtering a private record after serialization. Authorization-denial tests cover every new projection.
+보관함·방문·글과 외부 연결은 기본 비공개다. 공개 응답은 처음부터 허용한 필드만 읽는다.
+웹에서도 예상하지 못한 필드를 거절하고 공개 조회마다 권한 거부를 검사한다.
 
-Stage 4 public Collection projection에는 publication ID, visibility, 이름, 설명, 정렬된 Place
-ID와 순서, 갱신 시각이 포함된다. Stage 11C의 `place-published-collection.v3`은 이를 전체 수와
-publication/version-bound 50개 cursor page로 제한하고, 이름, 지역, 좌표, Taxonomy, 공개 evidence로
-제한한 Place summary 또는 projection 지연을 뜻하는 `null`만 더한다. 별도 공개 map projection은
-publication membership의 좌표와 count-bearing cluster만 반환하며 목록 page나 개인 Library row를
-입력으로 사용하지 않는다.
-public Writing projection에는 publication ID, visibility, 글 종류,
-공개 본문, 연결한 Place ID, 갱신 시각만 포함한다. 이 query는 owner membership, 저장·가고
-싶음 preference, Personal Rating과 이력, Tag, Visit, 복사 provenance, Writing revision을
-선택하지 않는다. Web도 동일한 허용 목록을 검증하고 예상하지 않은 Backend field를 거부한다.
+| 응답 | 허용 범위 |
+|---|---|
+| 공개 목록 | 공개 ID·범위, 이름·설명, 갱신 시각과 총수를 보여 준다. `place-published-collection.v3`는 공개 버전에 묶인 커서로 50개씩 읽는다 |
+| 장소 | 공용 ID와 순서, 이름·지역·좌표, 분류·공개 근거만 보여 준다. 요약이 늦으면 `null`을 반환한다 |
+| 공개 지도 | 해당 목록의 공개 좌표와 개수가 있는 묶음만 읽는다. 개인 보관함 행과 목록 페이지를 입력으로 쓰지 않는다 |
+| 공개 글 | 공개 ID·범위, 종류·공개 본문, 연결한 공용 ID와 갱신 시각만 읽는다 |
+| 공개 프로필 | 공개 이름과 표시 이름, `public` 목록의 공개 ID·이름·설명, 장소 수와 갱신 시각을 제공한다 |
 
-Collection publication mutation은 일반 `library.write`와 구분한 `library.share` 권한으로 Product
-Authorizer를 통과하고 owner-scoped row lock과 optimistic `updatedAt`을 사용한다. 브라우저는
-publication ID를 제출하지 않는다. 공유 해제는 ID를 제거하고 공개 조회는 같은 허용 목록 query에서
-not-found가 된다. 복사는 Place ID와 순서만 새 private Collection에 넣으며 source owner, Rating,
-Tag, Visit, Writing, Import provenance는 읽거나 복사하지 않는다.
-별도 cache purge가 없는 현재 단계의 공개 Collection/map/Writing 응답은 `no-store`로 전달해 해제 전
-projection이 browser나 중간 cache에 남는 시간을 허용하지 않는다.
+회원 ID와 비공개 평가·태그·방문, 원본 출처와 글 수정 이력을 공개 응답에 넣지 않는다.
+공개 목록·지도·글은 `no-store`를 사용한다.
 
-Public Profile 설정은 `library.share` 권한을 통과하고 browser가 member, role, tier를 제출하지 않는다.
-첫 Public Handle은 고정되며 표시 이름과 hidden/public 상태만 optimistic `updatedAt`으로 바꿀 수 있다.
-익명 projection은 Handle, 표시 이름, `public` Collection의 publication ID·이름·설명·Place 수·갱신
-시각만 허용한다. owner membership ID, private/unlisted Collection, preference, Rating, Tag, Visit,
-Writing, provenance는 선택하거나 직렬화하지 않는다. hidden과 unknown Handle은 같은 404다.
+## 공유를 바꿀 때 확인할 권한
 
-Profile 또는 Membership 삭제는 공개 projection과 Membership 연결을 제거하지만 Public Handle
-reservation은 retired 상태로 보존한다. retired Handle도 unknown과 같은 404이며 다른 Membership claim과
-재활성화를 DB에서 거부한다. 따라서 과거 공개 URL이 새 회원 identity로 넘어가지 않는다. 원 소유자
-복구는 Identity 증거와 운영 절차가 정해지기 전까지 지원하지 않는다.
+| 동작 | 검사 |
+|---|---|
+| 목록 공개 | `library.share` 권한과 소유자를 확인하고 행을 잠근 뒤 버전을 대조한다. 공개 ID는 서버가 발급한다 |
+| 철회와 복사 | [링크 폐기와 복사 규칙](../domain/personal-library.md)에 따라 권한을 다시 확인한다. 철회된 ID는 찾을 수 없음으로 돌려준다 |
+| 프로필 변경 | `library.share`와 `updatedAt`을 확인한다. 공개 이름은 고정하고 표시 이름과 공개 상태만 바꾼다. 회원·역할·등급은 서버가 결정한다 |
+| 프로필·회원 삭제 | 회원과의 연결은 지우고 공개 이름은 `retired`로 남긴다. 재할당·재활성화를 막고 숨김·삭제·미등록 모두 같은 404를 반환한다 |
 
-현재 공개 프로필과 모든 `/share/...` HTML은 `noindex, nofollow` robots metadata를 사용한다. 공개
-프로필 Backend/BFF JSON도 `X-Robots-Tag: noindex, nofollow`를 반환한다. 이는 외부 검색엔진 색인을
-허용하지 않는 제품 정책이다. 내부 공개 목록 조회는 [공유 범위](../domain/sharing-and-recommendation.md)를 따른다. 공개 URL 자체의 직접 접근을
-인증으로 막는다는 뜻은 아니다. 전역 사람 검색·팔로우·댓글은 계속 없다.
+## 익명 조회와 신고 자료의 경계
 
-인증 회원은 Public Profile에 사칭·괴롭힘·개인정보·스팸·위험 콘텐츠 중 하나만 신고할 수 있으며
-자유 서술은 받지 않는다. 같은 reporter/Handle은 180일 동안 하나로 제한하고 만료 row는 시작 시와
-매시간 최대 500개씩 삭제한다. 신고 하나는 공개 상태를 자동 변경하지 않는다. reviewer 이상만
-`profiles.moderate`로 owner visibility와 독립된 moderation을 바꾸며 판정 receipt는 immutable이다.
-대기열과 익명 projection은 reporter membership ID를 반환하지 않고 withheld와 unknown은 같은 404다.
-공개 목록에 표시된다는 사실은 추천 집계 참여에 대한 동의가 아니다.
+| 경로 | 허용 조건 |
+|---|---|
+| 검색 색인 | 프로필과 `/share/...` HTML, 공개 프로필 JSON에 `noindex, nofollow`를 적용한다. 공개 링크 접근 권한은 별도로 판단한다 |
+| 공개 상세 | 웹의 `GET /api/public/places/{placeId}`는 인증 토큰 없이 호출한다. 허용한 장소 요약과 이전 ID 외에 `personalState` 등이 있으면 응답 전체를 거절한다 |
+| 개인 검색 | 저장·방문·평가 필터는 검증된 회원의 `search.read` 권한이 필요하다. 검색 자료를 회원별로 분리하고 오류와 커서도 검사한다 |
+| 신고 | 사칭·괴롭힘·개인정보·스팸·위험 중 한 유형만 받는다. 만료된 신고는 시작 시와 매시간 최대 500건씩 지운다 |
+| 운영 검토 | `profiles.moderate`를 가진 검토자 이상만 판정한다. 원래 공개 설정과 별도로 관리하고 변경 근거를 보존한다 |
+| 통지 | 소유자에게 숨김·복구·기각 유형과 시각만 보낸다. 운영자 ID를 빼고 커서에는 소유자 UUID의 SHA-256 지문만 넣는다 |
+| 이의 신청 | 현재 결정과 일치하는 숨김 통지만 대상으로 받는다. 공개 이름당 대기 한 건으로 제한한다. 회원 삭제 후 소유자 연결과 통지는 지우고 분류한 결정만 감사 기록에 남긴다 |
 
-withheld/restored 판정과 appeal-rejected 결과는 해당 Profile owner만 읽는 bounded Notice 조회함에
-category와 시각으로 투영한다. operator Membership ID는 제외하고 cursor에는 owner UUID 대신 SHA-256
-fingerprint만 넣는다. Appeal은 특정 withheld Notice와 현재 Decision이 일치할 때만 자유 서술 없이
-제출하며 decision당 하나, Handle당 pending 하나로 제한한다. pending 중 일반 moderation 변경을 막고
-accepted resolution만 allowed 복구와 같은 transaction으로 기록한다. Membership 삭제 시 owner 연결과
-Notice는 제거하고 categorized immutable resolution은 운영 감사로 남긴다. 이메일·푸시·첨부·support
-대화는 저장하거나 전달하지 않는다.
-
-공개 Collection에서 선택한 장소 상세은 `GET /api/public/places/{placeId}`로 지연 조회한다. Web 서버는
-Backend에 bearer evidence를 보내지 않으며 `PublicPlaceDetailResponse`가 이름·지역·좌표·Taxonomy·공개
-evidence와 redirect identity 외의 field를 거부한다. 특히 optional-member Backend route가
-`personalState`를 반환하면 이를 제거해 전달하는 대신 전체 성공 응답을 fail closed한다.
-
-Stage 5 익명 검색은 공개 Place projection만 반환한다. 저장·가고 싶음·방문·Personal Rating
-filter는 verified membership과 `search.read` 권한이 있을 때만 실행하며 membership ID를 browser
-입력으로 받지 않는다. 회원별 signal은 Search 소유 별도 table에서 membership으로 격리하고,
-다른 회원의 값이나 identifier가 결과·오류·cursor에 노출되지 않는지 실제 PostGIS로 검증한다.
+[신고와 이의 처리](../../backend/src/modules/profiles/README.md) · [공개 범위와 별도로 판단하는 추천 참여](../domain/sharing-and-recommendation.md)

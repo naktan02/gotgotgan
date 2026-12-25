@@ -1,8 +1,4 @@
-# Integration tests
+# 통합 검사 위치
 
-The Stage 3 database test lives with the backend integration seam at
-`backend/tests/integration/database-migrations.test.mjs` and runs through `npm run test:database`.
-It owns a disposable PostGIS container and verifies preparation, roles, migration history, and the
-spatial index. The same suite exercises the access persistence adapter through existing use cases,
-including transactional audit failure. Backup and isolated restore remain to be added here as a
-separate operator seam.
+[서버 통합 검사](../../backend/tests/integration/README.md)가 일회용 DB와 외부 프로세스를 관리한다.
+[복원 시험](../../docs/data/backup-and-restore.md)은 별도로 실행한다.

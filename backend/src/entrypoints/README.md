@@ -1,22 +1,11 @@
-# Process entrypoints
+# 실행 진입점
 
-Entrypoints compose module interfaces with adapters and own start, readiness, drain, and close. They
-contain no business decisions. `http` and `worker` are separately deployable processes from the same
-compiled backend package. `cli` owns explicit operator process exit/output behavior; its database
-preparation entrypoint invokes the platform lifecycle module and is never an application startup hook.
+여기서 모듈과 구현을 연결하고 준비 상태, 요청 종료와 자원 반환을 관리한다.
+업무 판단은 [기능별 모듈](../modules/README.md)이 맡는다.
 
-The HTTP entrypoint requires an explicit `source-only` or `production` mode. Source-only mode exposes
-only lifecycle routes. Production mode delegates protected configuration, bounded PostgreSQL/OIDC
-composition, readiness, and idempotent close to `production-runtime.ts`; it does not choose policy or
-credentials itself.
-
-Worker의 Provider Detail entrypoint는 `--process-provider-place-details` bounded one-shot과
-`--run-provider-place-details` continuous mode를 제공한다. 두 모드는 절대 Runner·Pack·private profile
-root 경로와 Pack version, 두 artifact의 SHA-256이 모두 검증된 경우에만 시작하며, TraceForge Studio
-backend나 회원 browser session을 요구하지 않는다. CAPTCHA·영수증 인증을 포함한 challenge는
-우회하지 않고 fail closed한다.
-
-Transfers import materialization은 legacy ingestion worker와 다른
-`transfer-materialization-main.ts` entrypoint를 사용한다. 컴파일된 프로세스는 기본 continuous,
-`--once`는 bounded one-shot이며 승인된 `transfers.operations`만 lease한다. 이 분리는 legacy
-import fulfillment가 승인 전 Library mutation 경로로 다시 연결되는 것을 막는다.
+| 실행 위치 | 책임 |
+|---|---|
+| [HTTP 조립](http/production-runtime.ts) | `source-only`는 상태 확인 경로만 연다. `production`에서는 보호 설정과 DB·OIDC를 확인한다. [설정 기준](../../../docs/operations/http-runtime.md) |
+| [전송 작업자](transfer-materialization-main.ts) | 승인된 `transfers.operations`만 임대한다. 기본은 연속 실행이고 `--once`는 한정 실행이다 |
+| [수집 작업자](worker/) | [상세 확인 설정](../../../docs/operations/worker-runtime.md)에 따라 실행한다. 회원 세션이나 TraceForge Studio에 의존하지 않는다 |
+| [운영 명령](cli/) | 실행 결과와 종료 코드를 결정한다. DB 준비는 명시적으로 호출한다 |

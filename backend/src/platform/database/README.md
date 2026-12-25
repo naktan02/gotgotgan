@@ -1,13 +1,12 @@
-# Database lifecycle platform
+# DB 준비와 실행 중인 연결
 
-This module hides Place database contract parsing, protected secret-file reads, least-privilege role
-provisioning, PostGIS ownership, migration locking, and connection cleanup behind one
-`prepareDatabase` interface. It returns an audit-safe result and never exposes connection details.
-Explicit owner-only maintenance uses `withDatabaseOwner` in the same module so it reuses protected
-file parsing and connected-role validation without provisioning roles or running startup DDL.
+| 호출 | 역할 |
+|---|---|
+| `prepareDatabase` | [보호 파일과 접속 권한](prepare-database.ts)을 확인한 뒤 확장과 구조를 준비한다. 접속 정보는 결과에 넣지 않는다 |
+| `withDatabaseOwner` | 운영자가 기존 소유자 권한을 확인한 뒤 유지보수한다. 역할 생성이나 기동 시 DDL을 수행하지 않는다 |
 
-Only the explicit CLI entrypoint may invoke it. HTTP, Worker, business modules, and browsers never
-receive administrator or migration credentials and never run DDL.
+두 호출은 [운영 명령](../../entrypoints/cli/)에서만 쓴다. HTTP·작업자·업무 모듈·브라우저에 관리자나 구조 변경 자격 증명을 주지 않는다.
+[권한 규칙](../../../../docs/data/migrations.md) · [실행 절차](../../../../docs/operations/database-runbook.md)
 
 ## 실행 중인 서비스의 쓰기
 

@@ -1,4 +1,4 @@
-# Tool contracts
+# AI 도구 계약
 
-Future AI Tool descriptors and input/output schemas live here. A Tool calls Place-owned use cases; it
-never receives a database connection or internal credential.
+[도구 공개 기준](../../../docs/api/tool-adapter-v1.md)에 맞춰 설명과 입출력 형식을 둔다.
+도구는 곳곳간이 허용한 기능만 호출하며 DB 연결과 내부 자격 증명을 받지 않는다.

@@ -1,11 +1,8 @@
-# Backend platform
+# 서버 공통 처리
 
-This directory is for proved business-neutral runtime capabilities shared by multiple modules, such
-as configuration parsing, database lifecycle, telemetry, and credential-reference resolution. It is
-not a home for domain services or provider-specific code.
+둘 이상의 기능이 같은 방식으로 써야 하는 실행 규칙을 둔다.
+출처별 해석과 업무 판단은 [기능별 모듈](../modules/README.md)에 둔다.
 
-`database/prepare-database.ts` is the deep deployment lifecycle module for the Place database. It
-validates the repository-owned runtime contract, reads credentials only from referenced secret files,
-provisions distinct roles/PostGIS through the administrator authority, and runs migrations through
-the migration authority. It does not expose a repository abstraction and business modules do not
-import it.
+- [DB 준비와 트랜잭션](database/README.md)은 권한과 연결 수명을 관리한다.
+- [작업자 실행](jobs/)은 처리 한도, 유휴 대기와 종료를 관리한다.
+- 설정 해석, 비밀 참조와 관측 정보는 [실행 경계](../../../docs/architecture/module-layout.md)를 따른다.

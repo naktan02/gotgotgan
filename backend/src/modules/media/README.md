@@ -1,13 +1,12 @@
-# Media module
+# 장소 미디어와 표시 권리
 
-Media owns stable Place media source identities and append-only display-rights decisions. A Provider
-photo URL is not an owned asset and is never used as the source identity: Provider media uses an
-opaque Provider media identifier tied to a Source Observation, while first-party assets use an
-opaque object reference. Both retain the exact normalized media assertion that justified creating
-the stable media identity; a source without assertion provenance is rejected.
+`PlaceMediaCatalog`는 출처와 표시 권한의 개정 이력을 보존한다.
+공용 프로필이 사진을 선택해도 노출 위치와 시각에 맞는 권한을 다시 확인한다.
 
-`PlaceMediaCatalog` records a source, advances one rights revision, and lists only sources whose
-current decision allows the requested surface and time. Places may select media for an immutable
-Canonical Place Profile revision, but selection never grants rights. A delivery Adapter may later
-turn the opaque source locator into a short-lived URI; browser contracts never receive Provider
-identities, object keys, capture references, or credentials from this Module.
+| 출처 | 식별 근거 |
+|---|---|
+| 외부 사진 | 관측과 연결된 미디어 ID를 쓴다. 사진 URL로 소유권을 판단하지 않는다 |
+| 자체 자료 | 불투명한 객체 참조를 쓴다. 두 경우 모두 정규화한 근거가 없으면 등록을 거절한다 |
+
+전달 계층에서 유효 기간이 짧은 주소를 만들 수 있다.
+브라우저에는 외부 식별자, 객체 키와 원본 위치, 자격 증명을 보내지 않는다.

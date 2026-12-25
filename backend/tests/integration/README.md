@@ -1,13 +1,10 @@
-# Backend integration tests
+# 서버 통합 검사
 
-This directory tests backend operator/process seams against real disposable dependencies. The
-database suite owns and removes a digest-pinned PostGIS container, uses random test-only credentials,
-and invokes the public npm preparation command rather than internal helpers.
+시험은 고정 이미지의 PostGIS 컨테이너와 임의 자격 증명을 만들고 종료할 때 회수한다.
+운영 명령과 실제 실행 권한을 사용한다.
 
-Run it from the repository root with `PLACE_DATABASE_TEST_HOST` supplied by the test environment and
-then `npm run test:database`; Docker is required. The command runs the broad migration/access/runtime
-suite and the focused immutable-ingestion plus canonical merge/split traceability suite serially.
-`npm run test:database-recovery` owns two disposable
-runtimes and verifies database-level backup plus isolated restore, rotated credentials, spatial
-contract recovery, runtime denial, and encrypted browser-session key recovery through the public
-operator command.
+| 목적 | 확인할 문서 |
+|---|---|
+| DB 준비·재실행·권한 | [Docker와 시험 호스트 설정](../../../docs/operations/database-runbook.md) |
+| 기능별 통과 기준 | [통합 검사](../../../docs/testing/integration.md) |
+| 별도 DB에 복원 | [복원과 자격 증명 교체](../../../docs/data/backup-and-restore.md) |

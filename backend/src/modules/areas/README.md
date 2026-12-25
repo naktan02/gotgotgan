@@ -1,22 +1,12 @@
-# Areas module
+# 지역 모듈
 
-Areas owns provider-neutral geographic identities and their append-only, localized hierarchy
-versions. An Area is a stable filter/reference key; provider address text and map viewport labels
-are evidence, not Area identities.
+지역은 검색에서 같은 범위를 가리키는 고정 키다. 주소 원문과 지도에 보이는 이름은 판단 근거로만 쓴다.
 
-Versions start at 1 and form a gap-free predecessor chain. A non-country node requires the latest
-active parent in the same country, so an inactive or cross-country parent cannot silently create a
-broken current path.
+| 작업 | 기준 |
+|---|---|
+| `publishAreaNode` | 1부터 빠짐없이 버전을 추가한다. 국가 외의 항목에는 같은 국가의 활성 부모가 필요하다. 저장소에서 재전송·충돌·순환을 확인한다 |
+| `readAreaPath` | 현재 유효한 상위 경로만 반환한다. 공용 장소는 정확한 `(areaKey, version)`을 참조한다 |
+| 계층 | `country`, `administrative-area`, `locality`, `neighborhood`, `custom`으로 표현한다. 국가마다 전용 열을 추가하지 않는다 |
+| 지도 이동 | [국가·도시 조회와 한국 지역 기준점](adapters/geographic-catalog/README.md)은 읽기 전용이다. 이동 결과로 지역을 자동 배정하지 않는다 |
 
-`publishAreaNode` validates one version and delegates replay, conflict, missing-parent, and cycle
-handling to the persistence port. `readAreaPath` returns the current active containment path without
-exposing database rows. Places may store an exact `(areaKey, version)` assignment, but Areas never
-reads Place, Search, Library, or Provider tables.
-
-Administrative levels are deliberately not encoded as Korea-specific columns. The hierarchy uses
-`country`, `administrative-area`, `locality`, `neighborhood`, and `custom`, so the same Interface can
-represent Seoul, Tokyo, or provider-neutral user-facing regions.
-
-Map navigation is a separate read-only reference, not an Area assignment. Its legacy country/city
-lookup and v2 Korean regional points, source provenance, coverage and limitations are owned by
-[geographic-catalog](adapters/geographic-catalog/README.md).
+지역 모듈이 장소·검색·개인 목록·출처 테이블을 직접 읽지 않는다.

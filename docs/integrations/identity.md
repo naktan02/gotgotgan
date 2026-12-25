@@ -1,59 +1,33 @@
-# Identity
+# 로그인과 서비스 권한의 경계
 
-Identity remains the common login authority and the authority for one cross-product
-`platform_owner`. Place maps verified `(issuer, subject)` to a local membership and projects only a
-signed, Place-audience-bound `platform_owner` entitlement into its sole local `owner`. Place owns
-all other roles, tiers, grants, visibility, provider connections, and final resource authorization.
+Identity는 로그인한 사람을 확인한다. 곳곳간은 검증된 발급자·주체 쌍 `(issuer, subject)`으로 회원을 찾고 최종 자원 권한을 판단한다.
+공개 읽기는 익명으로 제공한다. 다른 제품의 게스트 계약을 재사용하지 않는다.
 
-Adding Place should require client configuration and integration tests, not new Identity business
-tables or Place-specific login logic. The Studio guest contract is Automation-owned and is not reused;
-public Place reading is anonymous until a distinct authenticated guest requirement exists.
+## 어디에서 어떤 정보를 확인하는가
 
-리소스 서버 어댑터는 주입된 HTTPS 발급자, 대상, JWKS URI, 고정 알고리즘 허용 목록, 필수 시간
-클레임과 주체를 검증한다. 결과로 `(issuer, subject)`만 만들고 이메일, 토큰 역할과 선택적인 scope
-클레임은 권한 근거로 사용하지 않는다. 로그인 요청에 필요한 scope는 Web OIDC 클라이언트가 별도로
-보낸다. OIDC 클라이언트 프로비저닝은 Place가 정상 콜백, 배포 가능한 릴리스, Gateway 경로·상태
-선언과 워크스페이스 온보딩 검증 게이트를 갖춘 뒤에 진행한다.
+| 단계 | 확인하는 값과 결과 |
+|---|---|
+| 로그인 시작·콜백 | [웹 클라이언트 선언](../../deploy/identity/oidc-client.json)의 공개 주소를 환경에서 정한다. `openid-client`로 Authorization Code와 PKCE S256, `state`와 `nonce`를 검증한다 |
+| 웹 세션 | 로그인 요청은 DB에서 한 번만 소비한다. 여러 웹 프로세스가 [암호화된 세션](../security/credentials-and-browser-profiles.md)을 읽는다. 브라우저는 해당 호스트에서만 쓰는 식별 쿠키를 받는다 |
+| 가입 | 웹 서버가 고정된 가입 경로를 호출한다. 서버가 토큰을 독립적으로 검증하고 동의한 회원을 등록한다. 브라우저가 보낸 회원·역할은 권한 근거에서 제외한다 |
+| 자원 요청 | HTTPS 발급자·대상·JWKS 주소, 알고리즘 허용 목록, 필수 시각과 주체를 확인한다. 이메일·토큰 역할·선택적 `scope`로 권한을 부여하지 않는다 |
+| 종료 | 로그아웃은 POST만 허용한다. 웹 프로세스가 만료 자료를 정리하고 종료 신호를 받으면 연결을 닫는다 |
 
-The service-owned manifest is `deploy/identity/oidc-client.json`. It declares a confidential web
-client, an environment-expanded public origin, and no Identity role assertions; it is an
-unprovisioned input, not evidence of an active connection. The web BFF core and `openid-client`
-adapter implement Authorization Code + PKCE S256 with state and nonce. Login transactions, access
-tokens, refresh tokens, and sessions remain server-side; the browser receives only host-bound opaque
-cookies. Encrypted PostgreSQL storage now atomically consumes transactions and shares sessions across
-Web replicas. Protected secret-file loading and bounded expiry cleanup exist as source-only Web
-interfaces. The actual Node Next lifecycle now installs them only behind explicit fail-closed
-activation and owns periodic cleanup plus signal close. Route activation still waits for Identity
-provisioning and Gateway validation.
-
-The reviewed Web handlers now exist source-only for login start, callback, and POST-only logout.
-They consume the process-owned runtime through a shared lifecycle registry and fail closed with a
-sanitized correlated problem while it is disabled. This completes the route source gate only;
-Identity client provisioning, deployment secret mounting, and Gateway validation are still required
-before activation.
-
-The backend membership-onboarding transport is also source-only. It independently verifies bearer
-evidence into `(issuer, subject)` and accepts no browser-supplied principal or Place authority fields.
-The Web BFF now has a fixed server-side onboarding client and resolves the bearer from its encrypted
-opaque-cookie session; the token never enters a browser response. This requires no Place-specific
-Identity table or login change. Production activation, client provisioning, and public Gateway
-validation remain intentionally absent.
-
-Backend 운영 구성은 주입된 발급자, 대상과 JWKS URI로 리소스 서버 검증기를 설치한다. 설정 시점의
-네트워크 탐색은 수행하지 않고 테스트 인증도 사용할 수 없다. 이는 Place 소유 구성 게이트만 닫는다.
-클라이언트 프로비저닝, 생성된 비밀 마운트와 실제 발급자 검증은 계속 Identity 소유 통합 작업이다.
+웹과 가입 경로는 `source-only`다. 설정을 끄면 요청을 거부하고 내부 정보가 없는 오류와 추적 ID를 준다.
+실제 활성화에는 Identity 클라이언트 등록과 보호 파일 주입, 배포 가능한 이미지와 [Gateway 검증](gateway.md)이 필요하다.
+운영 설정을 읽을 때 외부 자동 탐색이나 시험 인증을 사용하지 않는다.
 
 ## Platform Owner entitlement
 
-The optional Identity Backend call uses `platform-entitlement-response.v1` over the private
-`identity-services` network. Place verifies ES256, `typ=platform-entitlement+jwt`, assertion issuer,
-Place audience, `(identity_issuer, sub)`, expiration, and `owner_revision`; it never reads Identity
-tables. On onboarding and authenticated Backend access, a newer owner revision atomically replaces
-the local Owner and appends audit evidence. `platform_admin` and `platform_operator` remain global
-staff ranks and do not grant Place `administrator` or `reviewer` authority.
+`identity-services` 사설망에서 선택적으로 `platform-entitlement-response.v1`을 받는다(`source-only`).
+공개 Gateway 경로나 초기 사용자 배정을 만들지 않는다.
 
-The Compose and application wiring are currently `source-only` and optional. No public Gateway path
-is added for this internal Interface, and no user has been assigned by source initialization.
+| 검사 | 처리 |
+|---|---|
+| 서명 | ES256과 `typ=platform-entitlement+jwt`, 서명 발급자를 확인한다 |
+| 대상 | 곳곳간 수신자, `(identity_issuer, sub)`와 만료를 대조한다 |
+| 변경 | 가입·인증 시 더 큰 `owner_revision`만 반영한다. `platform_owner` 한 명을 곳곳간 소유자로 반영하고 감사 기록을 같은 트랜잭션에 쓴다 |
+| 다른 직급 | `platform_admin`과 `platform_operator`는 곳곳간 관리자·검토 권한을 받지 않는다 |
 
 ## 로컬 HTTP 예외
 
@@ -62,8 +36,3 @@ is added for this internal Interface, and no user has been assigned by source in
 `http://*.localhost`, loopback IP의 issuer·JWKS·callback을 허용한다. 플래그 값은 `true` 또는
 `false`만 받을 수 있고, 플래그가 있어도 일반 HTTP 호스트는 거부한다. 운영 manifest는
 `devMode=false`를 유지하며 HTTPS 요구를 완화하지 않는다.
-
-Identity가 제공하는 것은 검증된 `(issuer, subject)`뿐이다. 최초 Place 접속 시에만 Place가
-동의와 함께 membership 행을 만들고, 사용자 등급·상품 티어·관리자 authority role은 계속
-Place가 소유한다. 따라서 새 서비스 사용자나 Place 등급을 추가하기 위해 Identity 스키마나
-공통 로그인 코드를 수정하지 않는다.

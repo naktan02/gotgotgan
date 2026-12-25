@@ -19,24 +19,14 @@
 
 ## 목록 수집과 상세 확인
 
-[기존 처리 순서](../domain/ingestion-and-resolution.md)와 [변경할 저장 구조](../data/personal-places.md)를 구분한다.
-네이버 상세 확인은 버전과 해시를 고정한 TraceForge Runner와 Pack을 쓴다. 실제 가동은 `integration-gated`다.
-추가 인증이 나오면 중단한다.
+| 입력 | 관측·처리 범위 | 한계 |
+|---|---|---|
+| 네이버 로그인 세션 | 로그인된 페이지 안에서 목록과 장소를 끝까지 읽은 사례가 있다. 진단 명령은 합계만 반환한다 | 쿠키와 헤더를 외부로 꺼내지 않는다. [실계정 연결](../operations/provider-runbook.md)은 별도 검증한다 |
+| 응답 해석 | `folders/shareId`와 `bookmarks/count`, `folderList/shareID`와 `bookmarkList/totalCount`를 네이버 어댑터에서 처리한다 | 원본 목록·항목 순서, 별칭·메모·분류, 지역·시각·이용 가능 상태를 구분한다 |
+| 브라우저 진단 | `naver.com` 하위 응답의 메서드·출처·경로 형식, 상태와 콘텐츠 유형을 관찰한다 | 쿼리를 제거한다. 정확히 허용한 출처의 JSON 구조만 보고 값을 저장하지 않는다 |
+| 확장 | 같은 수집기를 `SavedPlaceSource`로 연결한다. 탭·권한·메시지는 브라우저 안에서 관리한다 | 서버 수신과 PostGIS 검증은 `source-only`다. 전용 Playwright 프로필은 진단·재현·통제된 대체 경로에 한정한다 |
+| 상세 확인 | 버전과 해시를 고정한 TraceForge Runner와 Pack을 사용한다 | `integration-gated`다. 추가 인증이 나오면 중단한다 |
 
-이전 확장 설계에서는 하나의 호스트에 `SavedPlaceSource`를 주입했다. 탭·권한·메시지는 브라우저 쪽에서 격리한다.
-실제 회원 브라우저에서의 지원 범위는 [운영 기준](../operations/provider-runbook.md)을 따른다.
-
-현재 진단용 로컬 커넥터의 첫 관찰 pass는 `naver.com` 하위 응답의 method·origin·query 없는 path template·
-status·content type만 기록한다. JSON body 구조는 설정에서 정확히 opt-in한 origin에만 허용하며 값은
-저장하지 않는다. 발견한 origin과 키 구조를 검토해 NAVER 전용 adapter fixture가 승인되기 전까지
-endpoint, selector, HTTP replay를 추가하지 않는다. 이 Place-local 한 개 adapter 증거만으로 공통
-Acquisition Runtime을 추출하지 않는다.
-
-진단용 로컬 NAVER 수집 leaf는 관찰된 current `folders/shareId`, `bookmarks/count`와 legacy
-`folderList/shareID`, `bookmarkList/totalCount`를 adapter 안에서만 수용한다. folder와 bookmark를
-각각 끝까지 pagination하고 별칭·memo·분류/지역 코드·시각·availability를 누락하지 않는다.
-first-party 페이지 안에서 요청하므로 browser cookie/header는 밖으로 나오지 않으며 CLI는 합계만
-반환한다. 전용 Playwright profile은 주 회원 session 경계가 아니며 observation·fixture/replay·E2E·
-통제된 fallback으로만 유지한다. 같은 collector를 확장 NAVER Adapter도 조립하며 source list ID·이름·
-목록 순서·장소 순서를 보존한다. capture submission은 Backend receiver와 실제 PostGIS까지
-source-only로 검증했으며, Provider 실계정 smoke 전에는 활성 상태로 간주하지 않는다.
+새 주소·선택자·요청 재현을 추가하기 전에 관측한 출처와 키 구조를 고정 자료로 검토한다.
+한 출처의 사례만으로 수집기를 공통화하지 않는다.
+[현재 처리 순서와 목표](../domain/ingestion-and-resolution.md) · [개인 저장 구조](../data/personal-places.md)

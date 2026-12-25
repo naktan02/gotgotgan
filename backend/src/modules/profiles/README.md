@@ -1,26 +1,16 @@
-# Profiles module
+# 공개 프로필
 
-Profiles owns a member-controlled public identity. Its Interface hides stable Public Handle creation,
-display-name and visibility updates, optimistic version checks, idempotent command replay, anonymous
-publication lookup, and safe not-found behavior. A separate `PublicProfileSafetyStore` Interface hides
-categorized report retention, moderation concurrency, immutable decisions, and pending-queue reads;
-the ordinary Profile Store does not absorb those operational responsibilities.
+[공개 범위](../../../../docs/domain/sharing-and-recommendation.md)와 [응답 필드](../../../../docs/security/privacy-and-sharing.md)를 적용한다.
+조립 코드가 검증한 회원 ID와 `PublicCollectionDirectory`를 제공한다. 회원·보관함 테이블을 직접 읽지 않는다.
 
-The module never reads Access or Library tables. Composition supplies a verified member ID for writes
-and a `PublicCollectionDirectory` Adapter for reads. That Adapter may return only Collections whose
-Library visibility is `public`; `unlisted` publications remain reachable solely by their opaque direct
-link. Anonymous results never contain a membership ID or External Principal evidence.
+| 경계 | 책임 |
+|---|---|
+| 프로필 | 고정 공개 이름을 만들고 표시 이름과 공개 여부를 버전으로 관리한다. 같은 명령을 재사용한다 |
+| `PublicProfileSafetyStore` | 신고 유형과 검토 대기열, 동시 판정과 변경 이력을 관리한다. 신고자와 자유 입력은 응답에서 제외한다 |
+| `PublicProfileAppealStore` | 소유자 통지함과 읽음 표시, 판정당 한 건의 이의 신청, 식별자를 가린 검토 결과를 관리한다 |
 
-Public profile responses are `no-store` and `noindex, nofollow`. Authenticated reports contain no free
-text, are limited to one reporter/Handle during their 180-day retention, and never block publication
-by themselves. Reviewer-or-higher moderation is independent of owner visibility; withheld and unknown
-Handles share the anonymous 404 boundary. Reporter identity is never returned by the queue or public
-projection. Internal discovery, external search indexing, active notification delivery, follows,
-comments, and tier quotas are not part of this slice.
+신고는 인증한 회원당 같은 공개 이름에 180일 보관 기간 동안 한 번만 받는다.
+검토자 이상이 판정한다. 신고 접수만으로 공개를 막지 않는다.
 
-Owner moderation communication uses a third deep Interface, `PublicProfileAppealStore`. It hides the
-owner-scoped Notice inbox, acknowledgement, one-per-decision structured Appeal, redacted operator
-queue, and atomic Resolution. A pending Appeal blocks the ordinary moderation mutation. Acceptance
-records both the immutable Appeal Resolution and an `appeal-accepted` moderation decision before the
-current state becomes allowed; rejection leaves withheld unchanged. The inbox is not an email/push
-delivery system, and no frontend or discovery surface is implied.
+이의 신청 대기 중에는 일반 검토 변경을 막는다. 수용하면 결과와 `appeal-accepted` 판정을 함께 기록하고 공개를 허용한다.
+기각하면 숨김을 유지한다. 통지함은 이메일이나 푸시를 발송하지 않는다.

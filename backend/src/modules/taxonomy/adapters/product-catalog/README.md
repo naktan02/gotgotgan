@@ -6,7 +6,7 @@
 그 조회 결과도 실제 활성 taxonomy의 현재 version과 대조해야 한다. 계층은 점으로 구분된 key
 문자열이 아니라 `parentKey`가 결정한다.
 
-기존 설치를 보호하려고 migration이 아닌 명시적 owner provisioning을 선택했다. seed는 의미가
+기본 분류는 상위 검색 범위를 바꾸므로 소유자가 명시적으로 적용한다. 의미가
 같은 기존 node/version을 그대로 두고, 의미가 다르면 전체 transaction을 취소한다. 이 경계와
 회원 데이터 비변경은 `backend/tests/integration/product-taxonomy.test.mjs`에서 검증한다.
 기존 node 자체를 바꾸지 않아도 새 하위 분류를 추가하면 상위 분류의 하위 포함 검색 범위가

@@ -1,10 +1,12 @@
-# Taxonomy
+# 장소 분류와 속성
 
-Taxonomy is hierarchical, versioned, and provider-neutral. Restaurant, cafe, and travel destination
-are examples rather than top-level hard-coded truth. Provider categories map to canonical nodes and
-attributes through reviewable rules with aliases and effective versions.
+분류는 출처와 무관한 계층이다. 음식점·카페·관광지 같은 이름은 데이터로 정의한다.
 
-Stage 5부터 Node는 data-defined `key`, optional `parentKey`, 사용자 label, `category` 또는
-`attribute` kind, 증가하는 version으로 표현한다. 같은 key의 최신 active version만 공개
-projection에 나타난다. 과거 version을 고쳐 쓰지 않으며 Provider 원문 category는 이후
-mapping evidence로 연결한다.
+| 항목 | 규칙 |
+|---|---|
+| 식별 | `key`로 항목을 가리킨다. 부모는 `parentKey`로 정한다 |
+| 표시 | 사용자에게 보여 줄 이름과 `category` 또는 `attribute`를 구분한다 |
+| 버전 | 과거 정의를 보존한다. 같은 키의 최신 활성 버전만 공개한다 |
+| 외부 분류 | 원문은 판단 근거로 남긴다. 별칭과 적용 버전을 가진 규칙으로 연결한다 |
+
+[기본 분류 적용 기준](../../backend/src/modules/taxonomy/adapters/product-catalog/README.md)

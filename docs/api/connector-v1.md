@@ -1,8 +1,7 @@
 # Connector v1 계약
 
 > **폐기된 실행 경로의 참고 문서다.** 아래 v1 capture BFF·receiver는 현재 production 조립에서
-> 사용하지 않으며 새 Desktop 가져오기에 연결하지 않는다. 현행 저장은 `transfers`의 v2 sealed
-> snapshot·grant와 V3 ImportPlan 승인을 사용한다. 실행 호스트와 검증 상태는
+> 사용하지 않으며 새 Desktop 가져오기에 연결하지 않는다. 현행 [웹 승인 경로](public-http-v1.md#웹에서-외부-목록을-승인하는-경로)는 별도다. 실행 호스트와 검증 상태는
 > [`회원 로컬 커넥터`](../../apps/member-connector/README.md), 서버 저장 규칙은
 > [`Provider transfers`](../../backend/src/modules/transfers/README.md)를 따른다.
 

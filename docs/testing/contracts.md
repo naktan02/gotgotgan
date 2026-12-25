@@ -1,17 +1,18 @@
-# Contract tests
+# 공개 계약은 어떻게 검증하는가
 
-Contract checks parse every machine-readable artifact, assert version identity and delivery state,
-and later compare generated clients/servers against published fixtures. Breaking compatibility needs
-a new major version and migration evidence.
+| 변경 | 통과 기준 |
+|---|---|
+| HTTP·장소 참조 | [Zod 원본](../../packages/contracts/src/)을 수정한다. 서버와 웹은 같은 공개 형식과 열거형을 사용한다 |
+| 생성 결과 | 임시 경로에 다시 만든 OpenAPI와 JSON Schema가 저장소 산출물과 바이트 단위로 같다 |
+| 버전 | 계약 식별자와 제공 상태를 검사한다. 호환이 깨지면 [버전 변경 규칙](../api/errors-and-versioning.md)에 따라 주 버전과 전환 근거를 남긴다 |
+| 배포 | [배포 선언](../../deploy/release-source.v1.json)의 이미지와 실행 역할을 대조한다. 같은 커밋의 이미지별 `linux/amd64` 해시와 독립적인 SBOM·출처 증명을 확인한다 |
 
-HTTP와 PlaceReference 계약의 원본은 `packages/contracts/src`의 Zod schema이다. OpenAPI와 JSON
-Schema는 `npm run generate:contracts`로 생성하며 사람이 별도 원본처럼 수정하지 않는다.
-`npm run check:contracts`는 생성 결과를 임시 경로에서 다시 만들고 저장소 산출물과 byte 단위로
-비교하므로, 원본만 바꾸고 생성물을 갱신하지 않거나 생성물만 고친 변경을 거부한다. Backend
-transport와 Web BFF client도 같은 package export를 사용해 enum과 validation을 반복 정의하지 않는다.
+원본을 바꾼 경우에만 첫 명령으로 생성한다. 두 번째 명령은 검증용이다.
 
-Deployment tests exercise the producer release CLI through its command boundary. They fix the exact
-two-image/four-role `release-source.v1` declaration, validate one attested `linux/amd64` subject per
-image, require independent SBOM/provenance artifact locations, and prove one release record binds
-both platform digests to the same source commit. Workflow contract tests keep publication manual,
-same-commit-CI-gated, attested, digest-smoked, and free of promotion or cluster authority.
+```powershell
+npm run generate:contracts
+npm run check:contracts
+```
+
+게시 승인과 같은 커밋의 검사 결과, 고정 이미지 확인은 [배포 절차](../../deploy/README.md)에서 검증한다.
+제품 빌드에 운영 전환 권한을 주지 않는다.

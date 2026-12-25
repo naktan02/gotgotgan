@@ -1,4 +1,4 @@
-# Event contracts
+# 이벤트 계약
 
-Add versioned event envelopes here when a real producer and consumer exist. Database outbox records
-remain internal until a published event contract is approved.
+실제 생산자와 소비자가 정해지면 [배포 규칙](../../../docs/api/events-v1.md)에 맞춰 버전을 부여한다.
+승인 전에는 DB 발신 대기 기록을 내부에서만 쓴다.

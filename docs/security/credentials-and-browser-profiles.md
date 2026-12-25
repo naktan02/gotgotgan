@@ -1,18 +1,11 @@
-# Credentials and browser profiles
+# 자격 증명과 브라우저 프로필
 
-Identity login and Place provider connections are different. Provider-account tables store metadata
-plus opaque secret/profile references; provider passwords, cookies, MFA seeds, browser profile paths,
-and provider bearer tokens do not enter those tables, source, contracts, logs, or browser payloads.
-The confidential browser BFF is a separate exception: it stores its access/refresh token payload only
-as authenticated ciphertext in `browser_auth`, while encryption keys remain deployment secrets outside
-the database. Browser cookies still contain opaque IDs only.
-
-The Web OIDC runtime reads the database URL, confidential client secret, and AES-256-GCM keyring only
-from deployment-referenced secret files. Secret contents must be exactly one non-empty line. The
-keyring uses canonical unpadded base64url for each 32-byte key, names one active key, rejects duplicate
-IDs, and may retain prior keys only for decryption during rotation. File paths and secret contents are
-not returned in configuration errors. Direct browser or ordinary environment secret values are not
-part of the configuration interface.
+| 경계 | 저장·전달 기준 |
+|---|---|
+| 외부 계정 | 메타데이터와 비밀·프로필의 불투명한 참조만 저장한다. 암호·쿠키·다중 인증 키·프로필 경로·토큰을 소스, 계약, 로그, 브라우저 응답에 넣지 않는다 |
+| [웹 로그인](../integrations/identity.md) | `browser_auth`에는 접근·갱신 토큰을 인증된 암호문으로 보관한다. 키는 DB 밖에 두고 쿠키에는 식별자만 넣는다 |
+| 설정 | DB URL, 클라이언트 비밀과 키 묶음은 배포가 지정한 파일에서 읽는다. 값은 비어 있지 않은 한 줄이어야 한다. 오류에 경로와 내용을 싣지 않는다 |
+| 키 교체 | AES-256-GCM 키는 32바이트를 패딩 없는 base64url로 표현한다. 키 ID 중복을 거부하고 활성 키 하나만 둔다. 이전 키는 복호화에만 쓴다 |
 
 본인 저장목록 획득의 최신 제품 경계는 설치 없는 Web one-shot import다. NAVER multi-share-link batch는
 로그인을 요구하지 않지만 링크로 공개된 특정 목록만 읽으며 계정 소유를 인증하지 않는다. 모든 URL과

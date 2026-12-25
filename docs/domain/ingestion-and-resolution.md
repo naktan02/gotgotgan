@@ -28,7 +28,7 @@ sequenceDiagram
 [공유 링크](../../backend/src/modules/transfers/adapters/persistence/provider-transfers/one-shot-source-snapshots.ts)와
 [커넥터](../../backend/src/modules/transfers/adapters/persistence/connector-captures/capture-context.ts)는
 [항목의 외부 ID](../../backend/src/modules/transfers/adapters/persistence/source-snapshot-details/schedule-initial-details.ts)로 예약한다.
-V3 승인 뒤에는 재시도하더라도 원본 항목을 바꾸지 않는다.
+[가져오기 계획](../api/public-http-v1.md#웹에서-외부-목록을-승인하는-경로)을 승인한 뒤에는 재시도하더라도 원본 항목을 바꾸지 않는다.
 
 [현재 공용 기여](../../backend/src/entrypoints/catalog/provider-listed-place-contribution.ts)는 독립 상세 확인의 성공을 기다리지 않는다.
 공용 발행 근거로는 `provider-listed-facts`만 받는다. 회원의 저장 승인은 장소의 정확성을 증명하지 않는다.

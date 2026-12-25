@@ -1,38 +1,18 @@
-# Resolution module
+# 장소 비교 모듈
 
-Resolution answers one bounded question: which observations from different providers are plausible
-representations of the same real-world place and what evidence supports that comparison?
+`PlaceIdentityResolver`가 다른 출처에서 같은 지점을 가리킬 가능성을 평가한다.
+결과는 [검토 근거](../../../../docs/domain/ingestion-and-resolution.md)다. 공용 ID와 외부 연결은 [장소 모듈](../places/README.md)이 변경한다.
 
-Its public `PlaceIdentityResolver` interface accepts one provider-neutral evidence value, updates the
-replaceable current comparison representation for that Provider Place Identity, selects a bounded
-candidate set, and appends immutable versioned Match Assessments. It never creates a provider link,
-emits an accepted Resolution Decision, or mutates a Canonical Place.
+| 처리 | 기준 |
+|---|---|
+| 정규화 | 이름 원문과 언어 표시는 보존한다. 문자 체계가 겹치지 않으면 유사도를 `unknown`으로 둔다 |
+| 후보 선택 | 전화·호스트 일치, PostGIS 거리, `pg_trgm` 이름·주소 색인으로 후보 수를 제한한다 |
+| 비교 | 분류·지점·층과 관측 시각을 독립적으로 본다. 현재 비교 표현은 교체할 수 있고 판단은 버전별로 추가한다 |
+| 집단 제안 | `propose()`가 강한 근거 순으로 비교한다. 두 집단의 모든 쌍이 `likely-same`이어야 합친다 |
+| 합치지 않는 조건 | 같은 출처이거나 근거 누락·검토 대기·반대 판단이 하나라도 있으면 멈춘다 |
 
-```text
-domain/       raw-preserving normalization, script-aware comparison, policy and immutable values
-application/  one evaluate use case and one persistence port
-adapters/     Resolution-owned PostGIS candidate projection and assessment storage
-tests/        multilingual, branch/floor, distance, replay and least-privilege behavior
-```
+제안과 구성원, 근거가 된 판단을 보존한다. 조회 시 출처별 비교표를 만든다.
+[실제 DB 검사](../../../tests/integration/place-cluster-proposals.test.mjs)로 잘못된 연쇄 병합을 확인한다.
 
-Names keep their original text and optional language tag. Comparison forms are separate derived
-values. Text written in disjoint scripts, such as Korean and Latin, is `unknown` similarity rather
-than a mismatch. Phone, location, address, website host, category, explicit branch/floor, and
-observation time remain independent features so one lossy normalized string cannot decide identity.
-
-Candidate retrieval is bounded and uses exact phone or website-host blocks, PostGIS distance, and
-`pg_trgm` name/address indexes. `likely-same` and `likely-different` are clustering/review hints.
-Stage 8A does not auto-link even a high-confidence assessment.
-
-Stage 8B adds immutable versioned Place Cluster Proposals, normalized member rows,
-supporting-assessment links, unsafe-transitivity checks, and one `propose()` shadow operation behind a
-small Interface. The deterministic policy processes stronger edges first but merges two groups only
-when every cross-member pair is `likely-same`; missing, review, negative, or same-Provider pairs stop
-the merge. Provider-specific columns and unknown detail fields do not belong in the schema. The result
-returns dynamic Provider cells as a read projection.
-
-An external web-research verifier is intentionally deferred until at least two real Provider streams
-stabilize the cluster dossier. When justified, it is an injected adapter that records append-only
-Cluster Verifications and cited public evidence without receiving member/session data or Canonical
-mutation authority. Only composition may translate an explicitly accepted outcome into an
-Ingestion-owned Resolution Decision and then call Places.
+외부 교차 확인은 실제 출처 두 곳 이상의 자료가 안정된 뒤 검토한다.
+확인기는 회원 세션이나 공용 변경 권한 없이 인용한 공개 근거를 추가한다. 채택한 판단은 조립 계층을 통해 수집 모듈에 전달한다.
