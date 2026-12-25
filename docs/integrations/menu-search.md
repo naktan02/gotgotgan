@@ -48,6 +48,16 @@ sequenceDiagram
 | 3. 공공 자료 | [영등포구 다국어 메뉴](https://www.data.go.kr/data/15076743/fileData.do)는 식당별 메뉴명과 가격을, [종로구 모범음식점](https://www.data.go.kr/data/3054122/fileData.do)은 주메뉴를 제공한다 | 전자는 일회성이고 후자는 일부 업소의 대표 메뉴다. 과거 표기와 현재 판매를 구분한다 |
 | 4. 제휴 자료 | 메뉴 변경분을 받을 수 있는 점주·주문·POS 사업자와 지점 키, 갱신·삭제 조건을 정한다 | 장기 저장·파생 검색·비용·종료 시 회수 조건이 합의된 경우에만 사용한다 |
 
+### 먼저 대조할 두 경로
+
+| 경로 | 확인한 기능 | 검증할 조건 |
+|---|---|---|
+| [서울관광재단 음식관광 API](https://seoul.openapi.redtable.global/) | [명세](https://seoul.openapi.redtable.global/front/docs/openAPI_docs_seoul.pdf)의 `RSTR_ID`로 지점과 한국어 메뉴를 연결하고 `MENU_ID`·`MENU_NM`·`MENU_PRICE`를 대조한다 | 토큰 발급 후 허용된 표본으로 최근성·지점 일치율과 메뉴 누락을 측정한다. 명세 작성 연도는 현재 판매 증거가 아니다 |
+| [토스플레이스 POS 연동](https://docs.tossplace.com/guide/pos-integration/open-api/intro.html) | 앱을 설치한 매장의 [상품과 옵션](https://docs.tossplace.com/reference/open-api/catalog.html)을 읽고 생성·수정·삭제 알림을 받는다 | 매장별 권한과 검색·보존 계약을 먼저 확인한다. `merchantId`로 지점을 구분하고 같은 웹훅은 한 번만 처리한다 |
+
+초기에는 개인 기록에서 ‘시오라멘’을 검색한다. ‘먹어 보고 싶다’라는 댓글은 판매 근거에서 제외한다.
+서버에서 개발자 계정으로 전국 지도를 순회하는 방식은 채택하지 않는다. 검색 허용과 최신성 확인이 가능한 지점부터 보강한다.
+
 2026-12-25에 확인한 공공 자료만으로는 전국 음식점의 현재 메뉴를 보장할 수 없다.
 [네이버 자동화 정책](https://policy.naver.com/rules/disclaimer.html)은 허용된 범위를 명시한다. 로그인 성공, 공개 링크, 서버의 가상 PC는 수집·재사용 권한을 증명하지 않는다.
 [Google Places 저장 정책](https://developers.google.com/maps/documentation/places/web-service/policies)에서 장소 ID 예외는 메뉴 본문으로 확대할 수 없다.
