@@ -1,10 +1,10 @@
 import type { PoolClient } from 'pg'
 
-import type { PersonalPlaceChange } from '../../../application/personal-places/commands.js'
+import type { PersonalPlaceChange, PersonalPlaceSelection } from '../../../application/personal-places/commands.js'
 
 export async function changeSelection(
   client: PoolClient,
-  input: Exclude<PersonalPlaceChange, { kind: 'save' }>,
+  input: PersonalPlaceChange & PersonalPlaceSelection,
 ) {
   const restoring = input.kind === 'restore'
   const { memberId, occurredAt } = input.context

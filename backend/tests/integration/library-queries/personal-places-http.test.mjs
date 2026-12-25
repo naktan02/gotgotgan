@@ -112,8 +112,38 @@ test('personal HTTP commands enforce member, revision, request identity and rest
     assert.deepEqual(included.added, saved.added)
     assert.equal((await query(active)).items.length, 3)
     assert.equal((await query(list)).items.length, 1)
+    const menu = {
+      kind: 'confirm-menu', collectionId: collectionA, expectedCollectionRevision: included.collectionRevision,
+      placeId: saved.added[0], label: '시오 라멘', commandId: randomUUID(),
+    }
+    await write(menu, 403, 'reader')
+    await write({ ...menu, collectionId: collectionB, expectedCollectionRevision: b.collectionRevision,
+      commandId: randomUUID() }, 422, 'b')
+    await write({ ...menu, commandId: randomUUID(), placeId: randomUUID() }, 422)
+    await write(menu)
+    assert.equal((await write(menu, 200)).receipt.status, 'replayed')
+    await write({ ...menu, commandId: randomUUID(), placeId: saved.added[1], label: '시오라멘' })
+    await write({ ...menu, commandId: randomUUID(), label: '지로라멘' })
+    const menuSearch = { scope: 'menu', query: '시오라멘' }
+    const firstMenu = await query({ ...menuSearch, limit: 1 })
+    assert.ok(firstMenu.nextCursor)
+    const nextMenu = await query({ ...menuSearch, cursor: firstMenu.nextCursor })
+    const matches = [...firstMenu.items, ...nextMenu.items]
+    assert.deepEqual(matches.map(item => item.id).sort(), saved.added.slice(0, 2).sort())
+    assert.equal(matches.find(item => item.id === menu.placeId).matchedMenu.label, '시오 라멘')
+    await query({ ...menuSearch, cursor: firstMenu.nextCursor }, 400, 'b')
+    await query({ ...menuSearch, inCollectionId: collectionA, cursor: firstMenu.nextCursor }, 400)
+    assert.deepEqual((await query(menuSearch, 200, 'b')).items, [])
+    assert.deepEqual((await query({ ...menuSearch, query: '비공개' })).items, [])
+    assert.deepEqual((await query({ ...menuSearch, query: '지로라멘' })).items.map(item => item.id), [menu.placeId])
+    assert.equal((await query({ ...menuSearch, inCollectionId: collectionA, limit: 50 })).items.length, 2)
+    await write({ ...menu, commandId: randomUUID(), kind: 'remove-menu', label: '시오라멘' })
+    assert.deepEqual((await query(menuSearch)).items.map(item => item.id), [saved.added[1]])
+    await write({ collectionId: collectionA, expectedCollectionRevision: included.collectionRevision,
+      kind: 'remove', placeIds: [menu.placeId] })
+    assert.deepEqual((await query({ ...menuSearch, query: '지로라멘' })).items, [])
     const logged = JSON.stringify(events)
-    for (const marker of [memberA, memberB, collectionA, ...saved.added, '비공개', 'private authorization failure']) {
+    for (const marker of [memberA, memberB, collectionA, ...saved.added, '비공개', '시오라멘', 'private authorization failure']) {
       assert.equal(logged.includes(marker), false)
     }
   } finally {

@@ -11,6 +11,7 @@ import {
   runLibraryOperation,
 } from '../postgres-library-operation-receipts.js'
 import { listPersonalPlaces, searchPersonalPlaces } from './queries.js'
+import { changePersonalMenu, searchPersonalMenus } from './menus.js'
 import { savePlaces } from './save.js'
 import { changeSelection } from './selection.js'
 
@@ -35,11 +36,11 @@ export class PostgresPersonalPlaces implements PersonalPlaces {
       if (expectedVersion !== collectionVersion(collectionId, revision)) {
         return reject({ code: 'version-conflict' })
       }
-      const count = input.kind === 'save' ? input.items.length : input.placeIds.length
+      const count = input.kind === 'save' ? input.items.length : 'placeIds' in input ? input.placeIds.length : 1
       if (!count || count > 1000) return reject({ code: 'invalid-selection' })
       const changes = input.kind === 'save'
         ? await savePlaces(client, context, collectionId, input.items)
-        : await changeSelection(client, input)
+        : 'placeIds' in input ? await changeSelection(client, input) : await changePersonalMenu(client, input)
       if (!changes) return reject({ code: 'invalid-selection' })
       let version = expectedVersion
       if (changes.added.length || changes.removed.length) {
@@ -60,6 +61,6 @@ export class PostgresPersonalPlaces implements PersonalPlaces {
   }
 
   search(input: Parameters<PersonalPlaces['search']>[0]) {
-    return searchPersonalPlaces(this.pool, input)
+    return input.scope === 'menu' ? searchPersonalMenus(this.pool, input) : searchPersonalPlaces(this.pool, input)
   }
 }

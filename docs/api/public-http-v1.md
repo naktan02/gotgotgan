@@ -148,8 +148,10 @@ sequenceDiagram
 |---|---|---|
 | `query` · `library.read` | `scope`가 `list` 또는 `review`면 `collectionId`를 보낸다. `reviewIds`는 복원 후보를 좁힐 때만 쓴다 | 활성 목록 또는 제외한 곳과 `collectionRevision`을 받는다 |
 | `query` · `library.read` | `history` 또는 `recommendations`에서 `query`로 이름과 메모를 찾는다 | 기록은 마지막 목록에서 뺀 곳도 포함한다. 추천 후보는 활성 소속이 있는 곳만 포함한다 |
+| `query` · `library.read` | `scope: menu`와 확인한 메뉴명을 담은 `query`를 보낸다. `inCollectionId`로 한 목록을 고를 수 있다 | 내 활성 목록의 일치 장소를 한 번씩 돌려준다. `matchedMenu`에 기록한 표기와 확인일을 담는다 |
 | `commands` · `library.write` | `kind`가 `save`면 `items`에 이름과 선택 메모만 담는다. `include`는 다른 목록에 있는 내 개인 ID를 추가한다 | 같은 이름도 각각 저장한다. 출처 ID나 회원 ID를 직접 지정하면 거절한다 |
 | `commands` · `library.write` | `remove`와 `restore`, `include`는 `placeIds`로 개인 ID를 보낸다 | 하나라도 선택할 수 없으면 전부 거절한다. 제외한 곳은 `restore`로만 복원한다 |
+| `commands` · `library.write` | `confirm-menu`와 `remove-menu`는 현재 내 목록에 있는 `placeId`와 `label`을 보낸다 | 한 메뉴를 기록하거나 지우고 명령 영수증을 반환한다. 확인일은 서버가 기록한다 |
 
 - 조회의 `schemaVersion`은 `personal-place-query.v1`이다. 기본 20건, 최대 50건이다. 같은 조건에서 `nextCursor`를 다음 `cursor`로 보낸다. 토큰이 잘못됐거나 목록이 바뀌면 400을 받고 첫 페이지부터 읽는다.
 - 변경의 `schemaVersion`은 `personal-place-command.v1`이다. `collectionId`와 `expectedCollectionRevision`, 새 `commandId`를 보낸다. 한 번에 1~1,000건이며 본문은 최대 1 MiB다.

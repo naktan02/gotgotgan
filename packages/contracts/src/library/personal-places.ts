@@ -9,6 +9,7 @@ import {
 const placeId = uuidSchema.toLowerCase()
 const selection = z.array(placeId).min(1).max(1000).refine(ids => new Set(ids).size === ids.length)
 const validText = (value: string) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ud800-\udfff]/u.test(value)
+const menuLabel = z.string().trim().min(1).max(160).refine(validText)
 const pageRequest = {
   schemaVersion: z.literal('personal-place-query.v1'),
   limit: z.number().int().min(1).max(50).optional(),
@@ -22,21 +23,30 @@ export const personalPlaceQuerySchema = z.discriminatedUnion('scope', [
     reviewIds: selection.optional(), importPlanId: placeId.optional(),
   }).strict(),
   z.object({ ...pageRequest, scope: searchScopes, query: librarySearchTextSchema.refine(validText).optional() }).strict(),
+  z.object({ ...pageRequest, scope: z.literal('menu'), query: menuLabel, inCollectionId: placeId.optional() }).strict(),
 ])
+
+const personalPlace = z.object({
+  importedNotes: z.array(z.object({
+    provider: z.enum(['google', 'naver']), kind: z.enum(['note', 'comment']), text: z.string().max(4000),
+  }).strict()).optional(),
+  id: uuidSchema, name: z.string().nullable(), note: z.string().nullable(), canonicalPlaceId: uuidSchema.nullable(),
+}).strict()
 
 const page = {
   schemaVersion: z.literal('personal-place-page.v1'),
-  items: z.array(z.object({
-    importedNotes: z.array(z.object({
-      provider: z.enum(['google', 'naver']), kind: z.enum(['note', 'comment']), text: z.string().max(4000),
-    }).strict()).optional(),
-    id: uuidSchema, name: z.string().nullable(), note: z.string().nullable(), canonicalPlaceId: uuidSchema.nullable(),
-  }).strict()).max(50),
+  items: z.array(personalPlace).max(50),
   nextCursor: libraryCursorSchema.optional(),
 }
 export const personalPlacePageSchema = z.discriminatedUnion('scope', [
   z.object({ ...page, scope: z.enum(['list', 'review']), collectionRevision: libraryCollectionRevisionV2Schema }).strict(),
   z.object({ ...page, scope: searchScopes }).strict(),
+  z.object({
+    ...page, scope: z.literal('menu'),
+    items: z.array(personalPlace.extend({
+      matchedMenu: z.object({ label: menuLabel, confirmedAt: z.iso.datetime({ offset: true }) }).strict(),
+    })).max(50),
+  }).strict(),
 ])
 
 const command = {
@@ -54,6 +64,7 @@ export const personalPlaceCommandSchema = z.discriminatedUnion('kind', [
     }).strict()).min(1).max(1000),
   }).strict(),
   z.object({ ...command, kind: z.enum(['include', 'remove', 'restore']), placeIds: selection }).strict(),
+  z.object({ ...command, kind: z.enum(['confirm-menu', 'remove-menu']), placeId, label: menuLabel }).strict(),
 ])
 const resultVersion = z.literal('personal-place-command-result.v1')
 const ids = z.array(uuidSchema).max(1000)

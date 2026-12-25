@@ -12,6 +12,7 @@
 | [개인 저장 API](../../backend/tests/integration/library-queries/personal-places-http.test.mjs) | 다른 회원·읽기 전용 권한·동시 수정·복원 대상 변경 | 권한과 버전을 지킨다. 다른 회원과 조건의 페이지 토큰을 거절한다 |
 | [서버 조립](../../backend/tests/integration/database-migrations.test.mjs) | 가입 후 직접 저장과 재조회, 동시 종료 | 일반 실행 권한으로 저장한다. 종료는 한 번만 실행한다 |
 | [개인 장소](../../backend/tests/integration/library-queries/personal-places.test.mjs) | 공용 ID가 없는 직접 등록, 마지막 목록 제외, 여러 건 복원 | 선택한 곳만 돌아온다. 기록 검색과 기본 추천을 분리한다 |
+| [개인 메뉴](../../backend/tests/integration/library-queries/personal-places-http.test.mjs) | 시오 라멘 표기, 지로라멘 확인, 중복 소속, 다른 회원과 제외 이력 | 직접 확인한 메뉴만 찾아 한 번씩 표시한다. 다른 회원의 요청이나 메모가 메뉴 결과에 섞이지 않는다 |
 | [목록 편집](../../backend/tests/integration/collection-first-library.test.mjs) | 생성·이름 변경·삭제, 순서 이동, 동시 수정 | 오래된 버전을 거절한다. 같은 명령은 한 번만 반영한다 |
 | 태그와 별점 | 태그 생성·변경·삭제와 복수 조건, 별점 수정 | 회원별로 분리한다. 평가 이력을 유지한다 |
 | [공개 탐색과 복사](../../backend/tests/integration/public-collection-discovery.test.mjs) | 개인 전용 항목과 공용 항목을 섞는다 | 공개 가능한 공용 항목과 순서만 복사한다 |

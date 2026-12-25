@@ -12,8 +12,11 @@ export type PersonalPlaceChange = Readonly<{
   expectedVersion: OpaqueVersion
 }> & (
   | Readonly<{ kind: 'save'; items: readonly PersonalPlaceInput[] }>
-  | Readonly<{ kind: 'include' | 'remove' | 'restore'; placeIds: readonly string[] }>
+  | PersonalPlaceSelection
+  | PersonalMenuChange
 )
+export type PersonalPlaceSelection = Readonly<{ kind: 'include' | 'remove' | 'restore'; placeIds: readonly string[] }>
+export type PersonalMenuChange = Readonly<{ kind: 'confirm-menu' | 'remove-menu'; placeId: string; label: string }>
 
 export type PersonalPlaceReceipt = Readonly<{
   added: readonly string[]
@@ -28,6 +31,7 @@ export type PersonalPlace = Readonly<{
   canonicalPlaceId: string | null
   note: string | null
   importedNotes?: readonly { provider: 'google' | 'naver'; kind: 'note' | 'comment'; text: string }[]
+  matchedMenu?: Readonly<{ label: string; confirmedAt: string }>
 }>
 
 export type PersonalPage = Readonly<{
@@ -48,10 +52,10 @@ export interface PersonalPlaces {
     importPlanId?: string
     reviewIds?: 'all' | readonly string[]
   }>): Promise<(PersonalPage & Readonly<{ version: OpaqueVersion }>) | undefined>
-  search(input: PageRequest & Readonly<{
-    scope: 'recommendations' | 'history'
-    query: string
-  }>): Promise<PersonalPage>
+  search(input: PageRequest & (
+    Readonly<{ scope: 'recommendations' | 'history'; query: string }> |
+    Readonly<{ scope: 'menu'; query: string; inCollectionId?: string }>
+  )): Promise<PersonalPage>
 }
 
 // Identical names alone are insufficient evidence of identity.

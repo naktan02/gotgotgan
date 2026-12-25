@@ -34,7 +34,10 @@ export function registerPersonalPlacesHttpRoutes(application: FastifyInstance, d
               ...(input.importPlanId ? { importPlanId: input.importPlanId } : {}),
             } : {}),
           })
-        : await deps.places.search({ ...page, scope: input.scope, query: input.query ?? '' })
+        : input.scope === 'menu'
+          ? await deps.places.search({ ...page, scope: 'menu', query: input.query,
+              ...(input.inCollectionId ? { inCollectionId: input.inCollectionId } : {}) })
+          : await deps.places.search({ ...page, scope: input.scope, query: input.query ?? '' })
       if (!result) return sendProductProblem(request, reply, 404, 'PLACE_LIBRARY_RESOURCE_NOT_FOUND', 'List not found')
       const response = personalPlacePageSchema.parse({
         schemaVersion: 'personal-place-page.v1', scope: input.scope,
@@ -59,7 +62,8 @@ export function registerPersonalPlacesHttpRoutes(application: FastifyInstance, d
         collectionId: input.collectionId, expectedVersion: asOpaqueVersion(input.expectedCollectionRevision),
         ...(input.kind === 'save'
           ? { kind: input.kind, items: input.items.map(({ name, note }) => note === undefined ? { name } : { name, note }) }
-          : { kind: input.kind, placeIds: input.placeIds }),
+          : 'placeIds' in input ? { kind: input.kind, placeIds: input.placeIds }
+            : { kind: input.kind, placeId: input.placeId, label: input.label }),
       })
       const schemaVersion = 'personal-place-command-result.v1'
       const response = personalPlaceCommandResultSchema.parse(result.status === 'rejected'

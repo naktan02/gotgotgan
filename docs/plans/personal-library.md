@@ -53,7 +53,8 @@ flowchart TD
 
 ### 7~8단계에서 검색과 공용 검증을 분리한다
 
-- [ ] 7. [메뉴 자료](../integrations/menu-search.md)는 출처와 확인일을 보관하고 지로라멘·시오라멘의 오탐, 오래된 메뉴와 회원 간 노출 여부를 대조한다.
+- [x] 7. [개인 메뉴](../integrations/menu-search.md)는 회원 확인만 기록하고, 메뉴 검색의 중복·메모 오탐·다른 회원 노출을 검사한다.
+- [ ] 7. [외부 메뉴](../integrations/menu-search.md#어떤-출처부터-쓰는가)는 허용된 지점별 자료로 별칭·현재 판매·유효 기한을 대조한다.
 - [ ] 7. [개인 검색](../data/personal-places.md)에서 목록·태그·지역·분류·별칭을 조합하고 중복 없이 이어 읽는다.
 - [ ] 8. [확인 작업](../domain/ingestion-and-resolution.md#저장-후-확인-작업을-선별하는-목표-흐름)을 출처·장소 ID별 하나로 제한하고 임대 중단·권리 만료를 재현한다.
 - [ ] 8. [공용 연결](../domain/canonical-place.md)을 식별자별 하나로 제한하고 이전·폐업·ID 재사용과 [변경 순서](../data/2026-12-25-database-review.md)를 대량 재생한다.
@@ -67,7 +68,7 @@ flowchart TD
 
 | 시점 | 판단 |
 |---|---|
-| 화면 작업 | 보류한다. 재개할 때 회원 API로 선택 복원·기록 검색·추천 제외를 대조한다 |
+| 화면 작업 | 보류한다. 재개할 때 [가져오기 화면의 출처 타입](../../apps/web/src/features/data-transfer-settings/data-transfer-settings-model.ts)에 `member-capture`를 대조한 뒤 선택 복원과 기록 검색을 연결한다 |
 | 외부 연동 | 네이버는 [수집 허용 범위](../integrations/saved-place-web-import-feasibility.md)를 확인한다. Google은 실제 Takeout 파일과 지도 저장 결과를 대조한다. 외부 자동 쓰기는 보류한다 |
 | 원본 키 부족 | 이름만으로 합치지 않는다. 미리보기에서 회원이 중복을 확인한다 |
 | 부분 실패 | 확정된 묶음은 보존한다. 실패한 묶음만 같은 키로 재시도한다. 공용 조회나 추천이 개인 저장을 막으면 해당 연동을 끈다 |
