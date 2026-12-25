@@ -202,6 +202,17 @@ async function verifyLegacyUpgrade(importSourceKind) {
       has_account_fingerprint: true,
     })
 
+    const personal = await database.pool.query(
+      `SELECT i.membership_id, i.canonical_place_id, source.provider_place_id
+       FROM library.collection_items i
+       JOIN library.personal_place_sources source USING (membership_id, personal_place_id)
+       WHERE i.collection_id = $1`, [legacyCollectionId],
+    )
+    assert.deepEqual(personal.rows, [{
+      membership_id: legacyMemberId, canonical_place_id: legacyPlaceId,
+      provider_place_id: 'legacy-provider-place',
+    }])
+
     await database.administratorClient.query('SET ROLE place_owner')
     try {
       const upgradedLegacy = (await database.administratorClient.query(

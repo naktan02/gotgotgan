@@ -1,6 +1,6 @@
 # 개인 보관함
 
-[개인 장소 설계안](../data/personal-places.md)은 공용 ID가 없는 장소를 저장할 수 있게 한다. 아래는 기존 목록의 동작이다.
+[개인 장소 저장소](../data/personal-places.md)는 공용 ID 없이 쓸 수 있다. HTTP는 기존 목록 계약을 유지한다.
 
 곳곳간에서 즐겨찾기의 기준은 **회원 소유 Collection membership**이다.
 별도 `saved`/`wanted` boolean은 새 제품 모델의 정본이 아니다.

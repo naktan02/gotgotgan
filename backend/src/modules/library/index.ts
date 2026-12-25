@@ -148,3 +148,7 @@ export {
   registerPublicCollectionHttpRoutes,
   type PublicCollectionHttpDependencies,
 } from './transport/http/register-public-collection-http.js'
+export type {
+  PersonalPlace, PersonalPlaceChange, PersonalPlaceInput, PersonalPlaceReceipt, PersonalPlaces,
+} from './application/personal-places/commands.js'
+export { PostgresPersonalPlaces } from './adapters/persistence/personal-places/store.js'

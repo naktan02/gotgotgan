@@ -1,6 +1,6 @@
 # 데이터 문서
 
-- [개인 장소 테이블 설계안](personal-places.md)
+- [개인 장소와 목록 소속](personal-places.md)
 - [개발 DB 실측과 SQL 점검](2026-12-25-database-review.md)
 - [소유권과 격리](ownership-and-isolation.md)
 - [PostgreSQL과 공간 데이터](postgresql-postgis.md)

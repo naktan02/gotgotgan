@@ -1,0 +1,187 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import test from 'node:test'
+
+import { startPreparedPlaceDatabase } from '../support/prepared-place-database.mjs'
+
+import {
+  at, collectionA, collectionA2, collectionB, memberA, memberB,
+  startLibraryQueriesPostgresFixture,
+} from './library-queries-postgres-fixture.mjs'
+
+// Count actual PostgreSQL calls at the transaction boundary, including BEGIN and COMMIT.
+function measuredCommands(library, pool) {
+  let calls = 0
+  const store = new library.PostgresPersonalPlaces({
+    async connect() {
+      const client = await pool.connect()
+      return {
+        release: (discard) => client.release(discard),
+        query(...args) {
+          calls += 1
+          return client.query(...args)
+        },
+      }
+    },
+  })
+  return async (input) => {
+    calls = 0
+    const result = await store.change(input)
+    return { calls, result }
+  }
+}
+
+test('private places survive removal and only selected items rejoin a list', { timeout: 120_000 }, async () => {
+  const fixture = await startLibraryQueriesPostgresFixture('place-personal-places')
+  try {
+    const { database: { pool }, library, seedCollections } = fixture
+    await seedCollections()
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM library.collection_items')).rows[0].n, 3)
+    const store = new library.PostgresPersonalPlaces(pool)
+    const context = (memberId = memberA) => ({ memberId, operationId: randomUUID(), occurredAt: at })
+    const list = (collectionId = collectionA, memberId = memberA) =>
+      store.list({ memberId, collectionId })
+    const save = async (items, collectionId = collectionA, actor = context()) => {
+      const { version } = await list(collectionId, actor.memberId)
+      return store.change({ context: actor, collectionId, expectedVersion: version, kind: 'save', items })
+    }
+    const manual = { name: '우리 집 앞', note: '일요일 아침' }
+    const original = { context: context(), kind: 'save', items: [manual],
+      expectedVersion: (await list()).version, collectionId: collectionA }
+    const first = await store.change(original)
+    assert.equal(first.status, 'applied')
+    assert.equal((await store.change(original)).status, 'replayed')
+    assert.equal((await store.change({ ...original, items: [{ name: '바꿔치기' }] })).rejection.code, 'operation-id-reused')
+    assert.equal((await store.change({ ...original, context: context() })).rejection.code, 'version-conflict')
+    assert.equal((await store.change({ ...original, context: context(memberB) })).rejection.code, 'not-found')
+    assert.equal(await list(collectionA, memberB), undefined)
+    const input = ['가', '나', '다'].map((name) => ({ name, source: { provider: 'naver', placeId: name } }))
+    const saved = await save(input)
+    const ids = saved.value.added
+    assert.equal(ids.length, 3)
+    assert.equal((await save([{ ...input[0], name: '다른 이름' }])).value.added.length, 0)
+    assert.equal((await save([input[0]], collectionA2)).value.added[0], ids[0])
+    assert.notEqual((await save([input[0]], collectionB, context(memberB))).value.added[0], ids[0])
+    assert.equal((await list()).items.find((row) => row.id === ids[0]).name, '가')
+    const select = async (kind, placeIds) => store.change({
+      context: context(), kind, placeIds, collectionId: collectionA, expectedVersion: (await list()).version,
+    })
+    const visits = await import('../../../dist/modules/visits/index.js')
+    const visit = {
+      id: randomUUID(), memberId: memberA, placeKind: 'personal', placeId: ids[2],
+      visitedAt: at, recordedAt: at, store: new visits.PostgresVisitStore(pool),
+    }
+    await visits.recordVisit(visit)
+    await visits.recordVisit(visit)
+    await assert.rejects(visits.recordVisit({ ...visit, id: randomUUID(), memberId: memberB }),
+      { code: '23503' })
+    await select('remove', [...first.value.added, ...ids])
+    const history = new visits.PostgresVisitQueries(pool)
+    const criteria = { memberId: memberA, placeId: ids[2], placeKind: 'personal', limit: 10 }
+    assert.deepEqual((await history.listPlaceVisits(criteria)).items.map((v) => v.visitId), [visit.id])
+    assert.equal((await history.listPlaceVisits({ ...criteria, memberId: memberB })).items.length, 0)
+    assert.deepEqual((await store.search({ memberId: memberA, scope: 'history', query: '다' }))
+      .map((row) => row.id), [ids[2]])
+    const review = await save(input)
+    assert.deepEqual(review.value.review, ids)
+    assert.deepEqual(review.value.added, [])
+    const candidates = await store.list({ memberId: memberA, collectionId: collectionA, reviewIds: review.value.review })
+    assert.deepEqual(candidates.items.map((p) => p.name).sort(), ['가', '나', '다'])
+    assert.equal((await select('include', ids)).rejection.code, 'invalid-selection')
+    assert.deepEqual((await list()).items.map((row) => row.id).filter((id) => ids.includes(id)), [])
+    assert.deepEqual((await store.search({ memberId: memberA, scope: 'history', query: '일요일' }))
+      .map((row) => row.id), first.value.added)
+    assert.deepEqual(await store.search({ memberId: memberB, scope: 'history', query: '일요일' }), [])
+    const recommended = await store.search({ memberId: memberA, scope: 'recommendations', query: '' })
+    assert.deepEqual(recommended.filter((row) => row.canonicalPlaceId === null).map((row) => row.id), [ids[0]])
+    assert.equal((await select('restore', [ids[0], randomUUID()])).status, 'rejected')
+    assert.deepEqual((await save(input)).value.review, ids)
+    await select('restore', ids.slice(0, 2))
+    assert.deepEqual((await save(input)).value.review, ids.slice(2))
+    await select('remove', [ids[0]])
+    assert.deepEqual((await save(input)).value.review, [ids[0], ids[2]])
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM library.collection_places')).rows[0].n, 3)
+
+    // A failure after resolving one valid name must roll back the entire command.
+    await assert.rejects(save([{ name: '롤백 확인' }, { name: 'X'.repeat(201) }]), { code: '23514' })
+    assert.deepEqual(await store.search({ memberId: memberA, scope: 'history', query: '롤백 확인' }), [])
+    const contenders = [{ name: '경합', source: { provider: 'google', placeId: '가' } }]
+    const [left, right] = await Promise.all([save(contenders), save(contenders, collectionA2)])
+    assert.deepEqual(left.value.added, right.value.added)
+    assert.notEqual(left.value.added[0], ids[0])
+    assert.equal((await save([{ name: '동명' }, { name: '동명' }])).value.added.length, 2)
+    await assert.rejects(pool.query(
+      `INSERT INTO library.collection_items (collection_id, membership_id, personal_place_id, position, added_at)
+       VALUES ($1, $2, $3, 999, now())`,
+      [collectionB, memberB, ids[1]],
+    ), { code: '23503' })
+    assert.equal((await store.change({
+      context: context(), collectionId: collectionA2, kind: 'include',
+      placeIds: first.value.added, expectedVersion: (await list(collectionA2)).version,
+    })).status, 'applied')
+    assert.ok((await list(collectionA2)).items.some((row) => row.id === first.value.added[0]))
+    const batch = Array.from({ length: 1000 }, (_, i) => ({
+      name: '일괄 ' + i, source: { provider: 'naver', placeId: 'bulk-' + i },
+    }))
+    const measured = measuredCommands(library, pool)
+    const insert = async (items) => measured({
+      context: context(), collectionId: collectionA, expectedVersion: (await list()).version,
+      kind: 'save', items,
+    })
+    const single = await insert([{ name: '단일', source: { provider: 'naver', placeId: 'single' } }])
+    const bulk = await insert(batch)
+    const repeat = await insert(batch)
+    assert.equal(single.result.value.added.length, 1)
+    assert.equal(bulk.result.value.added.length, 1000)
+    assert.equal(repeat.result.value.added.length, 0)
+    assert.equal(bulk.calls, single.calls)
+    assert.ok(repeat.calls <= bulk.calls)
+    assert.equal((await list()).items.filter((row) => row.name?.startsWith('일괄 ')).length, 1000)
+
+    const lifecycle = new library.PostgresCollectionLifecycle(pool)
+    assert.equal((await lifecycle.apply({
+      context: context(), kind: 'delete', collectionId: collectionA, expectedVersion: (await list()).version,
+    })).status, 'applied')
+    assert.equal(await list(), undefined)
+    assert.deepEqual((await history.listPlaceVisits(criteria)).items.map((v) => v.visitId), [visit.id])
+    assert.deepEqual((await store.search({ memberId: memberA, scope: 'history', query: '일요일' }))
+      .map((row) => row.id), first.value.added)
+    assert.deepEqual(await store.search({ memberId: memberA, scope: 'recommendations', query: '일괄 ' }), [])
+  } finally {
+    await fixture.close()
+  }
+})
+
+test('a new member saves with a completely empty public catalog', { timeout: 120_000 }, async () => {
+  const database = await startPreparedPlaceDatabase('place-empty-personal')
+  try {
+    const library = await import('../../../dist/modules/library/index.js')
+    const store = new library.PostgresPersonalPlaces(database.pool)
+    await database.pool.query(
+      `INSERT INTO access.memberships
+         (id, issuer, subject, status, authority_role, product_tier, user_grade, created_at, updated_at)
+       VALUES ($1,'https://identity.example.test','empty','active','member','standard','unclassified',$2,$2)`,
+      [memberA, at],
+    )
+    await library.applyLibraryCommand({
+      commandId: randomUUID(), memberId: memberA, occurredAt: at,
+      command: { kind: 'create-collection', collectionId: collectionA, name: '내 목록' },
+      store: new library.PostgresLibraryStore(database.pool),
+    })
+    const owner = { memberId: memberA, collectionId: collectionA }
+    const empty = await store.list(owner)
+    assert.deepEqual(empty.items, [])
+    const saved = await store.change({
+      context: { memberId: memberA, operationId: randomUUID(), occurredAt: at },
+      collectionId: collectionA, expectedVersion: empty.version, kind: 'save',
+      items: [{ name: '골목 카페' }],
+    })
+    assert.deepEqual((await store.list(owner)).items, [{
+      id: saved.value.added[0], name: '골목 카페', note: null, canonicalPlaceId: null,
+    }])
+    assert.equal((await database.pool.query('SELECT count(*)::int AS n FROM places.canonical_places')).rows[0].n, 0)
+    assert.equal((await database.pool.query('SELECT count(*)::int AS n FROM library.collection_places')).rows[0].n, 0)
+  } finally {
+    await database.close()
+  }
+})

@@ -8,7 +8,7 @@
 | 제품의 우선순위와 완료 조건 확인 | [서비스 목표](docs/product/vision-and-scope.md) · [전체 계획](docs/plans/personal-library.md) |
 | 장소를 가져오거나 직접 저장 | [사용 흐름](docs/product/user-journeys.md) · [외부 서비스별 근거](docs/integrations/saved-place-web-import-feasibility.md) |
 | 개발 DB를 처음부터 준비 | [로컬 실행](docs/operations/local-development.md) · [DB와 수집 자료 정리](docs/operations/development-storage.md) |
-| 테이블·쿼리 검토 | [설계안](docs/data/personal-places.md) · [실측과 쿼리 점검](docs/data/2026-12-25-database-review.md) |
+| 테이블·쿼리 검토 | [개인 장소 DB](docs/data/personal-places.md) · [실측과 쿼리 점검](docs/data/2026-12-25-database-review.md) |
 | 코드와 계약 확인 | [서버](backend/README.md) · [계약](packages/contracts/README.md) · [공통 용어](CONTEXT.md) |
 | 그 밖의 문서 찾기 | [문서 지도](docs/README.md) |
 

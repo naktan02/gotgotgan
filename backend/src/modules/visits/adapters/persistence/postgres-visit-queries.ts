@@ -21,13 +21,15 @@ export class PostgresVisitQueries implements VisitQueries {
 
   async listPlaceVisits(input: Parameters<VisitQueries['listPlaceVisits']>[0]) {
     requireBoundedLimit(input.limit)
-    const cursor = decodeVisitCursor(input.cursor, input.placeId)
+    const personal = input.placeKind === 'personal'
+    const cursorScope = personal ? ['personal', input.memberId, input.placeId].join(':') : input.placeId
+    const cursor = decodeVisitCursor(input.cursor, cursorScope)
     const result = await this.pool.query<VisitRow>(
       `
         SELECT id, visited_at, recorded_at
         FROM visits.visit_occurrences
         WHERE membership_id = $1::uuid
-          AND canonical_place_id = $2::uuid
+          AND ${personal ? 'personal_place_id' : 'canonical_place_id'} = $2::uuid
           AND (
             $3::timestamptz IS NULL
             OR visited_at < $3::timestamptz
@@ -51,7 +53,7 @@ export class PostgresVisitQueries implements VisitQueries {
         recordedAt: row.recorded_at.toISOString(),
       })),
       ...(hasMore && last !== undefined ? {
-        nextCursor: encodeVisitCursor(input.placeId, {
+        nextCursor: encodeVisitCursor(cursorScope, {
           visitedAt: last.visited_at.toISOString(),
           visitId: last.id,
         }),

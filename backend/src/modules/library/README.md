@@ -1,6 +1,6 @@
 # Library Module
 
-기존 목록은 공용 장소 ID를 사용한다. [개인 ID 도입과 이전 순서](../../../../docs/data/personal-places.md)는 아직 설계 단계다.
+[개인 저장](application/personal-places/commands.ts)은 서버 내부에서 공용 ID 없이 쓸 수 있다. 기존 HTTP와 가져오기에는 [이전 절차](../../../../docs/data/personal-places.md)가 남아 있다.
 
 곳곳간의 개인 장소 목록을 관리한다.
 즐겨찾기의 기준은 **Collection membership**이다.

@@ -6,6 +6,7 @@ type Input = Readonly<{
   id: string
   memberId: string
   placeId: string
+  placeKind?: 'personal'
   visitedAt: string
   recordedAt: string
   evidence?: Readonly<Record<string, unknown>> | undefined
@@ -17,6 +18,7 @@ export async function recordVisit(input: Input) {
   const content = {
     memberId: input.memberId,
     placeId: input.placeId,
+    ...(input.placeKind === 'personal' ? { placeKind: 'personal' as const } : {}),
     visitedAt: input.visitedAt,
     ...(input.evidence === undefined ? {} : { evidence: input.evidence }),
   }

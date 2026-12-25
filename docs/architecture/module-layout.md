@@ -28,7 +28,7 @@ flowchart TD
 |---|---|---|
 | [검색 문서 갱신](../../backend/src/modules/search/adapters/persistence/postgres-canonical-catalog-projection.ts) | 현재 places·areas·taxonomy를 직접 읽는 부분을 소유 모듈의 조회와 조립 코드로 분리한다 | 동일 버전 재생 결과가 같고 다른 스키마 직접 조회를 검사에서 막는다 |
 | [수집](../../backend/src/modules/ingestion/application/) | 직계 운영 파일 22개와 ports 18개를 수집·확인·재처리의 변경 이유로 검토한다 | 같은 작업의 임대와 복구 책임자가 하나다 |
-| [개인 목록](../../backend/src/modules/library/application/) | 직계 운영 파일 13개에서 개인 저장과 공개 복사의 계약을 분리한다 | 개인 조회 권한이 공개 응답으로 확장되지 않는다 |
+| [개인 목록](../../backend/src/modules/library/application/) | [개인 저장](../../backend/src/modules/library/application/personal-places/)과 공개 복사의 분리를 API 전환에서도 유지한다 | 개인 조회 권한이 공개 응답으로 확장되지 않는다 |
 | [HTTP 조립](../../backend/src/entrypoints/http/production-runtime.ts) | 537줄의 조립에서 검색과 전송의 설정·종료를 각각 묶는다 | 자원 해제 주체와 실패 시 종료 순서가 유지된다 |
 
 [검토 기준](#배치-검토-기준)에 따라 기능을 바꿀 때 단계적으로 옮긴다. 공개 진입점과 호출자를 같이 검증한다.
@@ -60,7 +60,7 @@ Provider, workflow, 화면을 추가할 때 수정 범위가 해당 모듈 안�
   application Interface로 주입하고 `entrypoints/desktop`에서 Provider 구현을 조립한다. 이 방향은
   Connector architecture 검사로 고정하며, 같은 Provider의 새 수집 방식도 공통 호스트 안에 분기하지 않는다.
 - Import capture, outbound execution, reconciliation은 전송 영역의 동급 하위 모듈이다. SQL row 변환과
-  transaction helper는 해당 Adapter의 비공개 구현이다.
+  명령 기록은 해당 Adapter가 맡는다. 연결 반환은 공통 DB 처리가 맡는다.
 - 작은 feature는 호출자가 하나의 공개 Interface만 사용하고 한 workflow로 함께 바뀐다면 `model`,
   `client`, `workflow`, `view`를 같은 폴더에 둘 수 있다. 독립 workflow가 둘 이상이면 평면 목록을
   늘리지 않고 workflow별 동급 하위 폴더를 만든다.

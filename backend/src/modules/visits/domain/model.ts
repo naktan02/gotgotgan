@@ -2,6 +2,7 @@ export type VisitRecord = Readonly<{
   id: string
   memberId: string
   placeId: string
+  placeKind?: 'personal'
   visitedAt: string
   recordedAt: string
   evidence?: Readonly<Record<string, unknown>>
