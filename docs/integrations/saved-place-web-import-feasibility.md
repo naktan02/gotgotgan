@@ -89,6 +89,9 @@ flowchart TD
 장소는 Google Place ID, CID, 정리한 지도 링크 순으로 구분한다. 링크가 없는 좌표 핀은 별도 키를 쓴다.
 단축 링크를 서버에서 따라가지 않는다. 서로 다른 형식의 링크가 같은 지점을 가리키는지는 보장할 수 없다.
 
+ZIP 없이도 [일반 Chrome 게스트 창에서 목록을 읽고 개인 저장까지 검증](../testing/integration.md#google-지도-게스트-창에서-zip-없이-가져오기)했다.
+현재 PC 도구에서 사용할 수 있는 Google 가져오기는 파일 방식이다.
+
 ### Google 지도로 보낼 때
 
 - 이미 사용할 수 있는 Google Place ID가 있으면 [Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)의 `map_action=shortlist`로 최대 20개씩 연다. 인코딩한 URL은 2,048자 안에서 나눈다.

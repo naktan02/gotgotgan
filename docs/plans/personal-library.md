@@ -50,6 +50,7 @@ flowchart TD
 - [ ] [네이버 내보내기](../integrations/saved-place-web-import-feasibility.md#어떻게-내보내는가)는 개인 전용 목록에서 허용된 장소 링크만 내보내고 링크 열기와 외부 저장 확인을 분리한다.
 - [x] [Google 목록과 댓글](../integrations/saved-place-web-import-feasibility.md#google-목록은-파일로-먼저-받는다)은 합성 파일과 DB로 검증했다. [링크와 CSV](../../backend/src/modules/transfers/tests/google-maps.test.ts)는 크기와 누락을 검사한다.
 - [x] [한국어 Google Takeout 표본](../testing/integration.md#한국어-google-takeout-저장-대조)으로 장소·목록·메모와 반출을 대조했다.
+- [x] [Google 지도 게스트 창](../testing/integration.md#google-지도-게스트-창에서-zip-없이-가져오기)에서 목록과 메모를 읽어 개인 저장까지 대조했다.
 - [x] [Google 지도 개별 저장](../testing/integration.md#한국어-google-takeout-저장-대조)은 반출한 장소 한 곳을 비공개 목록에 저장한 뒤 다시 열어 대조했다.
 
 ### 7~8단계에서 검색과 공용 검증을 분리한다
