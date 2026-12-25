@@ -1,5 +1,5 @@
 import { savesPersonalPlaces } from './destination.js'
-import type { ImportedCollectionMaterializerPort } from '../../domain/model.js'
+import type { ImportedCollectionMaterialization, ImportedCollectionMaterializerPort } from '../../domain/model.js'
 import {
   ImportMaterializationLeaseLostError,
   type ClaimedImportOperation,
@@ -33,9 +33,17 @@ export type MappingItem = Readonly<{
   source_position: number
 }>
 
+export type PersonalImportTarget = Omit<ImportedCollectionMaterialization, 'source' | 'items'> & {
+  planId: string
+  source: ImportedCollectionMaterialization['source'] & {
+    providerKey: 'naver'
+    oneShotMethod?: 'remote-browser' | 'shared-link'
+  }
+}
+
 export interface MappingStore {
   mappings(operation: ClaimedImportOperation): Promise<readonly MappingRow[]>
-  applyPersonal(operation: ClaimedImportOperation, mapping: MappingRow, version?: string): Promise<
+  applyPersonal(operation: ClaimedImportOperation, mapping: MappingRow, target: PersonalImportTarget): Promise<
     { version: string } | { code: string } | 'cancelled'
   >
   items(operation: ClaimedImportOperation, mapping: MappingRow): Promise<readonly MappingItem[]>
@@ -64,27 +72,13 @@ export class MaterializeCollections {
         versions.set(mapping.target_collection_id, mapping.collection_version)
         continue
       }
-      if (savesPersonalPlaces(mapping.provider_key)) {
-        const saved = await this.store.applyPersonal(operation, mapping, versions.get(mapping.target_collection_id))
-        if (saved === 'cancelled') return saved
-        if ('code' in saved) return this.store.block(operation, mapping, saved.code)
-        versions.set(mapping.target_collection_id, saved.version)
-        continue
-      }
-      if (await this.sourcePlaces.resolveMapping(
-        operation, mapping.source_list_id,
-      ) === 'cancelled') return 'cancelled' as const
-      const items = await this.store.items(operation, mapping)
-      if (items.some((item) => item.resolved_place_id === null)) {
-        throw new Error('import-invariant-violated')
-      }
-      const target: Parameters<ImportedCollectionMaterializerPort['materialize']>[0]['target'] =
+      const target: ImportedCollectionMaterialization['target'] =
         mapping.target_kind === 'new'
           ? { kind: 'new', collectionId: mapping.target_collection_id, name: mapping.target_name! }
           : { kind: 'existing', collectionId: mapping.target_collection_id,
               expectedVersion: versions.get(mapping.target_collection_id) ??
                 mapping.expected_collection_version! }
-      const materialization: Parameters<ImportedCollectionMaterializerPort['materialize']>[0] = {
+      const command = {
         context: {
           operationId: mapping.materialization_operation_id,
           memberId: operation.owner_membership_id,
@@ -102,6 +96,33 @@ export class MaterializeCollections {
         target,
         ...(mapping.expected_binding_version === null ? {}
           : { expectedBindingVersion: mapping.expected_binding_version }),
+      }
+      if (savesPersonalPlaces(mapping.provider_key)) {
+        const oneShot = mapping.import_source_kind === 'one-shot'
+        if (oneShot && !['remote-browser', 'shared-link'].includes(mapping.acquisition_method ?? '')) {
+          throw new Error('import-invariant-violated')
+        }
+        const saved = await this.store.applyPersonal(operation, mapping, {
+          ...command, planId: operation.resource_id,
+          source: {
+            ...command.source, providerKey: mapping.provider_key,
+            ...(oneShot ? { oneShotMethod: mapping.acquisition_method! } : {}),
+          },
+        })
+        if (saved === 'cancelled') return saved
+        if ('code' in saved) return this.store.block(operation, mapping, saved.code)
+        versions.set(mapping.target_collection_id, saved.version)
+        continue
+      }
+      if (await this.sourcePlaces.resolveMapping(
+        operation, mapping.source_list_id,
+      ) === 'cancelled') return 'cancelled' as const
+      const items = await this.store.items(operation, mapping)
+      if (items.some((item) => item.resolved_place_id === null)) {
+        throw new Error('import-invariant-violated')
+      }
+      const materialization: ImportedCollectionMaterialization = {
+        ...command,
         items: items.map((item) => ({
           sourceItemId: item.source_item_id,
           providerPlaceId: item.provider_place_id,

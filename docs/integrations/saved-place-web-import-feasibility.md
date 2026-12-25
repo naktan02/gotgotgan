@@ -12,6 +12,9 @@
 | Google 지도 | Takeout에서 사용자가 파일을 내려받을 수 있다 | 파일 미리보기와 선택 저장이 첫 후보이며 미구현이다. 한국에서 계정 연동을 전제하지 않는다 |
 | 카카오맵 | 폴더 공유 화면 확인 | 구조화된 목록과 개인 즐겨찾기 읽기 범위를 확인할 때까지 비활성화한다 |
 
+[저장 서버](../domain/ingestion-and-resolution.md)는 수집이 끝난 네이버 목록을 승인한 뒤 개인 보관함으로 보낸다.
+[연결 검사](../../backend/tests/integration/transfer-operations/naver-personal-import.test.mjs)는 합성 원본과 실제 DB를 쓴다. 로그인이나 공유 링크 실계정 검증과 화면 연결은 별도다.
+
 ## 어떻게 내보내는가
 
 | 목적지 | 먼저 제공할 방법 | 제한 |

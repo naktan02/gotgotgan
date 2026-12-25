@@ -11,7 +11,7 @@ export async function writePersonalImport(client: PoolClient, input: PersonalImp
   if (items.some(item => !item.name.trim() || !item.providerPlaceId.trim())) {
     return { code: 'invalid-selection' } as const
   }
-  const target = await openImportTarget(client, input)
+  const target = await openImportTarget(client, { ...input, requireObservedBinding: true })
   if (target.code !== undefined) return { code: target.code }
   const bookmarks = items.map(item => item.sourceItemId)
   const providers = items.map(item => item.providerPlaceId)

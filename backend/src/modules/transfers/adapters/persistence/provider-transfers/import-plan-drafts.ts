@@ -75,7 +75,8 @@ export class ImportPlanDrafts {
         command.commandId, memberId, kind, fingerprint, 'snapshot-changed', at, contractMajor,
       )
     }
-    const evidenceItems = contractMajor >= 3
+    const personal = savesPersonalPlaces(snapshot.providerKey)
+    const evidenceItems = contractMajor >= 3 && !personal
       ? await this.snapshots.materializationEvidenceItems(memberId, command.snapshotId)
       : new Map<string, never>()
     if (new Set(command.mappings.map((mapping) => mapping.sourceListId)).size !==
@@ -110,7 +111,6 @@ export class ImportPlanDrafts {
         )
       }
       let existingPlaceIds: ReadonlySet<string> = new Set()
-      const personal = savesPersonalPlaces(snapshot.providerKey)
       const oneShotMethod = personal && 'source' in snapshot && snapshot.source.kind === 'one-shot'
         ? snapshot.source.acquisitionMethod : undefined
       const binding = await this.context.collections.readImportBinding({
@@ -130,10 +130,9 @@ export class ImportPlanDrafts {
           command.commandId, memberId, kind, fingerprint, 'invalid-selection', at, contractMajor,
         )
       }
-      const observed = await this.context.collections.read({
-        memberId,
-        collectionId: reuse ? binding.collectionId : mapping.target.collectionId,
-      })
+      const target = { memberId, collectionId: reuse ? binding.collectionId : mapping.target.collectionId }
+      const exported = personal ? undefined : await this.context.collections.read(target)
+      const observed = personal ? await this.context.collections.readTarget(target) : exported
       if (reuse && !observed) {
         return this.reject(command.commandId, memberId, kind, fingerprint, 'not-found', at, contractMajor)
       }
@@ -149,7 +148,7 @@ export class ImportPlanDrafts {
             contractMajor,
           )
         }
-        existingPlaceIds = new Set(observed.items.map((item) => item.placeId))
+        if (exported) existingPlaceIds = new Set(exported.items.map(item => item.placeId))
       } else if (observed !== undefined && !reuse) {
         return this.reject(
           command.commandId, memberId, kind, fingerprint, 'invalid-selection', at, contractMajor,
@@ -210,10 +209,12 @@ export class ImportPlanDrafts {
               ? entry.target.expectedCollectionRevision : null,
             entry.expectedBindingVersion, operationId],
         )
-        for (const item of entry.sourceList.items) {
-          const evidence = evidenceItems.get(JSON.stringify([
-            entry.sourceList.sourceListId, item.sourceItemId,
-          ]))
+        const decisions = entry.sourceList.items.map(item => {
+          const evidence = personal && item.observedName.trim()
+            ? { sourceObservationId: null, placeCandidateId: null, snapshotId: snapshot.snapshotId }
+            : evidenceItems.get(JSON.stringify([
+                entry.sourceList.sourceListId, item.sourceItemId,
+              ]))
           const resolved = item.match.status === 'matched' && item.providerPlaceId !== null
             ? item.match.placeId
             : null
@@ -224,20 +225,25 @@ export class ImportPlanDrafts {
           const status = resolved === null
             ? policyCreate ? 'add' : 'unresolved'
             : entry.existingPlaceIds.has(resolved) ? 'already-present' : 'add'
-          await client.query(
-            `INSERT INTO transfers.import_plan_items (
-               plan_id, source_list_id, source_item_id, resolved_place_id,
-               preview_status, decision_kind,
-               evidence_source_observation_id, evidence_place_candidate_id, evidence_snapshot_id
-             ) VALUES ($1::uuid,$2,$3,$4::uuid,$5,$6,$7::uuid,$8::uuid,$9::uuid)`,
-            [command.planId, entry.sourceList.sourceListId, item.sourceItemId, resolved,
-              status, policyCreate ? 'policy-create'
-                : resolved === null ? 'none' : 'snapshot-match',
-              policyCreate ? evidence!.sourceObservationId : null,
-              policyCreate ? evidence!.placeCandidateId : null,
-              policyCreate ? evidence!.snapshotId : null],
-          )
-        }
+          return {
+            id: item.sourceItemId, resolved, status,
+            decision: policyCreate ? 'policy-create' : resolved === null ? 'none' : 'snapshot-match',
+            observation: policyCreate ? evidence.sourceObservationId : null,
+            candidate: policyCreate ? evidence.placeCandidateId : null,
+            snapshot: policyCreate ? evidence.snapshotId : null,
+          }
+        })
+        await client.query(
+          `INSERT INTO transfers.import_plan_items (
+             plan_id, source_list_id, source_item_id, resolved_place_id, preview_status, decision_kind,
+             evidence_source_observation_id, evidence_place_candidate_id, evidence_snapshot_id
+           )
+           SELECT $1, $2, id, resolved, status, decision, observation, candidate, snapshot
+           FROM jsonb_to_recordset($3::jsonb) AS decision_item(
+             id text, resolved uuid, status text, decision text, observation uuid, candidate uuid, snapshot uuid
+           )`,
+          [command.planId, entry.sourceList.sourceListId, JSON.stringify(decisions)],
+        )
       }
       const value = await this.project(client, memberId, command.planId, contractMajor)
       if (value === undefined) throw new Error('import plan projection unavailable')

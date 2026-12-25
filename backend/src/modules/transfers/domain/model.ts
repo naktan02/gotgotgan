@@ -294,6 +294,8 @@ export type CollectionTransferSnapshot = Readonly<{
 }>
 
 export interface CollectionTransferReader {
+  readTarget(input: Readonly<{ memberId: string; collectionId: string }>):
+    Promise<Pick<CollectionTransferSnapshot, 'collectionId' | 'collectionVersion'> | undefined>
   read(input: Readonly<{ memberId: string; collectionId: string }> ):
     Promise<CollectionTransferSnapshot | undefined>
   readImportBinding(input: Readonly<{

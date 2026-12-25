@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { access, mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 
+import { runTransferOnce } from './run-transfer-once.mjs'
 import { startPreparedPlaceDatabase } from '../support/prepared-place-database.mjs'
 
 const ids = Array.from({ length: 120 }, (_, index) => (
@@ -69,6 +70,37 @@ async function assertProviderMigrationRollback(database) {
   } finally {
     await administrator.query('ROLLBACK')
   }
+}
+
+async function verifyApprovedSharedList(database, snapshot) {
+  const { PostgresProviderTransfers } = await import('../../../dist/modules/transfers/index.js')
+  const { PostgresCollectionTransferReader, PostgresPersonalPlaces } = await import('../../../dist/modules/library/index.js')
+  const collections = new PostgresCollectionTransferReader(database.pool)
+  const transfers = new PostgresProviderTransfers({ pool: database.pool, collections, now: () => new Date(at) })
+  const personal = new PostgresPersonalPlaces(database.pool)
+  const collectionId = randomUUID()
+  const planId = randomUUID()
+  const draft = await transfers.applyImportPlanCommandV4(memberId, {
+    schemaVersion: 'import-plan-command.v4', kind: 'create', commandId: randomUUID(), planId,
+    snapshotId: snapshot.snapshotId, expectedSnapshotVersion: snapshot.snapshotVersion,
+    mappings: [{ sourceListId: 'shared-list-1', target: { kind: 'new', collectionId, name: '선택 목록' } }],
+  })
+  assert.equal(draft.status, 'applied')
+  assert.equal(await personal.list({ memberId, collectionId }), undefined)
+  const approved = await transfers.applyImportPlanCommandV4(memberId, {
+    schemaVersion: 'import-plan-command.v4', kind: 'approve', commandId: randomUUID(),
+    planId, expectedPlanRevision: draft.value.planRevision,
+  })
+  assert.equal(approved.status, 'applied')
+  assert.equal(await runTransferOnce(database.runtimeUrl), 'completed')
+  const page = await personal.list({ memberId, collectionId })
+  assert.deepEqual(page.items.map(p => [p.name, p.canonicalPlaceId]), [['곳곳카페', null]])
+  assert.equal(await personal.list({ memberId: otherMemberId, collectionId }), undefined)
+  assert.deepEqual((await collections.read({ memberId, collectionId })).items, [])
+  const { rows } = await database.pool.query(`SELECT
+    (SELECT count(*)::int FROM places.canonical_places) AS places,
+    (SELECT count(*)::int FROM ingestion.provider_place_detail_jobs) AS jobs`)
+  assert.deepEqual(rows, [{ places: 0, jobs: 0 }])
 }
 
 test('durable web imports preserve replay, owner, lease, artifact, and source boundaries', {
@@ -288,6 +320,7 @@ test('durable web imports preserve replay, owner, lease, artifact, and source bo
       'ready', 'unavailable', 'duplicate',
     ])
     assert.equal(completed.snapshot.snapshotId, sharedCommand.snapshotId)
+    await verifyApprovedSharedList(database, completed.snapshot)
     assert.equal(await acquisitions.get(otherMemberId, sharedCommand.acquisitionId), undefined)
 
     const replayed = await productAcquisitions.start(memberId, { ...sharedCommand, schemaVersion: 'start-import-acquisition.v2' })

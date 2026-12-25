@@ -10,8 +10,8 @@ flowchart TD
     J --> T["3 · SQL 분리"]
     T --> D["4 · 개인 장소 DB"]
     D --> K["5 · 개인 저장 API"]
+    K -->|"승인한 항목만 저장"| I["6 · 네이버 연결"]
   end
-  K -->|"승인한 항목만 저장"| I["6 · 가져오기 연결"]
   I -->|"내 목록에서 후보 선택"| R["7 · 검색과 추천"]
   I -->|"허용한 ID만 전달"| V["8 · 공용 확인"]
   V -.->|"권한 없음"| P["개인 기록 유지"]
@@ -19,13 +19,13 @@ flowchart TD
   V -->|"발행 근거 확보"| C
   K -.->|"재개 시 실제 API와 대조"| F["화면 작업 보류"]
   style verified fill:#e1f4ec,stroke:#79bba4,color:#124f43
-  style I fill:#e7effc,stroke:#355da5,color:#1d4475,stroke-width:2px
+  style R fill:#e7effc,stroke:#355da5,color:#1d4475,stroke-width:2px
   style F fill:#fff2ee,stroke:#da8975,color:#82341f
 ```
 
-## 다음은 6단계 가져오기 연결이다
+## 다음은 7단계 개인 검색과 추천이다
 
-1~5단계는 서버 코드와 일회용 DB에서 검증했다(`source-only`).
+1~6단계는 서버 코드와 일회용 DB에서 검증했다(`source-only`).
 [서비스 전체 흐름](../product/vision-and-scope.md) 중 직접 등록과 선택 복원은 [회원 API](../api/public-http-v1.md#개인-장소를-저장하고-다시-선택하는-순서)에서 가능하다. 네이버 전송은 [개인 저장 경로](../domain/ingestion-and-resolution.md)를 쓴다.
 
 ### 확인한 범위
@@ -35,11 +35,8 @@ flowchart TD
 - [x] 4. [개인 저장·선택 복원·목록 순서](../../backend/tests/integration/library-queries/personal-places.test.mjs)와 [공개 복사 범위](../../backend/tests/integration/public-collection-discovery.test.mjs)를 검증한다.
 - [x] 5. [개인 저장 API](../../backend/tests/integration/library-queries/personal-places-http.test.mjs)에서 회원 권한, 동시 수정, 페이지 경계, 제외와 선택 복원을 검증했다.
 - [x] 5. [두 회원 동시 저장](../data/2026-12-25-database-review.md#새-개인-장소-db에서-확인한-범위)에서 태그·평가·글·공개 복사·내보내기를 대조했다. [검색과 전송 설정](../architecture/module-layout.md)을 분리하고 [서버 시작과 종료](../../backend/tests/integration/database-migrations.test.mjs)를 확인했다.
-
-### 6단계에서 가져오기를 개인 저장에 연결한다
-
-- [ ] 6. [승인한 항목만 개인 저장](../domain/ingestion-and-resolution.md)하고 미승인·취소·변조 시 확인 예약과 공용 변경이 모두 0건인지 확인한다.
-- [ ] 6. [전송 모듈](../../backend/src/modules/transfers/README.md)이 일회성 입력도 같은 회원의 원본 목록과 항목으로 식별하고 출처·순서·스냅샷 버전을 보존한다.
+- [x] 6. [네이버 승인과 저장](../../backend/tests/integration/transfer-operations/naver-personal-import.test.mjs)에서 미승인·취소·변조를 차단하고 공용 변경과 확인 예약이 0건임을 확인했다.
+- [x] 6. [여러 목록과 원본 ID](../../backend/tests/integration/transfer-operations/one-shot-import-materialization.test.mjs)를 구분하고 [500건 순서와 SQL 호출 수](../data/2026-12-25-database-review.md#네이버-목록을-미리-보는-데-필요한-sql)를 대조했다.
 
 ### 7~9단계에서 검색과 공용 검증을 분리한다
 
@@ -54,7 +51,7 @@ flowchart TD
 | 시점 | 판단 |
 |---|---|
 | 화면 작업 | 보류한다. 재개할 때 회원 API로 선택 복원·기록 검색·추천 제외를 대조한다 |
-| 6단계 | [허용 범위](../integrations/saved-place-web-import-feasibility.md)에 따라 네이버부터 연결한다. Google은 파일을 우선 검토한다. 외부 자동 쓰기는 보류한다 |
+| 외부 연동 | 네이버는 [수집 허용 범위](../integrations/saved-place-web-import-feasibility.md)를 확인한다. Google은 파일을 우선 검토한다. 외부 자동 쓰기는 보류한다 |
 | 원본 키 부족 | 이름만으로 합치지 않는다. 미리보기에서 회원이 중복을 확인한다 |
 | 부분 실패 | 확정된 묶음은 보존한다. 실패한 묶음만 같은 키로 재시도한다. 공용 조회나 추천이 개인 저장을 막으면 해당 연동을 끈다 |
 | 실제 계정·공용 발행 | 이용 조건, 저장 기간과 비용을 정하기 전에는 켜지 않는다. [기존 수집 자료](../operations/development-storage.md)는 별도 판단한다 |

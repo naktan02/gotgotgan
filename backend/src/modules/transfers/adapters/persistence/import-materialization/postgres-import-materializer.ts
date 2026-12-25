@@ -9,22 +9,14 @@ import type {
   MappingItem,
   MappingRow,
   MappingStore,
+  PersonalImportTarget,
 } from '../../../application/import-materialization/materialize-collections.js'
-import type { ImportedCollectionMaterialization } from '../../../domain/model.js'
 import { approvedItems, type ApprovedItem } from './approved-items.js'
 import type { PostgresImportLease } from './postgres-import-lease.js'
 
-export type PersonalImportWriter = (client: PoolClient, input: Readonly<{
-  planId: string
-  context: ImportedCollectionMaterialization['context']
-  source: ImportedCollectionMaterialization['source'] & {
-    providerKey: 'naver'
-    oneShotMethod?: 'remote-browser' | 'shared-link'
-  }
-  target: ImportedCollectionMaterialization['target']
-  expectedBindingVersion?: string
-  items: readonly ApprovedItem[]
-}>) => Promise<{ code: string } | { version: string }>
+export type PersonalImportWriter = (
+  client: PoolClient, input: PersonalImportTarget & { items: readonly ApprovedItem[] },
+) => Promise<{ code: string } | { version: string }>
 
 export class PostgresImportMaterializer implements MappingStore {
   constructor(
@@ -58,7 +50,7 @@ export class PostgresImportMaterializer implements MappingStore {
     return mappings.rows
   }
 
-  async applyPersonal(operation: ClaimedImportOperation, mapping: MappingRow, version?: string) {
+  async applyPersonal(operation: ClaimedImportOperation, mapping: MappingRow, target: PersonalImportTarget) {
     return inTransaction(this.pool, async (client) => {
       const at = this.lease.now().toISOString()
       if (await this.lease.lock(client, operation)) {
@@ -66,26 +58,7 @@ export class PostgresImportMaterializer implements MappingStore {
         return 'cancelled' as const
       }
       const items = await approvedItems(client, operation, mapping)
-      const result = await this.writePersonal(client, {
-        planId: operation.resource_id,
-        context: {
-          memberId: operation.owner_membership_id, operationId: mapping.materialization_operation_id,
-          occurredAt: operation.created_at.toISOString(),
-        },
-        source: {
-          providerKey: 'naver', importSourceKind: mapping.import_source_kind,
-          importSourceId: mapping.import_source_id, connectionId: mapping.connection_id,
-          sourceListId: mapping.source_list_id, observedName: mapping.observed_name,
-          sourcePosition: mapping.source_position,
-          ...(mapping.import_source_kind === 'one-shot' ? { oneShotMethod: mapping.acquisition_method! } : {}),
-        },
-        target: mapping.target_kind === 'new'
-          ? { kind: 'new', collectionId: mapping.target_collection_id, name: mapping.target_name! }
-          : { kind: 'existing', collectionId: mapping.target_collection_id,
-              expectedVersion: version ?? mapping.expected_collection_version! },
-        ...(mapping.expected_binding_version ? { expectedBindingVersion: mapping.expected_binding_version } : {}),
-        items,
-      })
+      const result = await this.writePersonal(client, { ...target, items })
       if ('code' in result) return result
       const updated = await client.query(
         `UPDATE transfers.operation_items SET status = 'applied', updated_at = $3

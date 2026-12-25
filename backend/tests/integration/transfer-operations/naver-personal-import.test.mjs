@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 
 import { buildHttpApplication } from '../../../dist/entrypoints/http/app.js'
-import { runTransferMaterialization } from '../../../dist/entrypoints/transfer-materialization-runtime.js'
+import { runTransferOnce } from './run-transfer-once.mjs'
 import {
   startReadyTransferOperationsFixture, transferOperationIds,
 } from './transfer-operations-postgres-fixture.mjs'
@@ -50,11 +50,7 @@ function setup(fixture) {
     library: { authorizer, now: () => new Date(at), personalPlaces: places,
       store: new library.PostgresLibraryStore(pool), queries: new library.PostgresLibraryQueries(pool, async () => []) },
   })
-  const run = async () => (await runTransferMaterialization({
-    database: { connectionString: runtimeUrl, maxConnections: 2, idleTimeoutMilliseconds: 30000,
-      connectionTimeoutMilliseconds: 5000 },
-    workerId: 'test-naver-import', sweepLimit: 10, leaseMilliseconds: 30000, maximumBackoffMilliseconds: 60000,
-  }, { continuous: false, signal: new AbortController().signal })).lastResult
+  const run = () => runTransferOnce(runtimeUrl)
   const post = async (url, payload, status, auth = 'a') => {
     const response = await app.inject({ method: 'POST', url, headers: { authorization: auth }, payload })
     assert.equal(response.statusCode, status, response.body.slice(0, 400))
@@ -99,6 +95,11 @@ test('V4 Naver approval and the real worker preserve a list across captures and 
     const ids = ['a', 'known', 'c', 'a', 'skip']
     const snapshot = await capture(fixture, ids)
     await draft(snapshot, randomUUID(), 404, 'b')
+    await command({
+      kind: 'create', planId: randomUUID(), snapshotId: snapshot.snapshotId,
+      expectedSnapshotVersion: snapshot.snapshotVersion, memberId: otherMemberId,
+      mappings: [{ sourceListId, target: { kind: 'new', collectionId, name: '위조' } }],
+    }, 400)
     const initial = await draft(snapshot, collectionId)
     await approve(initial, 404, 'b')
     assert.equal(await run(), 'idle')
@@ -136,6 +137,11 @@ test('V4 Naver approval and the real worker preserve a list across captures and 
     await change('restore', [removed[1]])
     assert.deepEqual((await query(review)).items.map(row => row.id), [removed[0]])
     assert.deepEqual((await query({ scope: 'recommendations', query: '별칭' })).items.map(row => row.id), [removed[1]])
+    const reassigned = await draft(await capture(fixture, ['different-place', 'known']))
+    await approve(reassigned)
+    assert.equal(await run(), 'blocked')
+    assert.equal((await query({ scope: 'history', query: 'different-place' })).items.length, 0)
+    assert.equal((await places.list(scope)).items[0].id, removed[1])
     const theirs = await draft(await capture(fixture, ids.slice(0, 2), otherMemberId), randomUUID(), 201, 'b')
     assert.equal(theirs.mappings[0].target.kind, 'new')
     await approve(theirs, 201, 'b')
@@ -224,6 +230,68 @@ test('verified Naver imports stay private after cancellation, tampering, a rollb
     await assertPrivate(pool)
   } finally {
     await app.close()
+    await fixture.close()
+  }
+})
+
+test('snapshot and draft SQL calls stay bounded for 500 ordered bookmarks', { timeout: 120_000 }, async t => {
+  const fixture = await startReadyTransferOperationsFixture('gotgotgan-naver-batch')
+  const { database, library, transfersModule } = fixture
+  let calls = 0
+  function measure(db) {
+    return (...args) => {
+      calls++
+      return db.query(...args)
+    }
+  }
+  const pool = {
+    query: measure(database.pool),
+    async connect() {
+      const client = await database.pool.connect()
+      return { query: measure(client), release: discard => client.release(discard) }
+    },
+  }
+  const transfers = new transfersModule.PostgresProviderTransfers({
+    pool, collections: new library.PostgresCollectionTransferReader(pool), now: () => new Date(at),
+  })
+  async function measureDraft(size) {
+    calls = 0
+    const snapshot = await capture({ database, transfers }, Array.from({ length: size }, (_, n) => String(n)))
+    const recording = calls
+    const created = await transfers.applyImportPlanCommandV4(memberId, {
+      schemaVersion: 'import-plan-command.v4', kind: 'create', commandId: randomUUID(), planId: randomUUID(),
+      snapshotId: snapshot.snapshotId, expectedSnapshotVersion: snapshot.snapshotVersion,
+      mappings: [{ sourceListId, target: { kind: 'new', collectionId: randomUUID(), name: '일괄 저장' } }],
+    })
+    assert.equal(created.status, 'applied')
+    assert.equal(created.value.mappings[0].preview.items.length, size)
+    const measured = { recording, draft: calls - recording }
+    t.diagnostic('SQL calls for ' + size + ' items ' + JSON.stringify(measured))
+    return { measured, plan: created.value }
+  }
+  try {
+    const one = await measureDraft(1)
+    const batch = await measureDraft(500)
+    assert.deepEqual(batch.measured, one.measured)
+    const { app, run, approve, places } = setup(fixture)
+    try {
+      await approve(batch.plan)
+      assert.equal(await run(), 'completed')
+      const names = []
+      let cursor
+      do {
+        const page = await places.list({
+          memberId, collectionId: batch.plan.mappings[0].target.collectionId, cursor, limit: 50,
+        })
+        names.push(...page.items.map(item => item.name))
+        cursor = page.nextCursor
+      } while (cursor)
+      assert.deepEqual(names, Array.from({ length: 500 }, (_, n) => '별칭 ' + n))
+      await assertPrivate(database.pool)
+    } finally {
+      await app.close()
+    }
+  } finally {
     await fixture.close()
   }
 })

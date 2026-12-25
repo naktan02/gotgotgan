@@ -14,13 +14,22 @@ export type CollectionTransferSnapshot = Readonly<{
 export class PostgresCollectionTransferReader {
   constructor(private readonly pool: Pool) {}
 
-  async read(input: Readonly<{ memberId: string; collectionId: string }>) {
+  async readTarget(input: Readonly<{ memberId: string; collectionId: string }>) {
     const collection = await this.pool.query<{ revision: string }>(
       `SELECT revision::text FROM library.collections
        WHERE id = $1::uuid AND owner_membership_id = $2::uuid`,
       [input.collectionId, input.memberId],
     )
     if (collection.rows[0] === undefined) return undefined
+    return {
+      collectionId: input.collectionId,
+      collectionVersion: collectionVersion(input.collectionId, collection.rows[0].revision),
+    }
+  }
+
+  async read(input: Readonly<{ memberId: string; collectionId: string }>) {
+    const target = await this.readTarget(input)
+    if (!target) return undefined
     const items = await this.pool.query<{ canonical_place_id: string; position: number }>(
       `SELECT canonical_place_id, position
        FROM ${canonicalItemsSql}
@@ -29,8 +38,7 @@ export class PostgresCollectionTransferReader {
       [input.collectionId],
     )
     return {
-      collectionId: input.collectionId,
-      collectionVersion: collectionVersion(input.collectionId, collection.rows[0].revision),
+      ...target,
       items: items.rows.map((item) => ({
         placeId: item.canonical_place_id,
         sourcePosition: item.position,

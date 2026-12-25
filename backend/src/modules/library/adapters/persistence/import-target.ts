@@ -11,6 +11,7 @@ type TargetInput = Readonly<{
   target: { kind: 'new'; collectionId: string; name: string } |
     { kind: 'existing'; collectionId: string; expectedVersion: string }
   expectedBindingVersion?: string | undefined
+  requireObservedBinding?: boolean
 }>
 
 export const importBindingSql = `SELECT collection_id, import_source_id, binding_revision::text
@@ -36,7 +37,7 @@ export async function openImportTarget(client: PoolClient, input: TargetInput) {
   })
   if ((binding && binding.collection_id !== target.collectionId) ||
       (expectedBindingVersion !== undefined && (!binding || version(binding.binding_revision) !== expectedBindingVersion)) ||
-      (providerKey === 'naver' && binding && expectedBindingVersion === undefined)) {
+      (input.requireObservedBinding && binding && expectedBindingVersion === undefined)) {
     return { code: 'binding-version-conflict' } as const
   }
   const created = target.kind === 'new' && !binding

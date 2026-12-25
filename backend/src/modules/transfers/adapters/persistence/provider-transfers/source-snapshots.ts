@@ -1,3 +1,4 @@
+import { inTransaction } from '../../../../../platform/database/transaction.js'
 import { snapshotVersion } from '../../../application/identity.js'
 import { InvalidTransferCursorError } from '../../../domain/model.js'
 import type {
@@ -9,7 +10,7 @@ import {
   ProviderTransferContext,
   type ProviderKey,
 } from './provider-transfer-context.js'
-import { scheduleInitialProviderPlaceDetails } from '../source-snapshot-details/schedule-initial-details.js'
+import { checkSnapshotSize, insertSnapshotRows } from './snapshot-rows.js'
 import { readSnapshotLists } from './source-snapshot-projection.js'
 
 function encodeCursor(input: Readonly<{ capturedAt: string; snapshotId: string }>): string {
@@ -69,10 +70,7 @@ export class ProviderSourceSnapshots {
   }
 
   async record(input: SourceSnapshotCapture) {
-    if (input.lists.length > 50 || input.lists.some((list) => list.items.length > 500) ||
-      input.lists.reduce((count, list) => count + list.items.length, 0) > 10_000) {
-      throw new Error('source snapshot exceeds bounded projection limits')
-    }
+    checkSnapshotSize(input)
     const digest = this.context.fingerprint({
       connectionId: input.connectionId,
       providerKey: input.providerKey,
@@ -82,9 +80,7 @@ export class ProviderSourceSnapshots {
       capturedAt: input.capturedAt,
       lists: input.lists,
     })
-    const client = await this.context.pool.connect()
-    try {
-      await client.query('BEGIN')
+    const status = await inTransaction(this.context.pool, async client => {
       await client.query(
         "SELECT pg_advisory_xact_lock(hashtextextended('gotgotgan.snapshot.v2:' || $1, 0))",
         [input.snapshotId],
@@ -96,10 +92,7 @@ export class ProviderSourceSnapshots {
       )).rows[0]
       if (prior !== undefined) {
         if (prior.content_digest !== digest) throw new Error('source snapshot identity reused')
-        await client.query('COMMIT')
-        const snapshot = await this.get(input.ownerMemberId, input.snapshotId)
-        if (snapshot === undefined) throw new Error('source snapshot replay disappeared')
-        return { status: 'replayed' as const, snapshot }
+        return 'replayed' as const
       }
       const connection = (await client.query<{ provider_key: ProviderKey; state: string }>(
         `SELECT provider_key, state FROM transfers.provider_connections
@@ -121,45 +114,12 @@ export class ProviderSourceSnapshots {
           input.sourceRevision, input.provenance.acquisitionKind, input.provenance.parserVersion,
           digest, input.observedAt, input.capturedAt],
       )
-      for (const list of input.lists) {
-        await client.query(
-          `INSERT INTO transfers.source_snapshot_lists (
-             snapshot_id, source_list_id, observed_name, source_position
-           ) VALUES ($1::uuid,$2,$3,$4)`,
-          [input.snapshotId, list.sourceListId, list.observedName, list.sourcePosition],
-        )
-        for (const item of list.items) {
-          await client.query(
-            `INSERT INTO transfers.source_snapshot_items (
-               snapshot_id, source_list_id, source_item_id, provider_place_id,
-               observed_name, observed_address, observed_category, observed_location,
-               canonical_place_id, match_reason, source_position
-             ) VALUES ($1::uuid,$2,$3,$4,$5,$6,$7,
-               CASE WHEN $8::float8 IS NULL THEN NULL
-                 ELSE ST_SetSRID(ST_MakePoint($9::float8,$8::float8),4326) END,
-               $10::uuid,$11,$12)`,
-            [input.snapshotId, list.sourceListId, item.sourceItemId, item.providerPlaceId,
-              item.observedName, item.observedAddress, item.observedCategory,
-              item.observedLocation?.latitude ?? null, item.observedLocation?.longitude ?? null,
-              item.match.status === 'matched' ? item.match.placeId : null,
-              item.match.status === 'unresolved' ? item.match.reason : null,
-              item.sourcePosition],
-          )
-        }
-      }
-      await scheduleInitialProviderPlaceDetails(client, {
-        snapshotId: input.snapshotId,
-        providerKey: input.providerKey,
-        requestedAt: this.context.now().toISOString(),
-      })
-      await client.query('COMMIT')
-      const snapshot = await this.get(input.ownerMemberId, input.snapshotId)
-      if (snapshot === undefined) throw new Error('source snapshot did not persist')
-      return { status: 'applied' as const, snapshot }
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally { client.release() }
+      await insertSnapshotRows(client, input, this.context.now)
+      return 'applied' as const
+    })
+    const snapshot = await this.get(input.ownerMemberId, input.snapshotId)
+    if (!snapshot) throw new Error('source snapshot did not persist')
+    return { status, snapshot }
   }
 
   async list(input: Readonly<{
