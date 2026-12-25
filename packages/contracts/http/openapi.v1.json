@@ -37398,6 +37398,10 @@
                 ],
                 "additionalProperties": false
               },
+              "expectedPersonalPreviewVersion": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
               "kind": {
                 "type": "string",
                 "const": "approve"
@@ -37951,6 +37955,92 @@
                     "required": [
                       "version",
                       "changes"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "personalPreview": {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "newCount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "existingCount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "changedCount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "restoreCount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "duplicateCount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "conflictCount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "items": {
+                        "maxItems": 10000,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "sourceListId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 512
+                            },
+                            "sourceItemId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 512
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "new",
+                                "existing",
+                                "changed",
+                                "restore",
+                                "duplicate",
+                                "conflict"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "sourceListId",
+                            "sourceItemId",
+                            "status"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "newCount",
+                      "existingCount",
+                      "changedCount",
+                      "restoreCount",
+                      "duplicateCount",
+                      "conflictCount",
+                      "items"
                     ],
                     "additionalProperties": false
                   }
@@ -38534,6 +38624,92 @@
             "required": [
               "version",
               "changes"
+            ],
+            "additionalProperties": false
+          },
+          "personalPreview": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "newCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "existingCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "changedCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "restoreCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "duplicateCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "conflictCount": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "items": {
+                "maxItems": 10000,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sourceListId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "sourceItemId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "new",
+                        "existing",
+                        "changed",
+                        "restore",
+                        "duplicate",
+                        "conflict"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "sourceListId",
+                    "sourceItemId",
+                    "status"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "version",
+              "newCount",
+              "existingCount",
+              "changedCount",
+              "restoreCount",
+              "duplicateCount",
+              "conflictCount",
+              "items"
             ],
             "additionalProperties": false
           }

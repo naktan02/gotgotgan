@@ -66,6 +66,7 @@ function setup(fixture) {
   }, status, actor)
   const approve = (plan, status, actor) => command({
     kind: 'approve', planId: plan.planId, expectedPlanRevision: plan.planRevision,
+    ...(plan.personalPreview ? { expectedPersonalPreviewVersion: plan.personalPreview.version } : {}),
   }, status, actor)
   const query = (body, status = 200, actor) => post('/v1/library/personal-places/query',
     { schemaVersion: 'personal-place-query.v1', ...body }, status, actor)
@@ -101,6 +102,8 @@ test('V4 Naver approval and the real worker preserve a list across captures and 
       mappings: [{ sourceListId, target: { kind: 'new', collectionId, name: '위조' } }],
     }, 400)
     const initial = await draft(snapshot, collectionId)
+    assert.deepEqual(initial.personalPreview?.items.map(row => row.status),
+      ['new', 'new', 'new', 'duplicate', 'new'])
     await approve(initial, 404, 'b')
     assert.equal(await run(), 'idle')
     assert.equal(await places.list(scope), undefined)
@@ -109,6 +112,7 @@ test('V4 Naver approval and the real worker preserve a list across captures and 
       kind: 'decide-item', planId: initial.planId, expectedPlanRevision: initial.planRevision,
       sourceListId, sourceItemId: 'bookmark-4', decision: { kind: 'skip' },
     })
+    assert.deepEqual(selected.personalPreview?.items.map(row => row.status), ['new', 'new', 'new', 'duplicate'])
     await approve(initial, 409)
     await approve(selected)
     assert.equal(await run(), 'completed')
@@ -121,10 +125,16 @@ test('V4 Naver approval and the real worker preserve a list across captures and 
       expectedVersion: (await places.list(scope)).version, kind, placeIds,
     })
     const removed = first.items.map(item => item.id)
+    const stale = await draft(await capture(fixture, ids.slice(0, 2)))
+    assert.equal(stale.personalPreview.existingCount, 2)
     assert.equal((await change('remove', removed)).status, 'applied')
+    await approve(stale, 409)
     const repeat = await draft(await capture(fixture, ids.slice(0, 2)))
     assert.equal(repeat.mappings[0].target.kind, 'existing')
     assert.equal(repeat.mappings[0].target.collectionId, collectionId)
+    assert.equal(repeat.personalPreview.restoreCount, 2)
+    assert.equal(repeat.personalPreview.newCount, 0)
+    assert.equal(repeat.personalPreview.existingCount, 0)
     await approve(repeat)
     assert.equal(await run(), 'completed')
     assert.deepEqual((await places.list(scope)).items, [])
@@ -138,8 +148,9 @@ test('V4 Naver approval and the real worker preserve a list across captures and 
     assert.deepEqual((await query(review)).items.map(row => row.id), [removed[0]])
     assert.deepEqual((await query({ scope: 'recommendations', query: '별칭' })).items.map(row => row.id), [removed[1]])
     const reassigned = await draft(await capture(fixture, ['different-place', 'known']))
-    await approve(reassigned)
-    assert.equal(await run(), 'blocked')
+    assert.deepEqual(reassigned.personalPreview.items.map(row => row.status), ['conflict', 'existing'])
+    await approve(reassigned, 422)
+    assert.equal(await run(), 'idle')
     assert.equal((await query({ scope: 'history', query: 'different-place' })).items.length, 0)
     assert.equal((await places.list(scope)).items[0].id, removed[1])
     const theirs = await draft(await capture(fixture, ids.slice(0, 2), otherMemberId), randomUUID(), 201, 'b')
@@ -424,7 +435,7 @@ test('re-import compares each field including omitted text and requires a comple
   const collectionId = randomUUID()
   async function stage(item, id = 'list') {
     const batch = { schemaVersion: 'personal-import.v1', commandId: randomUUID(), providerKey: 'naver',
-      lists: [{ listId: id, name: '저장', bookmarks: [item] }] }
+      lists: [{ listId: id, name: '저장', bookmarks: Array.isArray(item) ? item : [item] }] }
     const { snapshots: [snapshot] } = await post('/v1/transfers/personal-imports', batch, 201)
     return command({ kind: 'create', planId: randomUUID(), snapshotId: snapshot.snapshotId,
       expectedSnapshotVersion: snapshot.snapshotVersion,
@@ -436,9 +447,13 @@ test('re-import compares each field including omitted text and requires a comple
   const initial = await stage(original)
   assert.equal(initial.review, undefined)
   await saved(initial)
-  assert.equal((await stage(original)).review, undefined)
+  const unchanged = await stage(original)
+  assert.equal(unchanged.review, undefined)
+  assert.equal(unchanged.personalPreview.existingCount, 1)
   const next = { bookmarkId: 'place', providerPlaceId: '42', name: '새 가게', note: '변경' }
   const preview = await stage(next)
+  assert.equal(preview.personalPreview.changedCount, 1, 'three field changes belong to one place')
+  assert.equal(preview.personalPreview.existingCount, 0)
   assert.deepEqual(preview.review?.changes.map(c => [c.field, c.before, c.after]),
     [['name', '가게', '새 가게'], ['note', '이전', '변경'], ['comment', '한정', null]])
   const pick = (plan, choices, version = plan.review.version, status = 201, actor) =>
@@ -448,6 +463,9 @@ test('re-import compares each field including omitted text and requires a comple
   await pick(preview, ['overwrite'], undefined, 422)
   const decisions = ['overwrite', 'ignore', 'overwrite']
   await pick(preview, decisions, '0'.repeat(64), 409)
+  await command({ kind: 'approve', planId: preview.planId, expectedPlanRevision: preview.planRevision,
+    expectedPersonalPreviewVersion: unchanged.personalPreview.version,
+    review: { version: preview.review.version, choices: decisions } }, 409)
   await pick(preview, decisions, undefined, 404, 'b')
   assert.equal(await run(), 'idle')
   assert.equal((await current()).name, '가게')
@@ -477,5 +495,28 @@ test('re-import compares each field including omitted text and requires a comple
   await pick(only, ['overwrite'])
   assert.equal(await run(), 'completed')
   assert.equal((await current()).importedNotes, undefined)
+  const extra = [
+    { bookmarkId: 'stay', providerPlaceId: '43', name: '유지' },
+    { bookmarkId: 'remove', providerPlaceId: '44', name: '제외' },
+  ]
+  await saved(await stage(extra))
+  let collection = await places.list({ memberId, collectionId })
+  const excluded = collection.items.find(item => item.name === '제외').id
+  await places.change({ kind: 'remove', context: { memberId, operationId: randomUUID(), occurredAt: at },
+    collectionId, expectedVersion: collection.version, placeIds: [excluded] })
+  const mixed = await stage([{ ...next, note: '새 메모' }, ...extra,
+    { bookmarkId: 'new', providerPlaceId: '45', name: '처음' },
+    { bookmarkId: 'duplicate', providerPlaceId: '45', name: '처음' }])
+  const { personalPreview } = mixed
+  assert.deepEqual(personalPreview.items.map(row => row.status), ['changed', 'existing', 'restore', 'new', 'duplicate'])
+  assert.deepEqual([personalPreview.newCount, personalPreview.existingCount, personalPreview.changedCount,
+    personalPreview.restoreCount, personalPreview.duplicateCount], [1, 1, 1, 1, 1])
+  await pick(mixed, ['overwrite'])
+  assert.equal(await run(), 'completed')
+  collection = await places.list({ memberId, collectionId })
+  assert.deepEqual(collection.items.map(i => i.name).sort(), ['새 가게', '유지', '처음'])
+  assert.equal(collection.items.find(i => i.name === '새 가게').importedNotes[0].text, '새 메모')
+  const { items: candidates } = await query({ scope: 'review', collectionId, importPlanId: mixed.planId })
+  assert.deepEqual(candidates.map(i => i.id), [excluded])
   await assertPrivate(fixture.database.pool)
 })

@@ -54,8 +54,8 @@ export async function importPersonal(repositoryRoot: string, signal: AbortSignal
   const ask = async (prompt: string) => (await terminal.question(prompt + ' [y/N] ', { signal })).trim() === 'y'
   try {
     if (!await ask(`목록 ${input.lists.length}개와 개인 메모·댓글을 ${origin}에 보내 미리보기를 만들까요?`)) return
-    await submitLists(input, send, ({ lists, items, existing, overwrite, remove }) =>
-      ask(`목록 ${lists}개 중 기존 ${existing}개, 장소 항목 ${items}개. 변경 ${overwrite}건(삭제 ${remove}건 포함)을 반영해 저장할까요?`),
+    await submitLists(input, send, ({ lists, added, existing, changed, restore, duplicates, overwrite, remove }) =>
+      ask(`목록 ${lists}개 · 신규 ${added}곳 · 기존 ${existing}곳 · 변경 ${changed}곳 · 복원 후보 ${restore}곳(제외 유지) · 중복 항목 ${duplicates}건. 선택한 변경 ${overwrite}건(삭제 ${remove}건 포함)을 반영해 저장할까요?`),
     id => process.stdout.write(`저장 작업 접수 ${id}\n`),
     changes => {
       if (!process.stdout.isTTY) throw new Error('Member import needs review')

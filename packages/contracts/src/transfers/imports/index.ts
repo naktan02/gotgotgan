@@ -400,6 +400,21 @@ const personalReviewSchema = z.object({
 export type PersonalReview = z.infer<typeof personalReviewSchema>
 export type ReviewChoice = z.infer<typeof reviewChoice>
 
+const personalMembershipPreviewSchema = z.object({
+  version: reviewVersion,
+  newCount: z.number().int().nonnegative(),
+  existingCount: z.number().int().nonnegative(),
+  changedCount: z.number().int().nonnegative(),
+  restoreCount: z.number().int().nonnegative(),
+  duplicateCount: z.number().int().nonnegative(),
+  conflictCount: z.number().int().nonnegative(),
+  items: z.array(z.object({
+    sourceListId: z.string().min(1).max(512),
+    sourceItemId: z.string().min(1).max(512),
+    status: z.enum(['new', 'existing', 'changed', 'restore', 'duplicate', 'conflict']),
+  }).strict()).max(maximumImportItems),
+}).strict()
+
 const importPlanCommandBaseV4 = z.object({
   schemaVersion: z.literal('import-plan-command.v4'),
   commandId: uuidSchema,
@@ -436,6 +451,7 @@ export const importPlanCommandRequestV4Schema = z.discriminatedUnion('kind', [
     review: z.object({
       version: reviewVersion, choices: z.array(reviewChoice).min(1).max(maximumImportItems * 3),
     }).strict().optional(),
+    expectedPersonalPreviewVersion: reviewVersion.optional(),
     kind: z.literal('approve'),
     planId: uuidSchema,
     expectedPlanRevision: revisionSchema,
@@ -449,6 +465,7 @@ export const importPlanV4Schema = importPlanV3Schema.omit({
   schemaVersion: z.literal('import-plan.v4'),
   source: importSourceV1Schema,
   review: personalReviewSchema.optional(),
+  personalPreview: personalMembershipPreviewSchema.optional(),
 }).strict()
 
 export const importPlanIdentifierParamsV4Schema = z.object({ planId: uuidSchema }).strict()

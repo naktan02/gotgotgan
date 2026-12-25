@@ -39,11 +39,16 @@ export type ConnectionRow = Readonly<{
   updated_at: Date
 }>
 
+export type PersonalImportState = {
+  list: string; bookmark: string; name: string | null; note: string | null; comment: string | null
+  membership: 'new' | 'existing' | 'restore'; binding: 'new' | 'matched' | 'conflict'
+}
+
 type ImportCollections = CollectionTransferReader & {
-  readImportedContent?: (client: Pick<PoolClient, 'query'>, input: {
+  readPersonalImportState?: (client: Pick<PoolClient, 'query'>, input: {
     memberId: string; providerKey: string; importSourceId: string; method: string | null
     items: { list: string; bookmark: string; external: string; collection: string }[]
-  }) => Promise<{ list: string; bookmark: string; name: string | null; note: string | null; comment: string | null }[]>
+  }) => Promise<PersonalImportState[]>
 }
 
 export type ProviderTransferOptions = Readonly<{

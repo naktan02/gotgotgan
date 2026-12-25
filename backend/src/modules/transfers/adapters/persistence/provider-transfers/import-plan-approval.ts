@@ -121,9 +121,17 @@ export class ImportPlanApproval {
       if (plan.unresolved > 0) return this.reject(
         client, command, memberId, kind, fingerprint, 'not-approvable', at,
       )
-      if (command.schemaVersion === 'import-plan-command.v4' && (plan.has_existing || command.review)) {
+      if (command.schemaVersion === 'import-plan-command.v4' &&
+          (plan.has_existing || command.review || command.expectedPersonalPreviewVersion)) {
         const draft = await this.projection.getWithClientV4(client, memberId, command.planId)
         if (!draft) throw new Error('Import plan unavailable')
+        if (command.expectedPersonalPreviewVersion &&
+            command.expectedPersonalPreviewVersion !== draft.personalPreview?.version) {
+          return this.reject(client, command, memberId, kind, fingerprint, 'revision-conflict', at)
+        }
+        if (!draft.approval.eligible) {
+          return this.reject(client, command, memberId, kind, fingerprint, 'not-approvable', at)
+        }
         const rejection = await acceptReview(client, draft, command.review)
         if (rejection) return this.reject(client, command, memberId, kind, fingerprint, rejection, at)
       }

@@ -11,8 +11,13 @@ export type DisplayChange = Pick<PersonalReview['changes'][number], 'field' | 'b
 
 type Submit = (path: '/v1/transfers/personal-imports' | '/v4/transfers/import-plan-commands', input: unknown) => Promise<unknown>
 
+type ImportSummary = {
+  lists: number; added: number; existing: number; changed: number; restore: number
+  duplicates: number; overwrite: number; remove: number
+}
+
 export async function submitLists(input: PersonalImportV1, send: Submit,
-  confirm: (summary: { lists: number; items: number; existing: number; overwrite: number; remove: number }) => Promise<boolean>,
+  confirm: (summary: ImportSummary) => Promise<boolean>,
   queued: (planId: string) => void,
   choose?: (changes: readonly DisplayChange[]) => Promise<ReviewChoice[] | undefined>,
 ) {
@@ -26,6 +31,9 @@ export async function submitLists(input: PersonalImportV1, send: Submit,
     return result.plan
   }
   const drafts = []
+  const summary: ImportSummary = {
+    lists: 0, added: 0, existing: 0, changed: 0, restore: 0, duplicates: 0, overwrite: 0, remove: 0,
+  }
   for (const snapshot of capture.snapshots) {
     const plan = await command({
       kind: 'create', planId: randomUUID(), snapshotId: snapshot.snapshotId,
@@ -33,18 +41,24 @@ export async function submitLists(input: PersonalImportV1, send: Submit,
       mappings: snapshot.lists.map(list => ({ sourceListId: list.sourceListId,
         target: { kind: 'new', collectionId: randomUUID(), name: list.name } })),
     })
-    if (!plan.approval.eligible || plan.snapshotId !== snapshot.snapshotId ||
+    const preview = plan.personalPreview
+    if (!preview || !plan.approval.eligible || plan.snapshotId !== snapshot.snapshotId ||
       plan.mappings.length !== snapshot.lists.length || plan.mappings.some(m =>
         m.preview.unresolvedCount || m.preview.skippedCount ||
         m.itemCount !== snapshot.lists.find(l => l.sourceListId === m.sourceListId)?.itemCount)) {
       throw new Error('Member import needs review')
     }
-    drafts.push(plan)
+    drafts.push({ plan, preview })
+    summary.lists += plan.mappings.length
+    summary.added += preview.newCount
+    summary.existing += preview.existingCount
+    summary.changed += preview.changedCount
+    summary.restore += preview.restoreCount
+    summary.duplicates += preview.duplicateCount
   }
-  const lists = drafts.flatMap(draft => draft.mappings)
   // Resolve all conflicts before submitting any of the plan approvals.
   const pending: DisplayChange[] = []
-  for (const draft of drafts) {
+  for (const { plan: draft } of drafts) {
     if (!draft.review) continue
     const sources = new Map(draft.mappings.map(m => [m.sourceListId, {
       name: m.observedName, items: new Map(m.preview.items.map(i => [i.sourceItemId, i.observedName])),
@@ -60,14 +74,17 @@ export async function submitLists(input: PersonalImportV1, send: Submit,
   const choices = pending.length ? await choose!(pending) : []
   if (!choices) return
   if (choices.length !== pending.length) throw new Error('Incomplete decisions')
-  const overwrite = pending.filter((_, index) => choices[index] === 'overwrite')
-  if (!(await confirm({ lists: lists.length, items: lists.reduce((s, l) => s + l.itemCount, 0),
-    existing: lists.filter(l => l.target.kind === 'existing').length,
-    overwrite: overwrite.length, remove: overwrite.filter(c => c.after === null).length }))) return
+  for (const [index, change] of pending.entries()) {
+    if (choices[index] !== 'overwrite') continue
+    summary.overwrite++
+    if (change.after === null) summary.remove++
+  }
+  if (!await confirm(summary)) return
   let offset = 0
-  for (const draft of drafts) {
+  for (const { plan: draft, preview } of drafts) {
     const end = offset + (draft.review?.changes.length ?? 0)
     const plan = await command({ kind: 'approve', planId: draft.planId, expectedPlanRevision: draft.planRevision,
+      expectedPersonalPreviewVersion: preview.version,
       ...(draft.review ? { review: { version: draft.review.version, choices: choices.slice(offset, end) } } : {}),
     })
     offset = end

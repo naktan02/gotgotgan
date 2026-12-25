@@ -14,13 +14,13 @@ sequenceDiagram
   participant T as 전송 API
   participant D as PostgreSQL
   B->>T: POST /v4/transfers/import-plan-commands · create
-  T->>D: 원본 버전과 선택한 목록 대조
+  T->>D: 원본 버전과 개인 목록의 소속·제외 기록 대조
   D-->>T: 계획과 개정 번호
-  T-->>B: 미리보기와 변경 내역
+  T-->>B: personalPreview와 변경 내역
   opt 바뀐 내용이 있음
     B->>B: 변경별 덮어쓰기 또는 무시 선택 필요
   end
-  B->>T: approve · 계획 버전과 변경 선택
+  B->>T: approve · 계획과 개인 미리보기 버전 · 변경 선택
   alt 승인 가능
     T->>D: 승인한 근거와 작업 기록
     T-->>B: accepted와 계획 상태
@@ -35,12 +35,14 @@ sequenceDiagram
 공유 링크 결과의 `itemCount`, 원본과 승인 초안의 목록별 `items`는 최대 2,000건이다.
 `partial`이면 [완전히 수집한 목록](../operations/worker-runtime.md#웹-목록-수집)만 검토한다.
 
-네이버 원본 목록이 이전에 연결됐다면 초안의 `target`에 실제 대상 목록과 버전을 돌려준다.
+네이버·Google 원본 목록이 이전에 연결됐다면 초안의 `target`에 실제 대상 목록과 버전을 돌려준다.
+개인 가져오기 초안의 `personalPreview`에 [장소별 구분과 집계](../domain/personal-library.md#다시-가져온-내용이-다르면)를 담는다. 기존 `mappings[].preview`는 원본 행과 그 처리 상태를 담는다.
 [변경 비교](../../backend/src/modules/transfers/adapters/persistence/provider-transfers/personal-review.ts)가 필요한 초안에는 `review.version`과 순서가 고정된 `review.changes`가 있다.
 각 항목의 `before`와 `after`는 장소명·메모·댓글 중 한 값이다. `null`은 값 없음이다.
 
 | 승인 요청 | 처리 |
 |---|---|
+| `expectedPersonalPreviewVersion` 전달 | 소속·제외·내용을 다시 대조한다. 본 미리보기보다 바뀐 상태는 409로 거절한다 |
 | 변경이 있음 | `approve`에 `review.version`과 같은 순서의 `review.choices`를 보낸다. 각 선택은 `overwrite` 또는 `ignore`다 |
 | 선택 생략·개수 불일치 | 422로 거절한다. 변경된 값은 클라이언트가 쓸 수 없다 |
 | 계획 또는 비교 버전 불일치 | 409로 거절한다. 초안을 다시 읽고 선택해야 한다 |

@@ -1,6 +1,6 @@
 import type { Pool } from 'pg'
 
-import { readImportedContent } from './personal-places/import-review.js'
+import { readPersonalImportState } from './personal-places/import-review.js'
 import { importBindingSql, type BindingRow } from './import-target.js'
 import { canonicalItemsSql } from './canonical-items.js'
 import { collectionVersion, importBindingVersion } from '../../application/collection-version.js'
@@ -15,7 +15,7 @@ export type CollectionTransferSnapshot = Readonly<{
 export class PostgresCollectionTransferReader {
   constructor(private readonly pool: Pool) {}
 
-  readonly readImportedContent = readImportedContent
+  readonly readPersonalImportState = readPersonalImportState
 
   async readPersonal(input: Readonly<{ memberId: string; collectionId: string }>) {
     const { rows } = await this.pool.query<{

@@ -1,4 +1,4 @@
-import { personalReview } from './personal-review.js'
+import { projectPersonalPreview } from './personal-review.js'
 import type { OneShotMethod, OneShotBasis } from '../../../domain/model.js'
 import type { PoolClient } from 'pg'
 
@@ -280,8 +280,9 @@ export class ImportPlanProjection {
     }
     if (contractMajor === 4) {
       const result: ImportPlanV4 = { schemaVersion: 'import-plan.v4', ...value, source: projectImportSource(plan) }
-      const review = await personalReview(client, this.context, memberId, result, items)
-      return review ? { ...result, review } : result
+      const preview = await projectPersonalPreview(client, this.context, memberId, result, items)
+      return { ...result, ...preview, approval: preview.personalPreview?.conflictCount
+        ? { eligible: false, reason: 'unresolved-places' } : result.approval }
     }
     if (plan.connection_id === null) throw new Error('connected import plan lost its connection')
     if (contractMajor === 3) {

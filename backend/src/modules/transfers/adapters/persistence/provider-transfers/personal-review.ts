@@ -1,8 +1,9 @@
 import type { PoolClient } from 'pg'
 
 import { transferFingerprint } from '../../../application/identity.js'
+import { savesPersonalPlaces } from '../../../application/import-materialization/destination.js'
 import type { ImportPlanV4, ImportPlanCommandRequestV4 } from '../../../domain/model.js'
-import type { ProviderTransferContext } from './provider-transfer-context.js'
+import type { PersonalImportState, ProviderTransferContext } from './provider-transfer-context.js'
 
 type Item = {
   source_list_id: string; source_item_id: string; provider_place_id: string | null
@@ -11,41 +12,75 @@ type Item = {
 const key = (list: string, bookmark: string) => JSON.stringify([list, bookmark])
 type Approve = Extract<ImportPlanCommandRequestV4, { kind: 'approve' }>
 
-export async function personalReview(
+type Preview = NonNullable<ImportPlanV4['personalPreview']>
+type PreviewItem = Preview['items'][number]
+type Changes = NonNullable<ImportPlanV4['review']>['changes']
+type DraftPreview = Pick<ImportPlanV4, 'personalPreview' | 'review'>
+
+export async function projectPersonalPreview(
   client: Pick<PoolClient, 'query'>, context: ProviderTransferContext,
   memberId: string, plan: ImportPlanV4, rows: Item[],
-): Promise<ImportPlanV4['review']> {
-  if (plan.state !== 'draft' || !['naver', 'google'].includes(plan.providerKey)) return
-  const targets = new Map(plan.mappings.flatMap(m => m.target.kind === 'existing'
-    ? [[m.sourceListId, m.target.collectionId] as const] : []))
+): Promise<DraftPreview> {
+  if (plan.state !== 'draft' || !savesPersonalPlaces(plan.providerKey)) return {}
+  const targets = new Map(plan.mappings.map(m => [m.sourceListId, m.target]))
   const items = rows.flatMap(row => {
-    const collection = targets.get(row.source_list_id)
-    if (!collection || !row.provider_place_id || row.preview_status === 'skipped') return []
-    return [{ list: row.source_list_id, bookmark: row.source_item_id, collection, external: row.provider_place_id }]
+    if (!row.provider_place_id || row.preview_status === 'skipped' || row.preview_status === 'unresolved') return []
+    const target = targets.get(row.source_list_id)!
+    return [{ list: row.source_list_id, bookmark: row.source_item_id, collection: target.collectionId,
+      external: row.provider_place_id, existingTarget: target.kind === 'existing', row }]
   })
-  if (!items.length) return
-  const read = context.collections.readImportedContent
-  if (!read) throw new Error('Member review unavailable')
-  const previous = await read(client, {
-    memberId, providerKey: plan.providerKey, importSourceId: plan.source.importSourceId,
-    method: plan.source.kind === 'one-shot' ? plan.source.acquisitionMethod : null, items,
-  })
-  const prior = new Map(previous.map(row => [key(row.list, row.bookmark), row]))
-  const changes: NonNullable<ImportPlanV4['review']>['changes'] = []
-  for (const row of rows) {
-    const { source_list_id: sourceListId, source_item_id: sourceItemId } = row
-    const saved = prior.get(key(sourceListId, sourceItemId))
-    if (!saved) continue
-    for (const field of ['name', 'note', 'comment'] as const) {
-      const before = saved[field]
-      const after = field === 'name' ? Array.from(row.observed_name.trim()).slice(0, 200).join('')
-        : row.private_notes?.[field] ?? null
-      if (before !== after) changes.push({ sourceListId, sourceItemId, field, before, after })
-    }
+  const existing = items.filter(item => item.existingTarget)
+    .map(({ list, bookmark, collection, external }) => ({ list, bookmark, collection, external }))
+  const previous = new Map<string, PersonalImportState>()
+  if (existing.length) {
+    const read = context.collections.readPersonalImportState
+    if (!read) throw new Error('Member review unavailable')
+    const saved = await read(client, {
+      memberId, providerKey: plan.providerKey, importSourceId: plan.source.importSourceId,
+      method: plan.source.kind === 'one-shot' ? plan.source.acquisitionMethod : null, items: existing,
+    })
+    for (const item of saved) previous.set(key(item.list, item.bookmark), item)
   }
-  if (!changes.length) return
-  const version = transferFingerprint([memberId, plan.planId, plan.planRevision, plan.snapshotVersion, changes])
-  return { version, changes }
+  const representatives = new Map<string, PreviewItem>()
+  const changes: Changes = []
+  const previewItems: PreviewItem[] = []
+  for (const { list: sourceListId, bookmark: sourceItemId, collection, external, existingTarget, row } of items) {
+    const saved = previous.get(key(sourceListId, sourceItemId))
+    const previewItem: PreviewItem = { sourceListId, sourceItemId, status: saved?.membership ?? 'new' }
+    previewItems.push(previewItem)
+    if (saved?.binding === 'conflict' || (existingTarget && !saved)) {
+      previewItem.status = 'conflict'
+      continue
+    }
+    const priorCount = changes.length
+    if (saved?.binding === 'matched') {
+      for (const field of ['name', 'note', 'comment'] as const) {
+        const before = saved[field]
+        const after = field === 'name' ? Array.from(row.observed_name.trim()).slice(0, 200).join('')
+          : row.private_notes?.[field] ?? null
+        if (before !== after) changes.push({ sourceListId, sourceItemId, field, before, after })
+      }
+    }
+    const destination = key(collection, external)
+    const representative = representatives.get(destination) ?? previewItem
+    representatives.set(destination, representative)
+    if (representative.status === 'existing' && changes.length > priorCount) {
+      representative.status = 'changed'
+    }
+    if (representative !== previewItem) previewItem.status = 'duplicate'
+  }
+  const counts = { new: 0, existing: 0, changed: 0, restore: 0, duplicate: 0, conflict: 0 }
+  for (const item of previewItems) counts[item.status]++
+  const revision = [memberId, plan.planId, plan.planRevision, plan.snapshotVersion]
+  return {
+    personalPreview: {
+      version: transferFingerprint([...revision, previewItems, changes]),
+      newCount: counts.new, existingCount: counts.existing, changedCount: counts.changed,
+      restoreCount: counts.restore, duplicateCount: counts.duplicate, conflictCount: counts.conflict,
+      items: previewItems,
+    },
+    ...(changes.length ? { review: { version: transferFingerprint([...revision, changes]), changes } } : {}),
+  }
 }
 
 // Decisions refer only to a server-computed ordered diff. Never accept replacement text from the client.

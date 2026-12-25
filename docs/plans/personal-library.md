@@ -45,7 +45,7 @@ flowchart TD
 - [x] [회원 PC 일회성 수집](../../apps/member-connector/README.md#회원-pc에서-한-번-가져오기)과 승인 후 개인 저장을 모의 응답과 임시 DB로 확인했다.
 - [ ] [네이버 실사용](../integrations/saved-place-web-import-feasibility.md#네이버에서-지금-가능한-범위)은 허용 범위가 확인되면 [수집 작업자](../operations/worker-runtime.md#웹-목록-수집)와 API를 함께 띄워 실제 링크의 전체 수·순서·개인 저장 결과를 대조한다.
 - [x] [재가져오기 변경 선택](../domain/personal-library.md#다시-가져온-내용이-다르면)을 회원 PC와 서버에서 검사한다. 웹에서 변경·복원 후보를 선택하는 화면은 보류한다.
-- [ ] [승인 전 미리보기](../../backend/src/modules/transfers/adapters/persistence/provider-transfers/import-plan-drafts.ts)에서 신규·유지·복원 후보를 구분한다. 재가져오기 후 실제 수와 비교한다.
+- [x] [승인 전 미리보기](../domain/personal-library.md#다시-가져온-내용이-다르면)의 신규·기존·변경·복원 후보를 실제 저장과 대조했다.
 - [ ] [네이버 내보내기](../integrations/saved-place-web-import-feasibility.md#어떻게-내보내는가)는 개인 전용 목록에서 허용된 장소 링크만 내보내고 링크 열기와 외부 저장 확인을 분리한다.
 - [x] [Google 목록과 댓글](../integrations/saved-place-web-import-feasibility.md#google-목록은-파일로-먼저-받는다)은 합성 파일과 DB로 검증했다. [링크와 CSV](../../backend/src/modules/transfers/tests/google-maps.test.ts)는 크기와 누락을 검사한다.
 - [ ] [Google 파일](../integrations/saved-place-web-import-feasibility.md#google-목록은-파일로-먼저-받는다)은 한국어 표본으로 중복·누락·재가져오기를 검증한다. 내보낸 링크를 열어 실제 지점과 사용자의 최종 저장 결과를 대조한다.
