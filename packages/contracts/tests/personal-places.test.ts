@@ -31,6 +31,8 @@ test('review and restore accept a bounded unique selection with no actor overrid
     expect(personalPlaceCommandSchema.safeParse({ ...restore, ...extra }).success).toBe(false)
   }
   expect(personalPlaceQuerySchema.safeParse({ ...query, reviewIds: [id], limit: 50 }).success).toBe(true)
+  expect(personalPlaceQuerySchema.safeParse({ ...query, importPlanId: id }).success).toBe(true)
+  expect(personalPlaceQuerySchema.safeParse({ ...query, scope: 'list', importPlanId: id }).success).toBe(false)
   for (const extra of [{ limit: 51 }, { limit: 0 }, { reviewIds: [] }, { memberId: id },
     { scope: 'history' }, { scope: 'list', reviewIds: [id] }, { query: 'a' }]) {
     expect(personalPlaceQuerySchema.safeParse({ ...query, ...extra }).success).toBe(false)

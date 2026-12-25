@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 
+import { importBindingSql, type BindingRow } from './import-target.js'
 import { canonicalItemsSql } from './canonical-items.js'
 import { collectionVersion, importBindingVersion } from '../../application/collection-version.js'
 
@@ -38,20 +39,16 @@ export class PostgresCollectionTransferReader {
   }
 
   async readImportBinding(input: Readonly<{
-    memberId: string; providerKey: string; importSourceId: string; sourceListId: string
+    memberId: string; providerKey: string; importSourceId: string; sourceListId: string; oneShotMethod?: string
   }>) {
-    const row = (await this.pool.query<{ collection_id: string; binding_revision: string }>(
-      `SELECT collection_id, binding_revision::text
-       FROM library.import_source_list_bindings
-       WHERE owner_membership_id = $1::uuid AND provider_key = $2
-         AND import_source_id = $3::uuid AND source_list_id = $4`,
-      [input.memberId, input.providerKey, input.importSourceId, input.sourceListId],
+    const row = (await this.pool.query<BindingRow>(importBindingSql,
+      [input.memberId, input.providerKey, input.importSourceId, input.sourceListId, input.oneShotMethod ?? null],
     )).rows[0]
     return row === undefined ? undefined : {
       collectionId: row.collection_id,
       bindingVersion: importBindingVersion({
         providerKey: input.providerKey,
-        importSourceId: input.importSourceId,
+        importSourceId: row.import_source_id,
         sourceListId: input.sourceListId,
         revision: row.binding_revision,
       }),

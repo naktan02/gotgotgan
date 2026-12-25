@@ -44,6 +44,7 @@ export interface PersonalPlaces {
   change(input: PersonalPlaceChange): Promise<LibraryWriteResult<PersonalPlaceReceipt>>
   list(input: PageRequest & Readonly<{
     collectionId: string
+    importPlanId?: string
     reviewIds?: 'all' | readonly string[]
   }>): Promise<(PersonalPage & Readonly<{ version: OpaqueVersion }>) | undefined>
   search(input: PageRequest & Readonly<{

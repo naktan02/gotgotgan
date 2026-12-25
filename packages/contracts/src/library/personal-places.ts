@@ -18,7 +18,8 @@ const searchScopes = z.enum(['history', 'recommendations'])
 export const personalPlaceQuerySchema = z.discriminatedUnion('scope', [
   z.object({ ...pageRequest, scope: z.literal('list'), collectionId: placeId }).strict(),
   z.object({
-    ...pageRequest, scope: z.literal('review'), collectionId: placeId, reviewIds: selection.optional(),
+    ...pageRequest, scope: z.literal('review'), collectionId: placeId,
+    reviewIds: selection.optional(), importPlanId: placeId.optional(),
   }).strict(),
   z.object({ ...pageRequest, scope: searchScopes, query: librarySearchTextSchema.refine(validText).optional() }).strict(),
 ])

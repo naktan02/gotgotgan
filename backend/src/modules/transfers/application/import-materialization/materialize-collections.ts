@@ -1,3 +1,4 @@
+import { savesPersonalPlaces } from './destination.js'
 import type { ImportedCollectionMaterializerPort } from '../../domain/model.js'
 import {
   ImportMaterializationLeaseLostError,
@@ -11,6 +12,7 @@ export type MappingRow = Readonly<{
   observed_name: string
   source_position: number
   provider_key: string
+  acquisition_method: 'remote-browser' | 'shared-link' | null
   import_source_id: string
   import_source_kind: 'verified-connection' | 'one-shot'
   connection_id: string | null
@@ -33,6 +35,9 @@ export type MappingItem = Readonly<{
 
 export interface MappingStore {
   mappings(operation: ClaimedImportOperation): Promise<readonly MappingRow[]>
+  applyPersonal(operation: ClaimedImportOperation, mapping: MappingRow, version?: string): Promise<
+    { version: string } | { code: string } | 'cancelled'
+  >
   items(operation: ClaimedImportOperation, mapping: MappingRow): Promise<readonly MappingItem[]>
   markApplied(operation: ClaimedImportOperation, mapping: MappingRow, version: string): Promise<boolean>
   complete(operation: ClaimedImportOperation): Promise<'completed' | 'cancelled'>
@@ -57,6 +62,13 @@ export class MaterializeCollections {
       if (mapping.materialization_state === 'applied') {
         if (mapping.collection_version === null) throw new Error('import-invariant-violated')
         versions.set(mapping.target_collection_id, mapping.collection_version)
+        continue
+      }
+      if (savesPersonalPlaces(mapping.provider_key)) {
+        const saved = await this.store.applyPersonal(operation, mapping, versions.get(mapping.target_collection_id))
+        if (saved === 'cancelled') return saved
+        if ('code' in saved) return this.store.block(operation, mapping, saved.code)
+        versions.set(mapping.target_collection_id, saved.version)
         continue
       }
       if (await this.sourcePlaces.resolveMapping(

@@ -18,10 +18,7 @@ test('one-shot multi-list snapshot reaches private Collections without a connect
   const snapshotId = id(801)
   const planId = id(802)
   const collectionIds = [id(803), id(804)]
-  const placeIds = new Map([
-    ['naver-shared-place-a', id(805)],
-    ['naver-shared-place-b', id(806)],
-  ])
+  const placeIds = ['naver-shared-place-a', 'naver-shared-place-b']
   try {
     await database.pool.query(
       `INSERT INTO transfers.import_sources (
@@ -46,7 +43,7 @@ test('one-shot multi-list snapshot reaches private Collections without a connect
       provenance: { acquisitionKind: 'structured-web', parserVersion: 'naver-shared-list.v1' },
       observedAt: at,
       capturedAt: at,
-      lists: [...placeIds].map(([providerPlaceId], sourcePosition) => ({
+      lists: placeIds.map((providerPlaceId, sourcePosition) => ({
         sourceListId: `shared-list-${sourcePosition + 1}`,
         observedName: `공유 목록 ${sourcePosition + 1}`,
         sourcePosition,
@@ -151,17 +148,9 @@ test('one-shot multi-list snapshot reaches private Collections without a connect
       { materialize: (input) => materializer.materialize(
         library.normalizeImportedCollectionMaterialization(input),
       ) },
-      { async materialize(input) {
-        const placeId = placeIds.get(input.providerPlaceId)
-        assert.ok(placeId)
-        assert.ok(input.snapshotEvidence)
-        await database.pool.query(
-          'INSERT INTO places.canonical_places (id) VALUES ($1::uuid) ON CONFLICT DO NOTHING',
-          [placeId],
-        )
-        return { placeId }
-      } },
+      { async materialize() { throw new Error('Naver must not call canonical resolution') } },
       {
+        writePersonal: library.writePersonalImport,
         workerId: 'one-shot-import-worker',
         now: () => new Date(at),
         leaseMilliseconds: 30_000,
@@ -184,16 +173,18 @@ test('one-shot multi-list snapshot reaches private Collections without a connect
       { id: collectionIds[0], name: '공유 목록 1', visibility: 'private' },
       { id: collectionIds[1], name: '공유 목록 2', visibility: 'private' },
     ])
+    const personal = new library.PostgresPersonalPlaces(database.pool)
+    const lists = await Promise.all(collectionIds.map(collectionId => personal.list({ memberId, collectionId })))
+    assert.deepEqual(lists.flatMap(list => list.items.map(item => [item.name, item.canonicalPlaceId])),
+      [['공유 장소 1', null], ['공유 장소 2', null]])
+    assert.equal(await detailCount(), 0)
     assert.deepEqual((await database.pool.query(
-      `SELECT DISTINCT import_source_id, import_source_kind, source_connection_reference
-       FROM library.collection_place_import_provenance
-       WHERE import_source_id = $1::uuid`,
-      [importSourceId],
-    )).rows, [{
-      import_source_id: importSourceId,
-      import_source_kind: 'one-shot',
-      source_connection_reference: null,
-    }])
+      `SELECT source_list_id, source_item_id, personal_place_id, was_excluded
+       FROM library.personal_import_items WHERE plan_id = $1 ORDER BY source_list_id`, [planId],
+    )).rows, lists.map((list, index) => ({
+      source_list_id: 'shared-list-' + (index + 1), source_item_id: 'shared-item-' + (index + 1),
+      personal_place_id: list.items[0].id, was_excluded: false,
+    })))
     assert.equal((await database.pool.query(
       `SELECT count(*)::int AS count
        FROM library.import_source_list_bindings

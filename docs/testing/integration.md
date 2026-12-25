@@ -19,6 +19,11 @@
 
 ## 가져오기에서 어디까지 확인하는가
 
+[네이버 전송 검사](../../backend/tests/integration/transfer-operations/naver-personal-import.test.mjs)는 서버의 승인 API와 실제 저장 작업자를 실행한다.
+미승인·취소·변조와 정상 저장에서 상세 확인 작업과 공용 변경은 모두 0건이어야 한다. 같은 회원의 다른 수집과 다른 회원의 같은 목록도 구분한다.
+
+### 별도 수집 작업
+
 ```mermaid
 flowchart TD
   subgraph server["기존 가져오기 통합 시험"]
@@ -30,7 +35,7 @@ flowchart TD
   end
 ```
 
-[현행 저장 순서](../domain/ingestion-and-resolution.md)의 검사다. [개인 저장 우선 목표](../plans/personal-library.md)는 단계별로 따로 검증한다.
+[전송과 수집의 적용 범위](../domain/ingestion-and-resolution.md)를 구분한다.
 
 | 조건 | 확인할 결과 |
 |---|---|

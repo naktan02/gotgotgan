@@ -26,7 +26,7 @@ flowchart TD
 ## 다음은 6단계 가져오기 연결이다
 
 1~5단계는 서버 코드와 일회용 DB에서 검증했다(`source-only`).
-[서비스 전체 흐름](../product/vision-and-scope.md) 중 직접 등록과 선택 복원은 [회원 API](../api/public-http-v1.md#개인-장소를-저장하고-다시-선택하는-순서)에서 가능하다. 네이버 가져오기는 아직 [공용 ID를 먼저 찾는 경로](../domain/ingestion-and-resolution.md)를 쓴다.
+[서비스 전체 흐름](../product/vision-and-scope.md) 중 직접 등록과 선택 복원은 [회원 API](../api/public-http-v1.md#개인-장소를-저장하고-다시-선택하는-순서)에서 가능하다. 네이버 전송은 [개인 저장 경로](../domain/ingestion-and-resolution.md)를 쓴다.
 
 ### 확인한 범위
 

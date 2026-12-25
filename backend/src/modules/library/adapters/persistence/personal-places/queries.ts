@@ -8,14 +8,19 @@ import { InvalidLibraryCursorError } from '../../../domain/queries.js'
 const fields = `p.id, p.display_name AS name, p.note, p.canonical_place_id AS "canonicalPlaceId"`
 
 export async function listPersonalPlaces(pool: Pool, input: Parameters<PersonalPlaces['list']>[0]) {
-  const { memberId, collectionId, reviewIds } = input
+  const { memberId, collectionId, reviewIds, importPlanId } = input
   const review = reviewIds !== undefined
   const ids = reviewIds === 'all' || !reviewIds ? null : [...reviewIds].sort()
-  const page = personalPlacePage(input, { memberId, collectionId, scope: review ? 'review' : 'list', ids })
+  const page = personalPlacePage(input, { memberId, collectionId, scope: review ? 'review' : 'list', ids, importPlanId })
   const key = review ? 'i.personal_place_id' : 'i.position'
   const conditions = review
     ? `i.excluded_at IS NOT NULL AND ($3::uuid IS NULL OR i.personal_place_id > $3)
-       AND ($5::uuid[] IS NULL OR i.personal_place_id = ANY($5))`
+       AND ($5::uuid[] IS NULL OR i.personal_place_id = ANY($5))
+       AND ($6::uuid IS NULL OR EXISTS (
+         SELECT 1 FROM library.personal_import_items r
+         WHERE r.plan_id = $6 AND r.collection_id = i.collection_id
+           AND r.personal_place_id = i.personal_place_id AND r.was_excluded
+       ))`
     : 'i.excluded_at IS NULL AND i.position > coalesce($3::int, -1)'
   // Read the revision and a bounded page from one snapshot, including for an empty list.
   const result = await pool.query<PersonalPlace & { revision: string; key: string | number }>(
@@ -31,7 +36,7 @@ export async function listPersonalPlaces(pool: Pool, input: Parameters<PersonalP
        ON p.membership_id = c.owner_membership_id AND p.id = page.personal_place_id
      WHERE c.id = $1::uuid AND c.owner_membership_id = $2::uuid
      ORDER BY page.key`,
-    [collectionId, memberId, page.after, page.limit + 1, ...(review ? [ids] : [])],
+    [collectionId, memberId, page.after, page.limit + 1, ...(review ? [ids, importPlanId ?? null] : [])],
   )
   const revision = result.rows[0]?.revision
   if (revision === undefined) return undefined

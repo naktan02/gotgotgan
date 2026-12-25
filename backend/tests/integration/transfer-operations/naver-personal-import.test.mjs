@@ -1,0 +1,229 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import test from 'node:test'
+
+import { buildHttpApplication } from '../../../dist/entrypoints/http/app.js'
+import { runTransferMaterialization } from '../../../dist/entrypoints/transfer-materialization-runtime.js'
+import {
+  startReadyTransferOperationsFixture, transferOperationIds,
+} from './transfer-operations-postgres-fixture.mjs'
+
+const { memberId, otherMemberId, connectionId, placeId } = transferOperationIds
+const at = '2026-09-05T03:00:00.000Z'
+const sourceListId = 'naver-list'
+const list = (ids) => ({
+  sourceListId, sourcePosition: 0, observedName: '네이버 모음',
+  items: ids.map((id, sourcePosition) => ({
+    sourceItemId: 'bookmark-' + sourcePosition, sourcePosition,
+    providerPlaceId: 'naver-' + id, observedName: '별칭 ' + id,
+    observedAddress: null, observedCategory: null, observedLocation: null,
+    match: id === 'known' ? { status: 'matched', placeId } : { status: 'unresolved', reason: 'missing-identity' },
+  })),
+})
+
+async function capture(fixture, ids, ownerMemberId = memberId) {
+  const importSourceId = randomUUID()
+  await fixture.database.pool.query(
+    `INSERT INTO transfers.import_sources (
+       id, owner_membership_id, provider_key, source_kind,
+       connection_id, acquisition_method, authorization_basis, created_at
+     ) VALUES ($1,$2,'naver','one-shot',NULL,'shared-link','link-possession',$3)`,
+    [importSourceId, ownerMemberId, at],
+  )
+  const { snapshot } = await fixture.transfers.recordSourceSnapshotV3({
+    snapshotId: randomUUID(), ownerMemberId, providerKey: 'naver',
+    source: { kind: 'one-shot', importSourceId, acquisitionMethod: 'shared-link',
+      authorizationBasis: 'link-possession', accountAssurance: 'unverified' },
+    sourceRevision: randomUUID(), observedAt: at, capturedAt: at,
+    provenance: { acquisitionKind: 'structured-web', parserVersion: 'naver-shared-list.v1' },
+    lists: [list(ids)],
+  })
+  return snapshot
+}
+
+function setup(fixture) {
+  const { database: { pool, runtimeUrl }, library, transfers } = fixture
+  const places = new library.PostgresPersonalPlaces(pool)
+  const authorizer = async auth => ({ status: 'authorized', memberId: auth === 'b' ? otherMemberId : memberId })
+  const app = buildHttpApplication({
+    transfers: { authorizer, transfers },
+    library: { authorizer, now: () => new Date(at), personalPlaces: places,
+      store: new library.PostgresLibraryStore(pool), queries: new library.PostgresLibraryQueries(pool, async () => []) },
+  })
+  const run = async () => (await runTransferMaterialization({
+    database: { connectionString: runtimeUrl, maxConnections: 2, idleTimeoutMilliseconds: 30000,
+      connectionTimeoutMilliseconds: 5000 },
+    workerId: 'test-naver-import', sweepLimit: 10, leaseMilliseconds: 30000, maximumBackoffMilliseconds: 60000,
+  }, { continuous: false, signal: new AbortController().signal })).lastResult
+  const post = async (url, payload, status, auth = 'a') => {
+    const response = await app.inject({ method: 'POST', url, headers: { authorization: auth }, payload })
+    assert.equal(response.statusCode, status, response.body.slice(0, 400))
+    return response.json()
+  }
+  const command = async (body, status = 201, actor) => (await post('/v4/transfers/import-plan-commands',
+    { schemaVersion: 'import-plan-command.v4', commandId: randomUUID(), ...body }, status, actor)).plan
+  const draft = (snapshot, targetId = randomUUID(), status, actor) => command({
+    kind: 'create', planId: randomUUID(), snapshotId: snapshot.snapshotId,
+    expectedSnapshotVersion: snapshot.snapshotVersion, mappings: [{
+      sourceListId, target: { kind: 'new', collectionId: targetId, name: '내 목록' },
+    }],
+  }, status, actor)
+  const approve = (plan, status, actor) => command({
+    kind: 'approve', planId: plan.planId, expectedPlanRevision: plan.planRevision,
+  }, status, actor)
+  const query = (body, status = 200, actor) => post('/v1/library/personal-places/query',
+    { schemaVersion: 'personal-place-query.v1', ...body }, status, actor)
+  return { app, places, command, draft, approve, run, query }
+}
+
+async function assertPrivate(pool) {
+  const result = await pool.query(`SELECT
+    (SELECT count(*)::int FROM places.canonical_places) AS canonical,
+    (SELECT count(*)::int FROM places.provider_place_identities) AS identities,
+    (SELECT count(*)::int FROM ingestion.provider_place_detail_jobs) AS jobs,
+    (SELECT count(*)::int FROM ingestion.source_observations) AS observations,
+    (SELECT count(*)::int FROM search.place_documents) AS documents`)
+  // The fixture starts with one unrelated canonical place.
+  assert.deepEqual(result.rows[0], { canonical: 1, identities: 0, jobs: 0, observations: 0, documents: 0 })
+}
+
+test('V4 Naver approval and the real worker preserve a list across captures and isolate restore choices', {
+  timeout: 120_000,
+}, async () => {
+  const fixture = await startReadyTransferOperationsFixture('gotgotgan-naver-private')
+  const { app, places, draft, approve, run, query, command } = setup(fixture)
+  const { pool } = fixture.database
+  try {
+    const collectionId = randomUUID()
+    const scope = { collectionId, memberId }
+    const ids = ['a', 'known', 'c', 'a', 'skip']
+    const snapshot = await capture(fixture, ids)
+    await draft(snapshot, randomUUID(), 404, 'b')
+    const initial = await draft(snapshot, collectionId)
+    await approve(initial, 404, 'b')
+    assert.equal(await run(), 'idle')
+    assert.equal(await places.list(scope), undefined)
+    await assertPrivate(pool)
+    const selected = await command({
+      kind: 'decide-item', planId: initial.planId, expectedPlanRevision: initial.planRevision,
+      sourceListId, sourceItemId: 'bookmark-4', decision: { kind: 'skip' },
+    })
+    await approve(initial, 409)
+    await approve(selected)
+    assert.equal(await run(), 'completed')
+    assert.equal(await run(), 'idle')
+    const first = await places.list(scope)
+    assert.deepEqual(first.items.map(item => item.name), ['별칭 a', '별칭 known', '별칭 c'])
+    assert.ok(first.items.every(item => item.canonicalPlaceId === null))
+    const change = async (kind, placeIds) => places.change({
+      context: { memberId, operationId: randomUUID(), occurredAt: at }, collectionId,
+      expectedVersion: (await places.list(scope)).version, kind, placeIds,
+    })
+    const removed = first.items.map(item => item.id)
+    assert.equal((await change('remove', removed)).status, 'applied')
+    const repeat = await draft(await capture(fixture, ids.slice(0, 2)))
+    assert.equal(repeat.mappings[0].target.kind, 'existing')
+    assert.equal(repeat.mappings[0].target.collectionId, collectionId)
+    await approve(repeat)
+    assert.equal(await run(), 'completed')
+    assert.deepEqual((await places.list(scope)).items, [])
+    const review = { scope: 'review', collectionId, importPlanId: repeat.planId }
+    const page = await query({ ...review, limit: 1 })
+    assert.ok(page.nextCursor)
+    await query({ ...review, importPlanId: initial.planId, cursor: page.nextCursor }, 400)
+    assert.deepEqual((await query(review)).items.map(row => row.id).sort(), removed.slice(0, 2).sort())
+    await query(review, 404, 'b')
+    await change('restore', [removed[1]])
+    assert.deepEqual((await query(review)).items.map(row => row.id), [removed[0]])
+    assert.deepEqual((await query({ scope: 'recommendations', query: '별칭' })).items.map(row => row.id), [removed[1]])
+    const theirs = await draft(await capture(fixture, ids.slice(0, 2), otherMemberId), randomUUID(), 201, 'b')
+    assert.equal(theirs.mappings[0].target.kind, 'new')
+    await approve(theirs, 201, 'b')
+    assert.equal(await run(), 'completed')
+    const others = await query({ scope: 'history', query: '별칭' }, 200, 'b')
+    assert.equal(others.items.length, 2)
+    assert.ok(others.items.every(item => !removed.includes(item.id)))
+    await assertPrivate(pool)
+  } finally {
+    await app.close()
+    await fixture.close()
+  }
+})
+
+test('verified Naver imports stay private after cancellation, tampering, a rollback and a replay', {
+  timeout: 120_000,
+}, async () => {
+  const fixture = await startReadyTransferOperationsFixture('gotgotgan-naver-fence')
+  const { app, run, places } = setup(fixture)
+  const { database: { pool, administratorClient }, transfers, transfersModule, library } = fixture
+  const ops = new transfersModule.PostgresTransferOperations(pool)
+  const plan = async () => {
+    const collectionId = randomUUID()
+    const planId = randomUUID()
+    const listId = randomUUID()
+    const { snapshot } = await transfers.recordSourceSnapshot({
+      ownerMemberId: memberId, providerKey: 'naver', connectionId, snapshotId: randomUUID(),
+      sourceRevision: randomUUID(), observedAt: at, capturedAt: at,
+      provenance: { acquisitionKind: 'browser-network', parserVersion: 'naver-saved.v1' },
+      lists: [{ ...list(['a', 'known', 'a']), sourceListId: listId }],
+    })
+    const created = await transfers.applyImportPlanCommandV3(memberId, {
+      schemaVersion: 'import-plan-command.v3', kind: 'create', planId, commandId: randomUUID(),
+      snapshotId: snapshot.snapshotId, expectedSnapshotVersion: snapshot.snapshotVersion,
+      mappings: [{ sourceListId: listId, target: { kind: 'new', collectionId, name: '인증 목록' } }],
+    })
+    const command = { schemaVersion: 'import-plan-command.v3', kind: 'approve',
+      planId, commandId: randomUUID(), expectedPlanRevision: created.value.planRevision }
+    const approved = await transfers.applyImportPlanCommandV3(memberId, command)
+    assert.equal(approved.status, 'applied')
+    const { operation_id: operationId } = (await pool.query(
+      'SELECT operation_id FROM transfers.import_plans WHERE id = $1', [planId],
+    )).rows[0]
+    return { command, operationId, collectionId, snapshotId: snapshot.snapshotId }
+  }
+  try {
+    const cancelled = await plan()
+    const current = await ops.get(memberId, cancelled.operationId)
+    await ops.command(memberId, { commandId: randomUUID(), operationId: cancelled.operationId,
+      expectedOperationRevision: current.operationRevision, action: 'cancel' })
+    assert.ok(['cancelled', 'idle'].includes(await run()))
+    assert.equal(await places.list({ memberId, collectionId: cancelled.collectionId }), undefined)
+    await assertPrivate(pool)
+
+    const changed = await plan()
+    const swap = `UPDATE transfers.source_snapshot_items SET observed_name = 'changed'
+      WHERE snapshot_id = $1 AND source_position = 0`
+    await assert.rejects(pool.query(swap, [changed.snapshotId]), { code: '42501' })
+    // Simulate corruption outside the runtime account after approval.
+    await administratorClient.query(swap, [changed.snapshotId])
+    assert.equal(await run(), 'blocked')
+    assert.equal(await places.list({ memberId, collectionId: changed.collectionId }), undefined)
+    await assertPrivate(pool)
+
+    const recover = await plan()
+    const fault = new transfersModule.PostgresImportMaterializationWorker(
+      pool, {}, {}, {
+        workerId: 'fault', leaseMilliseconds: 30000, maximumBackoffMilliseconds: 1000,
+        now: () => new Date(at),
+        async writePersonal(client, input) {
+          await library.writePersonalImport(client, input)
+          throw new Error('simulated interruption before commit')
+        },
+      },
+    )
+    assert.equal(await fault.runOnce(), 'retry-scheduled')
+    const scope = { memberId, collectionId: recover.collectionId }
+    assert.equal(await places.list(scope), undefined)
+    assert.equal((await places.search({ memberId, scope: 'history', query: '별칭' })).items.length, 0)
+    assert.equal(await run(), 'completed')
+    assert.equal((await transfers.applyImportPlanCommandV3(memberId, recover.command)).status, 'replayed')
+    assert.equal(await run(), 'idle')
+    const result = await places.list(scope)
+    assert.deepEqual(result.items.map(row => row.name), ['별칭 a', '별칭 known'])
+    assert.ok(result.items.every(row => row.canonicalPlaceId === null))
+    await assertPrivate(pool)
+  } finally {
+    await app.close()
+    await fixture.close()
+  }
+})

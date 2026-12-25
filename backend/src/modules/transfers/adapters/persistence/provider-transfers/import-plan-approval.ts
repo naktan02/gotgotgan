@@ -1,3 +1,5 @@
+import { savesPersonalPlaces } from '../../../application/import-materialization/destination.js'
+import { approvedItemKey } from '../import-materialization/approved-items.js'
 import {
   deterministicOperationId,
   readOpaqueRevision,
@@ -94,6 +96,8 @@ export class ImportPlanApproval {
                  WHERE item.plan_id = plan.id AND item.preview_status <> 'skipped') AS item_count
          FROM transfers.import_plans AS plan
          JOIN transfers.source_snapshots AS snapshot ON snapshot.id = plan.snapshot_id
+           AND snapshot.owner_membership_id = plan.owner_membership_id
+           AND snapshot.content_digest = plan.snapshot_digest
          LEFT JOIN transfers.provider_connections AS connection ON connection.id = snapshot.connection_id
          WHERE plan.id = $1::uuid AND plan.owner_membership_id = $2::uuid
            AND plan.contract_major = $3
@@ -134,17 +138,19 @@ export class ImportPlanApproval {
            AND contract_major = $6`,
         [command.planId, memberId, command.commandId, operationId, at, contractMajor],
       )
-      await client.query(
+      const personal = savesPersonalPlaces(plan.provider_key)
+      const key = personal ? approvedItemKey : `encode(sha256(convert_to(jsonb_build_array(
+        item.source_list_id::text, item.source_item_id::text)::text, 'UTF8')), 'hex')`
+      const inserted = await client.query(
         `INSERT INTO transfers.operation_items (
            operation_id, item_key, canonical_place_id, status, source_position, updated_at
          ) SELECT $1::uuid,
-                  encode(sha256(convert_to(jsonb_build_array(
-                    item.source_list_id::text, item.source_item_id::text)::text, 'UTF8')), 'hex'),
-                  item.resolved_place_id, 'pending',
+                  ${key}, ${personal ? 'NULL::uuid' : 'item.resolved_place_id'}, 'pending',
                   row_number() OVER (ORDER BY list.source_position, snapshot_item.source_position,
                     item.source_list_id, item.source_item_id) - 1, $3::timestamptz
            FROM transfers.import_plan_items AS item
            JOIN transfers.import_plans AS plan ON plan.id = item.plan_id
+           JOIN transfers.import_plan_mappings AS mapping USING (plan_id, source_list_id)
            JOIN transfers.source_snapshot_lists AS list
              ON list.snapshot_id = plan.snapshot_id AND list.source_list_id = item.source_list_id
            JOIN transfers.source_snapshot_items AS snapshot_item
@@ -155,6 +161,7 @@ export class ImportPlanApproval {
             AND plan.contract_major = $4`,
         [operationId, command.planId, at, contractMajor],
       )
+      if (inserted.rowCount !== plan.item_count) throw new Error('import-invariant-violated')
       const value = await this.project(client, memberId, command.planId, contractMajor)
       if (value === undefined) throw new Error('queued import projection unavailable')
       const result = await this.context.recordAccepted(client, {

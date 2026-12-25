@@ -110,6 +110,7 @@ export async function startPreparedPlaceDatabase(prefix, { beforePrepare } = {})
     pool = new Pool({ connectionString: runtimeUrl, max: 5 })
     return {
       pool,
+      runtimeUrl,
       administratorClient,
       async close() {
         await pool?.end().catch(() => undefined)

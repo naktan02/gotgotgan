@@ -6,7 +6,7 @@ import { SourcePlaceResolution } from '../../../application/import-materializati
 import type { VerifiedSourcePlaceMaterializerPort } from '../../../application/import-materialization/verified-source-place-materializer.js'
 import type { ImportedCollectionMaterializerPort } from '../../../domain/model.js'
 import { PostgresImportLease, type ImportLeaseOptions } from './postgres-import-lease.js'
-import { PostgresImportMaterializer } from './postgres-import-materializer.js'
+import { PostgresImportMaterializer, type PersonalImportWriter } from './postgres-import-materializer.js'
 import { PostgresSourcePlaceResolution } from './postgres-source-place-resolution.js'
 
 export class PostgresImportMaterializationWorker extends ImportMaterializationWorker {
@@ -14,14 +14,14 @@ export class PostgresImportMaterializationWorker extends ImportMaterializationWo
     pool: Pool,
     materializer: ImportedCollectionMaterializerPort,
     placeMaterializer: VerifiedSourcePlaceMaterializerPort,
-    options: ImportLeaseOptions,
+    options: ImportLeaseOptions & { writePersonal: PersonalImportWriter },
   ) {
     const lease = new PostgresImportLease(pool, options)
     const places = new SourcePlaceResolution(
       new PostgresSourcePlaceResolution(pool, lease), placeMaterializer, lease,
     )
     super(lease, new MaterializeCollections(
-      new PostgresImportMaterializer(pool, lease), materializer, places, lease,
+      new PostgresImportMaterializer(pool, lease, options.writePersonal), materializer, places, lease,
     ))
   }
 }

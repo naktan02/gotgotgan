@@ -29,6 +29,10 @@ sequenceDiagram
 ```
 
 권한은 서버에서 확인한다. `imports.write` 없이는 변경할 수 없다.
+네이버 원본 목록이 이전에 연결됐다면 초안의 `target`에 실제 대상 목록과 버전을 돌려준다.
+이번 계획에서 복원할 곳은 완료 후 [개인 조회](#개인-장소를-저장하고-다시-선택하는-순서)에 `scope: review`와 `collectionId`, `importPlanId`를 보낸다.
+`importPlanId`는 승인한 계획의 `planId`다. 복원 후보가 있어도 회원이 선택할 때까지 목록에 추가하지 않는다.
+
 접수와 [저장 작업 완료](../../backend/src/modules/transfers/README.md)는 구분한다.
 [네이버 계정과 공유 링크](../integrations/saved-place-web-import-feasibility.md)에서 확인한 범위도 다르다.
 

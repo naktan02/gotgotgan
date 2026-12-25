@@ -1,3 +1,4 @@
+import { savesPersonalPlaces } from '../../../application/import-materialization/destination.js'
 import {
   deterministicOperationId,
   readOpaqueRevision,
@@ -109,7 +110,11 @@ export class ImportPlanDrafts {
         )
       }
       let existingPlaceIds: ReadonlySet<string> = new Set()
+      const personal = savesPersonalPlaces(snapshot.providerKey)
+      const oneShotMethod = personal && 'source' in snapshot && snapshot.source.kind === 'one-shot'
+        ? snapshot.source.acquisitionMethod : undefined
       const binding = await this.context.collections.readImportBinding({
+        ...(oneShotMethod ? { oneShotMethod } : {}),
         memberId,
         providerKey: snapshot.providerKey,
         importSourceId: 'source' in snapshot
@@ -117,15 +122,21 @@ export class ImportPlanDrafts {
           : snapshot.connectionId,
         sourceListId: mapping.sourceListId,
       })
-      if (binding !== undefined && binding.collectionId !== mapping.target.collectionId) {
+      // Reopening a known list proposes the existing destination in the draft.
+      // An explicit, conflicting existing destination must never be redirected.
+      const reuse = personal && binding && mapping.target.kind === 'new'
+      if (binding && !reuse && binding.collectionId !== mapping.target.collectionId) {
         return this.reject(
           command.commandId, memberId, kind, fingerprint, 'invalid-selection', at, contractMajor,
         )
       }
       const observed = await this.context.collections.read({
         memberId,
-        collectionId: mapping.target.collectionId,
+        collectionId: reuse ? binding.collectionId : mapping.target.collectionId,
       })
+      if (reuse && !observed) {
+        return this.reject(command.commandId, memberId, kind, fingerprint, 'not-found', at, contractMajor)
+      }
       if (mapping.target.kind === 'existing') {
         if (observed === undefined) {
           return this.reject(
@@ -139,14 +150,16 @@ export class ImportPlanDrafts {
           )
         }
         existingPlaceIds = new Set(observed.items.map((item) => item.placeId))
-      } else if (observed !== undefined) {
+      } else if (observed !== undefined && !reuse) {
         return this.reject(
           command.commandId, memberId, kind, fingerprint, 'invalid-selection', at, contractMajor,
         )
       }
       prepared.push({
         sourceList,
-        target: mapping.target,
+        target: reuse && observed ? {
+          kind: 'existing', collectionId: observed.collectionId, expectedCollectionRevision: observed.collectionVersion,
+        } : mapping.target,
         existingPlaceIds,
         expectedBindingVersion: binding?.bindingVersion ?? null,
       })

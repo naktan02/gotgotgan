@@ -29,7 +29,10 @@ export function registerPersonalPlacesHttpRoutes(application: FastifyInstance, d
       const result = 'collectionId' in input
         ? await deps.places.list({
             ...page, collectionId: input.collectionId,
-            ...(input.scope === 'review' ? { reviewIds: input.reviewIds ?? 'all' } : {}),
+            ...(input.scope === 'review' ? {
+              reviewIds: input.reviewIds ?? 'all',
+              ...(input.importPlanId ? { importPlanId: input.importPlanId } : {}),
+            } : {}),
           })
         : await deps.places.search({ ...page, scope: input.scope, query: input.query ?? '' })
       if (!result) return sendProductProblem(request, reply, 404, 'PLACE_LIBRARY_RESOURCE_NOT_FOUND', 'List not found')

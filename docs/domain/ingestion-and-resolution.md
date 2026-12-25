@@ -1,48 +1,46 @@
 # 가져오기와 장소 판정
 
-## 지금은 목록 저장 전에 공용 반영이 일어날 수 있다
+## 네이버 목록은 승인한 뒤 개인 보관함에 저장한다
 
 ```mermaid
-sequenceDiagram
-  actor U as 회원
-  participant T as transfers
-  participant I as ingestion
-  participant P as places와 search
-  participant L as library
-  U->>T: 목록 제출
-  T->>T: 스냅샷 생성
-  T->>I: 초기 확인 요청
-  I-->>T: ID별 예약
-  alt 선택 후 저장 승인
-    U->>T: 고정된 항목 승인
-    T->>P: 기존 공용 ID 확인 또는 생성
-    opt 허용된 providerListedFacts
-      T->>P: 최소 정보 발행 시도
-    end
-    T->>L: 개인 목록에 저장
-  else 취소 또는 미승인
-    T-->>U: 저장 없음, 예약 가능
+flowchart TD
+  U["회원"] -->|"목록 선택"| N
+  subgraph server["곳곳간 전송 서버"]
+    N["네이버 원본 보관"] -->|"승인 전"| D["대상 목록 확인"]
+    D -->|"저장 승인"| A["승인 내역 대조"]
+    D -.->|"미승인"| X["저장 중단"]
+    A -.->|"취소 또는 불일치"| X
+    A -->|"일치"| L["개인 ID 대조"]
+    L -->|"신규"| S["내 목록에 추가"]
+    L -->|"이미 포함"| K["기존 소속 유지"]
+    L -->|"이전 제외"| R["이번 복원 후보"]
+    R -->|"회원이 선택"| S
   end
+  style server fill:#f8fafc,stroke:#cbd5e1
+  classDef private fill:#e1f4ec,stroke:#79bba4,color:#124f43
+  class S,K,R private
+  style X fill:#fff2ee,stroke:#da8975,color:#82341f
 ```
 
-[공유 링크](../../backend/src/modules/transfers/adapters/persistence/provider-transfers/one-shot-source-snapshots.ts)와
-[커넥터](../../backend/src/modules/transfers/adapters/persistence/connector-captures/capture-context.ts)는 네이버 목록의 확인을 예약하지 않는다. 다른 출처는
-[항목의 외부 ID](../../backend/src/modules/transfers/adapters/persistence/source-snapshot-details/schedule-initial-details.ts)로 예약한다.
-[가져오기 계획](../api/public-http-v1.md#웹에서-외부-목록을-승인하는-경로)을 승인한 뒤에는 재시도하더라도 원본 항목을 바꾸지 않는다.
+[네이버 전송](../../backend/src/modules/transfers/README.md)은 공유 링크와 계정 연결에서 수집한 원본을 [승인 계획](../api/public-http-v1.md#웹에서-외부-목록을-승인하는-경로)에 고정한다.
+회원이 직접 입력한 장소와 같은 [개인 저장 규칙](../data/personal-places.md)을 적용한다. 미리보기와 승인 모두 공용 발행이나 상세 확인을 요청하지 않는다.
 
-[현재 공용 기여](../../backend/src/entrypoints/catalog/provider-listed-place-contribution.ts)는 독립 상세 확인의 성공을 기다리지 않는다.
-공용 발행 근거로는 `provider-listed-facts`만 받는다. 회원의 저장 승인은 장소의 정확성을 증명하지 않는다.
-
-| 현재 판정 | 결과 |
+| 경계 | 처리 |
 |---|---|
-| 안정된 외부 장소 ID가 있음 | 여러 회원의 작업을 묶을 수 있다. 연결된 공용 ID를 쓰거나 승인된 스냅샷으로 한 번 생성·연결한다 |
-| 외부 ID가 없거나 근거가 충돌함 | 검토로 보낸다. 판정 전에 공용 장소와 개인 소속을 바꾸지 않는다 |
-| 상세 확인 중·불가 | `pending` 또는 `unavailable`이다. 개인 목록 저장은 상세 응답을 기다리지 않는다 |
-| 상세 확인 성공 | 관측과 후보를 추가한 뒤 `available`로 바꾼다. 공용 정보 변경은 별도로 심사한다 |
+| 동일 목록 | 같은 회원·출처·획득 방식·원본 목록 ID를 확인한다. 연결 계정은 연결 ID로 구분한다. 목록 이름은 대조 키에서 뺀다 |
+| 동일 장소 | 네이버 장소 ID가 같으면 회원별 개인 ID를 재사용한다. 원본 항목의 ID와 순서는 계획에 남긴다 |
+| 불확실한 입력 | 장소 ID가 없으면 미리보기에서 건너뛴다. 같은 원본 항목이 다른 장소 ID를 가리키면 해당 목록 저장을 중단한다 |
+| 중단과 재시도 | 한 목록의 소속·출처·처리 결과를 함께 확정한다. 이미 완료한 다른 목록은 되돌리지 않는다 |
+
+### 별도 수집과 다른 출처의 범위
+
+`POST /v1/imports`로 시작하는 기존 수집 작업과 다른 출처의 전송은 [공용 장소 판정](canonical-place.md)을 거칠 수 있다.
+[공용 발행](../../backend/src/entrypoints/catalog/provider-listed-place-contribution.ts)에는 별도의 근거가 필요하다.
+네이버 전송의 개인 이름과 메모를 공용 정보로 사용하지 않는다.
 
 ## 저장 후 확인 작업을 선별하는 목표 흐름
 
-개인 저장을 먼저 확정하는 설계다(`not-integrated`). [개인 저장 명령](../data/personal-places.md)은 아직 확인 요청을 발행하지 않는다.
+저장 후 확인 작업은 `not-integrated`다. [개인 저장 명령](../data/personal-places.md)은 아직 확인 요청을 발행하지 않는다.
 
 ```mermaid
 sequenceDiagram

@@ -14,6 +14,7 @@ import {
   asOpaqueVersion,
   normalizeImportedCollectionMaterialization,
   PostgresImportedCollectionMaterializer,
+  writePersonalImport,
 } from '../modules/library/index.js'
 import {
   PostgresImportMaterializationWorker,
@@ -113,6 +114,7 @@ export async function runTransferMaterialization(
     )
     const worker = new PostgresImportMaterializationWorker(pool, materializer, placeMaterializer, {
       workerId: config.workerId,
+      writePersonal: writePersonalImport,
       leaseMilliseconds: config.leaseMilliseconds,
       maximumBackoffMilliseconds: config.maximumBackoffMilliseconds,
     })

@@ -13,7 +13,7 @@ test('import materialization fences expired leases and honors cancellation at co
   timeout: 240_000,
 }, async () => {
   const fixture = await startReadyTransferOperationsFixture(
-    'gotgotgan-transfer-import-materialization',
+    'gotgotgan-transfer-import-materialization', 'kakao',
   )
   const { database, transfersModule } = fixture
   const { memberId, connectionId, placeId } = transferOperationIds
@@ -36,7 +36,7 @@ test('import materialization fences expired leases and honors cancellation at co
           `INSERT INTO transfers.source_snapshots (
              id, owner_membership_id, connection_id, provider_key, source_revision,
              content_digest, observed_at, captured_at
-           ) VALUES ($1::uuid,$2::uuid,$3::uuid,'naver',$4,$5,
+           ) VALUES ($1::uuid,$2::uuid,$3::uuid,'kakao',$4,$5,
              $6::timestamptz,$6::timestamptz)`,
           [snapshotId, memberId, connectionId, `worker-source-${base}`,
             transferOperationDigest(`worker-source-${base}`), at],
@@ -59,10 +59,10 @@ test('import materialization fences expired leases and honors cancellation at co
           `INSERT INTO transfers.operations (
              id, owner_membership_id, kind, provider_key, connection_id, account_label,
              resource_kind, resource_id, stage, state, total_count, created_at, updated_at
-           ) VALUES ($1::uuid,$2::uuid,'import-materialization','naver',$3::uuid,$4,
+           ) VALUES ($1::uuid,$2::uuid,'import-materialization','kakao',$3::uuid,$4,
              'import-plan',$5::uuid,'queued-for-materialization','queued',1,
              $6::timestamptz,$6::timestamptz)`,
-          [operationId, memberId, connectionId, '검증된 네이버 계정', planId, at],
+          [operationId, memberId, connectionId, '검증된 카카오 계정', planId, at],
         )
         await client.query(
           `INSERT INTO transfers.import_plans (

@@ -8,6 +8,7 @@ erDiagram
     MEMBER ||--o{ PERSONAL_PLACE : "소유"
     MEMBER ||--o{ COLLECTION : "정리"
     COLLECTION ||--o{ COLLECTION_ITEM : "순서 또는 제외"
+    COLLECTION_ITEM ||--o{ PERSONAL_IMPORT_ITEM : "승인한 원본 항목"
     PERSONAL_PLACE ||--o{ COLLECTION_ITEM : "여러 목록에 포함"
     PERSONAL_PLACE ||--o{ PERSONAL_PLACE_SOURCE : "출처별 ID"
     PERSONAL_PLACE o|--o{ VISIT : "개인 방문"
@@ -22,6 +23,7 @@ erDiagram
 | `personal_places` | 회원과 개인 ID가 한 곳을 가리킨다. 새 장소에는 이름이 필요하며 메모는 선택이다. 좌표와 공용 ID가 없어도 된다 |
 | `personal_place_sources` | 회원·출처·외부 장소 ID를 고유하게 둔다. 같은 이름만으로 합치지 않는다. 목록이나 실행 ID를 장소 키로 쓰지 않는다 |
 | `collection_items` | 목록과 개인 ID가 기본 키다. 두 복합 외래 키로 소유자를 맞춘다. 제외 시 `position`을 비우고 `excluded_at`을 기록한다 |
+| [`personal_import_items`](../../backend/migrations/000067_personal_imports.ts) | 계획·원본 목록·원본 항목을 개인 소속에 연결한다. 그때 제외 상태였는지 기록한다. 원본 버전과 순서는 전송 모듈에서 보존한다 |
 | `visit_occurrences` | 공용 ID 또는 회원 소유 개인 ID 중 하나만 참조한다. 방문은 [visits](../../backend/src/modules/visits/README.md)가 관리한다 |
 
 ## 누가 어느 항목을 읽고 쓰는가
@@ -30,6 +32,7 @@ erDiagram
 |---|---|
 | [소유자 조회](../../backend/src/modules/library/adapters/persistence/personal-places/) | 한 목록의 활성 항목은 공용 ID 유무와 관계없이 `position`이 고유하다. 제외한 곳은 순서가 없다 |
 | [공용 ID로 추가](../../backend/src/modules/library/adapters/persistence/postgres-imported-collection-materializer.ts) | `library.add_canonical_items`가 소유자와 목록을 잠금으로 확인한다. 회원별 개인 ID를 재사용하고 중복을 뺀 순서로 추가한다 |
+| [네이버 개인 저장](../../backend/src/modules/library/adapters/persistence/personal-places/import.ts) | 일회성 수집 ID가 바뀌어도 원본 목록 연결을 재사용한다. 원본 이름은 300자까지 보관하고 개인 표시 이름은 처음 200자만 쓴다 |
 | [외부 목록 반영](../../backend/src/modules/library/application/collection-version.ts) | 장소 소속과 원본 항목별 근거를 각각 일괄 기록한다. 출처·가져오기 ID·원본 목록·개정 번호로 연결 버전을 대조한다 |
 | [공개·복사·전송 조회](../../backend/src/modules/library/adapters/persistence/canonical-items.ts) | 공용 ID가 있는 활성 소속만 읽는다. 개인 이름과 메모는 전달하지 않는다 |
 

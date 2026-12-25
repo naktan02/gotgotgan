@@ -300,6 +300,7 @@ export interface CollectionTransferReader {
     memberId: string
     providerKey: ProviderKey
     importSourceId: string
+    oneShotMethod?: 'shared-link' | 'remote-browser'
     sourceListId: string
   }>): Promise<Readonly<{ collectionId: string; bindingVersion: string }> | undefined>
 }
