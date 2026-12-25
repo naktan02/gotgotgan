@@ -30,6 +30,25 @@ const config: ProviderDetailConfig = {
 }
 
 describe('Provider place detail runtime', () => {
+  it('does not schedule more work when shutdown was already requested', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const close = vi.fn(async () => undefined)
+    const scheduleStale = vi.fn(async () => 0)
+    const createClient = vi.fn()
+    await expect(runProviderPlaceDetails(config, { continuous: true, signal: controller.signal }, {
+      createClient,
+      createResources: async () => ({
+        close,
+        store: { scheduleStale } as unknown as ProviderPlaceDetailJobStore,
+        ingestionStore: { append: vi.fn() },
+      }),
+    })).resolves.toEqual({ processed: 0, scheduled: 0, stopped: 'aborted' })
+    expect(createClient).not.toHaveBeenCalled()
+    expect(scheduleStale).not.toHaveBeenCalled()
+    expect(close).toHaveBeenCalledOnce()
+  })
+
   it('uses the released SDK seam and always closes its client before resources', async () => {
     const cleanupOrder: string[] = []
     const closeClient = vi.fn(async () => undefined)

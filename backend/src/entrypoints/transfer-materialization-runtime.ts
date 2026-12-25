@@ -1,4 +1,5 @@
-import { Pool } from 'pg'
+import { waitForWork } from '../platform/jobs/run-jobs.js'
+import { createWorkerPool } from './worker/database.js'
 
 import {
   IngestionIdConflictError,
@@ -31,32 +32,13 @@ import type { TransferMaterializationConfig } from './worker/config.js'
 import { createMinimumPlacePublication } from './catalog/minimum-place-publication.js'
 import { withProviderListedPlaceContribution } from './catalog/provider-listed-place-contribution.js'
 
-function wait(milliseconds: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) return Promise.resolve()
-  return new Promise((resolve) => {
-    const timer = setTimeout(done, milliseconds)
-    function done() {
-      signal.removeEventListener('abort', done)
-      clearTimeout(timer)
-      resolve()
-    }
-    signal.addEventListener('abort', done, { once: true })
-  })
-}
-
 export async function runTransferMaterialization(
   config: TransferMaterializationConfig,
   options: Readonly<{ continuous: boolean; signal: AbortSignal }>,
 ): Promise<Readonly<{ processed: number; swept: number; lastResult: string }>> {
   if (options.signal.aborted) return { processed: 0, swept: 0, lastResult: 'aborted' }
 
-  const pool = new Pool({
-    connectionString: config.database.connectionString,
-    max: config.database.maxConnections,
-    idleTimeoutMillis: config.database.idleTimeoutMilliseconds,
-    connectionTimeoutMillis: config.database.connectionTimeoutMilliseconds,
-    allowExitOnIdle: false,
-  })
+  const pool = createWorkerPool(config.database)
   try {
     const libraryMaterializer = new PostgresImportedCollectionMaterializer(pool)
     const ingestionStore = new PostgresIngestionStore(pool)
@@ -163,7 +145,7 @@ export async function runTransferMaterialization(
       lastResult = await worker.runOnce()
       if (lastResult !== 'idle') processed += 1
       if (!options.continuous || options.signal.aborted) break
-      if (lastResult === 'idle') await wait(config.pollMilliseconds, options.signal)
+      if (lastResult === 'idle') await waitForWork(config.pollMilliseconds, options.signal)
     } while (!options.signal.aborted)
     return { processed, swept, lastResult }
   } finally {

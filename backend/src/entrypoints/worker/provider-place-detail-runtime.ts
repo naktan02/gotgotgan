@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
-import { Pool } from 'pg'
+import { runJobs } from '../../platform/jobs/run-jobs.js'
+import { openWorkerResources } from './database.js'
 
 import {
   createProviderPlaceDetailWorker,
@@ -34,24 +35,12 @@ type RuntimeDependencies = Readonly<{
 async function createProductionResources(
   config: ProviderDetailConfig,
 ): Promise<ProviderDetailResources> {
-  const pool = new Pool({
-    connectionString: config.database.connectionString,
-    max: config.database.maxConnections,
-    idleTimeoutMillis: config.database.idleTimeoutMilliseconds,
-    connectionTimeoutMillis: config.database.connectionTimeoutMilliseconds,
-    allowExitOnIdle: false,
-  })
-  try {
-    await pool.query('SELECT 1')
+  return openWorkerResources(config.database, (pool) => {
     return {
       ingestionStore: new PostgresIngestionStore(pool),
       store: new PostgresProviderPlaceDetails(pool),
-      close: () => pool.end(),
     }
-  } catch (error) {
-    await pool.end().catch(() => undefined)
-    throw error
-  }
+  })
 }
 
 async function createProductionClient(
@@ -65,19 +54,6 @@ async function createProductionClient(
   })
 }
 
-function wait(milliseconds: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) return Promise.resolve()
-  return new Promise((resolve) => {
-    const timer = setTimeout(done, milliseconds)
-    function done() {
-      clearTimeout(timer)
-      signal.removeEventListener('abort', done)
-      resolve()
-    }
-    signal.addEventListener('abort', done, { once: true })
-  })
-}
-
 export async function runProviderPlaceDetails(
   config: ProviderDetailConfig,
   input: Readonly<{ continuous: boolean; signal?: AbortSignal }>,
@@ -86,6 +62,7 @@ export async function runProviderPlaceDetails(
   const resources = await (dependencies.createResources?.(config) ?? createProductionResources(config))
   let client: (ForgeRecipeClient & { close(): Promise<void> }) | undefined
   try {
+    if (input.signal?.aborted) return { processed: 0, scheduled: 0, stopped: 'aborted' as const }
     client = await (dependencies.createClient?.(config) ?? createProductionClient(config))
     const worker = createProviderPlaceDetailWorker({
       workerId: dependencies.workerId ?? `place-provider-detail:${randomUUID()}`,
@@ -104,8 +81,6 @@ export async function runProviderPlaceDetails(
       maximumAttempts: config.maximumAttempts,
       retryBaseMilliseconds: config.retryBaseMilliseconds,
     })
-    const signal = input.signal ?? new AbortController().signal
-    let processed = 0
     let scheduled = 0
     const scheduleStale = async () => {
       const scheduledAt = (dependencies.now ?? (() => new Date()))()
@@ -118,22 +93,9 @@ export async function runProviderPlaceDetails(
         limit: config.refreshBatchSize,
       })
     }
-    await scheduleStale()
-    while (!signal.aborted && (input.continuous || processed < config.maximumJobs)) {
-      const result = await worker.runOne(signal)
-      if (result.status !== 'idle') {
-        processed += 1
-        continue
-      }
-      if (!input.continuous) return { processed, scheduled, stopped: 'idle' as const }
-      await wait(config.idleMilliseconds, signal)
-      if (!signal.aborted) await scheduleStale()
-    }
-    return {
-      processed,
-      scheduled,
-      stopped: signal.aborted ? 'aborted' as const : 'limit' as const,
-    }
+    if (!input.signal?.aborted) await scheduleStale()
+    const result = await runJobs(config, input, (signal) => worker.runOne(signal), scheduleStale)
+    return { ...result, scheduled }
   } finally {
     const failures: unknown[] = []
     if (client !== undefined) {

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
-import { Pool } from 'pg'
+import { runJobs } from '../../platform/jobs/run-jobs.js'
+import { openWorkerResources } from './database.js'
 
 import {
   createImportedPlaceFulfillmentWorker,
@@ -37,15 +38,7 @@ type RuntimeDependencies = Readonly<{
 async function createProductionResources(
   config: ImportMaterializationConfig,
 ): Promise<MaterializationResources> {
-  const pool = new Pool({
-    connectionString: config.database.connectionString,
-    max: config.database.maxConnections,
-    idleTimeoutMillis: config.database.idleTimeoutMilliseconds,
-    connectionTimeoutMillis: config.database.connectionTimeoutMilliseconds,
-    allowExitOnIdle: false,
-  })
-  try {
-    await pool.query('SELECT 1')
+  return openWorkerResources(config.database, (pool) => {
     const canonicalStore = new PostgresCanonicalResolutionStore(pool)
     const libraryStore = new PostgresLibraryStore(pool)
     return {
@@ -58,24 +51,7 @@ async function createProductionResources(
       library: {
         saveImportedPlace: (input) => saveImportedPlace({ ...input, store: libraryStore }),
       },
-      close: () => pool.end(),
     }
-  } catch (error) {
-    await pool.end().catch(() => undefined)
-    throw error
-  }
-}
-
-function wait(milliseconds: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) return Promise.resolve()
-  return new Promise((resolve) => {
-    const timer = setTimeout(done, milliseconds)
-    function done() {
-      clearTimeout(timer)
-      signal.removeEventListener('abort', done)
-      resolve()
-    }
-    signal.addEventListener('abort', done, { once: true })
   })
 }
 
@@ -87,31 +63,17 @@ export async function runImportMaterialization(
   const resources = await (
     dependencies.createResources?.(config) ?? createProductionResources(config)
   )
-  const signal = input.signal ?? new AbortController().signal
-  const worker = createImportedPlaceFulfillmentWorker({
-    workerId: dependencies.workerId ?? `place-import-materialization:${randomUUID()}`,
-    store: resources.store,
-    ingestionStore: resources.ingestionStore,
-    canonical: resources.canonical,
-    library: resources.library,
-    now: dependencies.now ?? (() => new Date()),
-    leaseMilliseconds: config.leaseMilliseconds,
-  })
-  let processed = 0
   try {
-    while (!signal.aborted && (input.continuous || processed < config.maximumJobs)) {
-      const result = await worker.runOne()
-      if (result.status !== 'idle') {
-        processed += 1
-        continue
-      }
-      if (!input.continuous) return { processed, stopped: 'idle' as const }
-      await wait(config.idleMilliseconds, signal)
-    }
-    return {
-      processed,
-      stopped: signal.aborted ? 'aborted' as const : 'limit' as const,
-    }
+    const worker = createImportedPlaceFulfillmentWorker({
+      workerId: dependencies.workerId ?? `place-import-materialization:${randomUUID()}`,
+      store: resources.store,
+      ingestionStore: resources.ingestionStore,
+      canonical: resources.canonical,
+      library: resources.library,
+      now: dependencies.now ?? (() => new Date()),
+      leaseMilliseconds: config.leaseMilliseconds,
+    })
+    return await runJobs(config, input, () => worker.runOne())
   } finally {
     await resources.close()
   }
