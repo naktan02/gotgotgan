@@ -1,3 +1,5 @@
+import type { SavePersonalBatch } from '../../application/personal-import.js'
+import { registerPersonalImports } from './register-personal-imports.js'
 import {
   importPlanCommandRequestV2Schema,
   importPlanCommandResultV2Schema,
@@ -47,7 +49,7 @@ import {
 
 export type ProviderTransferHttpDependencies = Readonly<{
   authorizer: ProductAuthorizer
-  transfers: ProviderTransfers & Partial<ImportSourceTransfers>
+  transfers: ProviderTransfers & Partial<ImportSourceTransfers> & { savePersonalBatch?: SavePersonalBatch }
 }>
 
 function invalid(
@@ -95,6 +97,7 @@ export function registerProviderTransferHttpRoutes(
   application: FastifyInstance,
   dependencies: ProviderTransferHttpDependencies,
 ): void {
+  registerPersonalImports(application, dependencies)
   application.get('/v2/transfers/provider-capabilities', async (request, reply) => {
     const memberId = await requireProductMember(request, reply, dependencies.authorizer, 'imports.read')
     if (memberId === undefined) return

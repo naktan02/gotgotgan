@@ -21,13 +21,15 @@ export const importSourceV1Schema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('one-shot'),
     importSourceId: uuidSchema,
-    acquisitionMethod: z.enum(['shared-link', 'remote-browser']),
-    authorizationBasis: z.enum(['link-possession', 'interactive-provider-session']),
+    acquisitionMethod: z.enum(['shared-link', 'remote-browser', 'member-capture']),
+    authorizationBasis: z.enum(['link-possession', 'interactive-provider-session', 'member-submission']),
     accountAssurance: z.literal('unverified'),
   }).strict().superRefine((source, context) => {
     const validBasis = source.acquisitionMethod === 'shared-link'
       ? source.authorizationBasis === 'link-possession'
-      : source.authorizationBasis === 'interactive-provider-session'
+      : source.acquisitionMethod === 'member-capture'
+        ? source.authorizationBasis === 'member-submission'
+        : source.authorizationBasis === 'interactive-provider-session'
     if (!validBasis) {
       context.addIssue({
         code: 'custom',

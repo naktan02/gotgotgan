@@ -72,7 +72,7 @@ function configurationError(): Error {
   return new Error('Member connector configuration is invalid')
 }
 
-function outsideRepository(value: string, repositoryRoot: string): string {
+export function outsideRepository(value: string, repositoryRoot: string): string {
   if (!isAbsolute(value)) throw configurationError()
   const absolute = resolve(value)
   const relation = relative(resolve(repositoryRoot), absolute)

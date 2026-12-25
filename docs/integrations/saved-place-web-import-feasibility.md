@@ -2,13 +2,13 @@
 
 ## 어떤 경로부터 지원하는가
 
-2026-12-25 기준, 네이버 공유 링크에서 개인 저장까지는 `source-only`다.
+2026-12-25 기준, 네이버 공유 링크와 회원 PC에서 개인 저장까지는 `source-only`다.
 로그인한 환경에서 읽은 사례와 설치 없이 전체 계정을 가져올 수 있는 제품 기능을 구분한다.
 
 | 출처와 경로 | 확인한 범위 | 제품 판단 |
 |---|---|---|
 | 네이버 공유 링크 | 일부 공개 이상인 특정 목록에서 비로그인 조회와 다음 페이지 확인 | 여러 링크를 미리 보고 승인하는 일회성 경로. 비공식 응답 형식 변경·차단에 대비한다 |
-| 네이버 로그인 | 로그인한 환경의 목록·장소 수집 성공 사례. [개인 저장 당시 기록](../operations/import-catalog-gap.md)은 별도다 | 계정 전체는 [격리 브라우저 실험](../operations/remote-browser-import-beta.md)으로 분리한다. 재로그인과 별도 허용이 필요하다 |
+| 네이버 로그인 | [PC 도구](../../apps/member-connector/README.md#회원-pc에서-한-번-가져오기)가 임시 Chrome을 열고 전체 목록을 읽는다 | 확장 프로그램과 원격 브라우저는 쓰지 않는다. 현재 실제 계정의 비공개 목록 대조는 남았다 |
 | Google 지도 | Takeout에서 사용자가 파일을 내려받을 수 있다 | [파일 미리보기와 선택 저장](#google-목록은-파일로-먼저-받는다)이 첫 후보이며 미구현이다 |
 | 카카오맵 | 폴더 공유 화면 확인 | 구조화된 목록과 개인 즐겨찾기 읽기 범위를 확인할 때까지 비활성화한다 |
 
@@ -24,14 +24,16 @@ flowchart TD
     C["수집 작업자"]
     D["원본 보관"]
     E["개인 저장"]
-    X["원격 로그인"]
+
     Y["해당 목록 실패"]
     C -->|"✅ 모든 페이지 확인"| D
     C -.->|"❌ 개수 또는 ID 불일치"| Y
     D -->|"회원이 저장 승인"| E
   end
   A -->|"설정과 작업자 필요"| C
-  B -.->|"❌ 세션 미연결"| X
+  B -->|"직접 로그인"| X["회원 PC의 임시 Chrome"]
+  X -->|"모든 목록 확인 후 창 닫기"| T["전송 동의"]
+  T -->|"장소와 목록만"| D
   style Y fill:#fff1e9,stroke:#be6739
   style E fill:#e1f4ec,stroke:#79bba4
 ```
@@ -39,7 +41,7 @@ flowchart TD
 | 점검 지점 | 확인한 범위 | 남은 조건 |
 |---|---|---|
 | [로그인 진단](../../apps/member-connector/src/entrypoints/cli/run-command.ts) | 네이버 안에서 목록을 읽은 뒤 합계만 반환한다 | [웹 일회성 가져오기 결정](../adr/0025-web-one-shot-saved-place-imports.md)에 따라 개인 PC의 쿠키를 서버로 옮기지 않는다 |
-| [계정 전체](../../backend/src/modules/transfers/application/provider-import-acquisitions.ts) | `remote-browser`는 `not-implemented`다. [계정 인증 수단](../../backend/src/entrypoints/http/transfers.ts)도 비어 있다 | 허용 범위와 격리·로그인·세션 폐기가 검증될 때까지 끈다 |
+| [PC 일회성 로그인](../../apps/member-connector/src/entrypoints/cli/personal-import.ts) | 목록 두 개까지 동시에 읽고 각 목록의 페이지를 순서대로 확인한다. 응답에서 총수나 ID가 다르면 전체 전송을 멈춘다 | [격리 서버 브라우저](../operations/remote-browser-import-beta.md)는 계속 비활성이다. 로그인·취소·만료와 실제 계정의 목록 수·장소 수를 비교해야 한다 |
 | [공유 목록 수집](../operations/worker-runtime.md#웹-목록-수집) | [외부 응답을 대체한 DB 검사](../testing/integration.md#가져오기에서-어디까지-확인하는가)에서 중단 후 복구와 전체 순서를 대조했다 | 기본 배포에 수집 작업자가 없다. 실제 링크에서 마지막 페이지와 총수 대조가 필요하다 |
 | [재가져오기](../../backend/src/modules/transfers/adapters/persistence/provider-transfers/import-plan-drafts.ts) | 이미 연결한 목록을 다시 제안한다. 초안의 `add`에는 중복과 이전 제외가 포함될 수 있다 | 실제 저장에서 구분한다. 승인 전에 신규·유지·복원 후보의 수와 실제 목적지를 확인하도록 보완한다 |
 | [선택 복원](../api/public-http-v1.md#웹에서-외부-목록을-승인하는-경로) | 서버가 이번 승인 계획의 제외 항목을 돌려준다 | [기존 검토 화면](../../apps/web/src/features/data-transfer-settings/import-review/ImportReview.tsx)에서는 계획별 복원과 대상 변경을 확인할 수 없다. 화면 작업은 보류한다 |

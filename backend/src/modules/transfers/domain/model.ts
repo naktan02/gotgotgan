@@ -43,6 +43,9 @@ export type ProviderConnectionV2 = Readonly<{
   updatedAt: string
 }>
 
+export type OneShotMethod = 'shared-link' | 'remote-browser' | 'member-capture'
+export type OneShotBasis = 'link-possession' | 'interactive-provider-session' | 'member-submission'
+
 export type ImportSourceV1 =
   | Readonly<{
       kind: 'verified-connection'
@@ -53,8 +56,8 @@ export type ImportSourceV1 =
   | Readonly<{
       kind: 'one-shot'
       importSourceId: string
-      acquisitionMethod: 'shared-link' | 'remote-browser'
-      authorizationBasis: 'link-possession' | 'interactive-provider-session'
+      acquisitionMethod: OneShotMethod
+      authorizationBasis: OneShotBasis
       accountAssurance: 'unverified'
     }>
 
@@ -302,7 +305,7 @@ export interface CollectionTransferReader {
     memberId: string
     providerKey: ProviderKey
     importSourceId: string
-    oneShotMethod?: 'shared-link' | 'remote-browser'
+    oneShotMethod?: OneShotMethod
     sourceListId: string
   }>): Promise<Readonly<{ collectionId: string; bindingVersion: string }> | undefined>
 }

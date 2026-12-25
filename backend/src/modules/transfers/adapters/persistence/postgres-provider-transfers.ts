@@ -1,3 +1,4 @@
+import { personalBatchWriter } from './provider-transfers/personal-batch.js'
 import type {
   ImportSourceTransfers,
   ProviderTransfers,
@@ -22,6 +23,7 @@ import { SourceSnapshotProjection } from './provider-transfers/source-snapshot-p
 export class PostgresProviderTransfers
 implements ProviderTransfers, ImportSourceTransfers,
   TrustedProviderTransferObservations, TrustedImportSourceObservations {
+  readonly savePersonalBatch: ReturnType<typeof personalBatchWriter>
   private readonly connections: ProviderConnections
   private readonly snapshots: ProviderSourceSnapshots
   private readonly oneShotSnapshots: OneShotSourceSnapshots
@@ -31,6 +33,7 @@ implements ProviderTransfers, ImportSourceTransfers,
 
   constructor(options: ProviderTransferOptions) {
     const context = new ProviderTransferContext(options)
+    this.savePersonalBatch = personalBatchWriter(context)
     this.connections = new ProviderConnections(context)
     this.snapshots = new ProviderSourceSnapshots(context)
     this.oneShotSnapshots = new OneShotSourceSnapshots(context)

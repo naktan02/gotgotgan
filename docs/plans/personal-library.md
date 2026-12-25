@@ -42,6 +42,7 @@ flowchart TD
 
 ### 목록 연동에서 먼저 확인할 것
 
+- [x] [회원 PC 일회성 수집](../../apps/member-connector/README.md#회원-pc에서-한-번-가져오기)과 승인 후 개인 저장을 모의 응답과 임시 DB로 확인했다.
 - [ ] [네이버 실사용](../integrations/saved-place-web-import-feasibility.md#네이버에서-지금-가능한-범위)은 허용 범위가 확인되면 [수집 작업자](../operations/worker-runtime.md#웹-목록-수집)와 API를 함께 띄워 실제 링크의 전체 수·순서·개인 저장 결과를 대조한다.
 - [ ] [승인 전 미리보기](../../backend/src/modules/transfers/adapters/persistence/provider-transfers/import-plan-drafts.ts)에서 신규·유지·복원 후보를 구분한다. 재가져오기 후 실제 수와 비교한다.
 - [ ] [네이버 내보내기](../integrations/saved-place-web-import-feasibility.md#어떻게-내보내는가)는 개인 전용 목록에서 허용된 장소 링크만 내보내고 링크 열기와 외부 저장 확인을 분리한다.

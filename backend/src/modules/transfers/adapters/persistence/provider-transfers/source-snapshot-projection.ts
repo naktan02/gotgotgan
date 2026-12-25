@@ -1,3 +1,4 @@
+import type { OneShotMethod, OneShotBasis } from '../../../domain/model.js'
 import type { Pool } from 'pg'
 
 import { snapshotVersion } from '../../../application/identity.js'
@@ -17,8 +18,8 @@ import {
 type ImportSourceRow = Readonly<{
   source_kind: 'verified-connection' | 'one-shot'
   connection_id: string | null
-  acquisition_method: 'shared-link' | 'remote-browser' | null
-  authorization_basis: 'link-possession' | 'interactive-provider-session' | null
+  acquisition_method: OneShotMethod | null
+  authorization_basis: OneShotBasis | null
 }>
 
 export function projectImportSource(row: ImportSourceRow & Readonly<{ import_source_id: string }> ):

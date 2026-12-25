@@ -69,7 +69,7 @@ function setup(fixture) {
   }, status, actor)
   const query = (body, status = 200, actor) => post('/v1/library/personal-places/query',
     { schemaVersion: 'personal-place-query.v1', ...body }, status, actor)
-  return { app, places, command, draft, approve, run, query }
+  return { app, post, places, command, draft, approve, run, query }
 }
 
 async function assertPrivate(pool) {
@@ -294,4 +294,40 @@ test('snapshot and draft SQL calls stay bounded for 500 ordered bookmarks', { ti
   } finally {
     await fixture.close()
   }
+})
+
+test('One-time member capture saves private lists, duplicate memberships and pins only after approval', async t => {
+  const fixture = await startReadyTransferOperationsFixture('gotgotgan-personal-browser')
+  const { app, post, places, command, approve, run } = setup(fixture)
+  t.after(async () => { await app.close(); await fixture.close() })
+  const { pool } = fixture.database
+  const path = '/v1/transfers/personal-imports'
+  const pin = { bookmarkId: 'pin', name: '여기', location: { latitude: 37, longitude: 127 } }
+  const point = { bookmarkId: '1', name: '라멘', providerPlaceId: '1234' }
+  const folder = { listId: 'private', name: '비공개', bookmarks: [point, pin] }
+  const batch = { schemaVersion: 'personal-import.v1', commandId: randomUUID(), providerKey: 'naver',
+    lists: [folder, { listId: 'second', name: '기본', bookmarks: [point] },
+      ...Array.from({ length: 49 }, (_, n) => ({ listId: 'empty-' + n, name: '빈 목록', bookmarks: [] }))] }
+  await post(path, { ...batch, memberId: otherMemberId }, 400)
+  await post(path, { ...batch, lists: [{ ...folder, bookmarks: [{ ...point, memo: 'secret' }] }] }, 400)
+  await post(path, { ...batch, lists: [folder, folder] }, 400)
+  await post(path, { ...batch, lists: [{ ...folder, bookmarks: [point, point] }] }, 400)
+  const result = await post(path, batch, 201)
+  assert.deepEqual(result.snapshots.map(s => s.lists.length), [50, 1])
+  assert.deepEqual((await post(path, batch, 200)).snapshots, result.snapshots)
+  await post(path, { ...batch, lists: [folder] }, 409)
+  const [snapshot] = result.snapshots
+  const create = { kind: 'create', planId: randomUUID(), snapshotId: snapshot.snapshotId,
+    expectedSnapshotVersion: snapshot.snapshotVersion, mappings: snapshot.lists.slice(0, 3).map(list => ({
+      sourceListId: list.sourceListId, target: { kind: 'new', collectionId: randomUUID(), name: list.name },
+    })) }
+  await command(create, 404, 'b')
+  const plan = await command(create)
+  assert.equal((await pool.query('SELECT count(*)::int n FROM library.personal_places WHERE canonical_place_id IS NULL')).rows[0].n, 0)
+  await approve(plan)
+  assert.equal(await run(), 'completed')
+  const lists = await Promise.all(create.mappings.map(m => places.list({ memberId, collectionId: m.target.collectionId })))
+  assert.deepEqual(lists.map(l => l.items.map(row => row.name)), [['라멘', '여기'], ['라멘'], []])
+  assert.equal(lists[0].items[0].id, lists[1].items[0].id)
+  await assertPrivate(pool)
 })

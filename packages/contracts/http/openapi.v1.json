@@ -10638,6 +10638,67 @@
         "description": "Requires an authenticated member browser session. The request Origin header and the body placeOrigin must both exactly match the configured public origin."
       }
     },
+    "/v1/transfers/personal-imports": {
+      "post": {
+        "operationId": "capturePersonalImportV1",
+        "summary": "capturePersonalImportV1",
+        "security": [
+          {
+            "placeBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalImportV1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Replay a private capture",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalImportResultV1"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Stage all lists for explicit V4 approval",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalImportResultV1"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ProductRequestInvalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
+          },
+          "409": {
+            "description": "Command ID reused"
+          },
+          "413": {
+            "description": "Capture too large"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProductUnavailable"
+          }
+        }
+      }
+    },
     "/v2/transfers/import-acquisition-capabilities": {
       "get": {
         "operationId": "listImportAcquisitionCapabilitiesV2",
@@ -32108,6 +32169,198 @@
         ],
         "additionalProperties": false
       },
+      "PersonalImportV1": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "personal-import.v1"
+          },
+          "commandId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "providerKey": {
+            "type": "string",
+            "const": "naver"
+          },
+          "lists": {
+            "minItems": 1,
+            "maxItems": 400,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "listId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,512}$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120,
+                  "pattern": "^[^\\u0000-\\u001F]+$"
+                },
+                "bookmarks": {
+                  "maxItems": 2000,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "bookmarkId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,512}$"
+                      },
+                      "providerPlaceId": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_-]{1,512}$"
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "pattern": "^[^\\u0000-\\u001F]+$"
+                      },
+                      "address": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500,
+                        "pattern": "^[^\\u0000-\\u001F]+$"
+                      },
+                      "category": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300,
+                        "pattern": "^[^\\u0000-\\u001F]+$"
+                      },
+                      "location": {
+                        "type": "object",
+                        "properties": {
+                          "latitude": {
+                            "type": "number",
+                            "minimum": -90,
+                            "maximum": 90
+                          },
+                          "longitude": {
+                            "type": "number",
+                            "minimum": -180,
+                            "maximum": 180
+                          }
+                        },
+                        "required": [
+                          "latitude",
+                          "longitude"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "bookmarkId",
+                      "name"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "listId",
+                "name",
+                "bookmarks"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "commandId",
+          "providerKey",
+          "lists"
+        ],
+        "additionalProperties": false
+      },
+      "PersonalImportResultV1": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "type": "string",
+            "const": "personal-import-result.v1"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "applied",
+              "replayed"
+            ]
+          },
+          "snapshots": {
+            "minItems": 1,
+            "maxItems": 400,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "snapshotId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "snapshotVersion": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                },
+                "lists": {
+                  "minItems": 1,
+                  "maxItems": 50,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "sourceListId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512,
+                        "pattern": "^[^\\u0000-\\u001F]+$"
+                      },
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120,
+                        "pattern": "^[^\\u0000-\\u001F]+$"
+                      },
+                      "itemCount": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 2000
+                      }
+                    },
+                    "required": [
+                      "sourceListId",
+                      "name",
+                      "itemCount"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "snapshotId",
+                "snapshotVersion",
+                "lists"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "status",
+          "snapshots"
+        ],
+        "additionalProperties": false
+      },
       "StartImportAcquisitionV1": {
         "oneOf": [
           {
@@ -33903,14 +34156,16 @@
                           "type": "string",
                           "enum": [
                             "shared-link",
-                            "remote-browser"
+                            "remote-browser",
+                            "member-capture"
                           ]
                         },
                         "authorizationBasis": {
                           "type": "string",
                           "enum": [
                             "link-possession",
-                            "interactive-provider-session"
+                            "interactive-provider-session",
+                            "member-submission"
                           ]
                         },
                         "accountAssurance": {
@@ -34056,14 +34311,16 @@
                     "type": "string",
                     "enum": [
                       "shared-link",
-                      "remote-browser"
+                      "remote-browser",
+                      "member-capture"
                     ]
                   },
                   "authorizationBasis": {
                     "type": "string",
                     "enum": [
                       "link-possession",
-                      "interactive-provider-session"
+                      "interactive-provider-session",
+                      "member-submission"
                     ]
                   },
                   "accountAssurance": {
@@ -37219,14 +37476,16 @@
                             "type": "string",
                             "enum": [
                               "shared-link",
-                              "remote-browser"
+                              "remote-browser",
+                              "member-capture"
                             ]
                           },
                           "authorizationBasis": {
                             "type": "string",
                             "enum": [
                               "link-possession",
-                              "interactive-provider-session"
+                              "interactive-provider-session",
+                              "member-submission"
                             ]
                           },
                           "accountAssurance": {
@@ -37730,14 +37989,16 @@
                     "type": "string",
                     "enum": [
                       "shared-link",
-                      "remote-browser"
+                      "remote-browser",
+                      "member-capture"
                     ]
                   },
                   "authorizationBasis": {
                     "type": "string",
                     "enum": [
                       "link-possession",
-                      "interactive-provider-session"
+                      "interactive-provider-session",
+                      "member-submission"
                     ]
                   },
                   "accountAssurance": {

@@ -1,3 +1,4 @@
+import { importPersonal } from './personal-import.js'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
@@ -10,8 +11,9 @@ import { describeMemberConnector, runMemberConnectorCommand } from './run-comman
 
 const repositoryRoot = fileURLToPath(new URL('../../../../..', import.meta.url))
 
-function selectedCommand(): '--check' | 'login-naver' | 'observe-naver' | 'collect-naver' {
+function selectedCommand(): 'import-naver' | '--check' | 'login-naver' | 'observe-naver' | 'collect-naver' {
   if (process.argv.length !== 3) throw new Error('Unsupported command')
+  if (process.argv[2] === '--import-naver') return 'import-naver'
   if (process.argv[2] === '--check') return '--check'
   if (process.argv[2] === '--login-naver') return 'login-naver'
   if (process.argv[2] === '--observe-naver') return 'observe-naver'
@@ -25,12 +27,13 @@ async function main(): Promise<void> {
     process.stdout.write(`${JSON.stringify(describeMemberConnector())}\n`)
     return
   }
-  const config = loadMemberConnectorConfig(command, process.env, repositoryRoot)
   const controller = new AbortController()
   const stop = () => controller.abort()
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
   try {
+    if (command === 'import-naver') return await importPersonal(repositoryRoot, controller.signal)
+    const config = loadMemberConnectorConfig(command, process.env, repositoryRoot)
     const browser = config.command === 'collect-naver'
       ? undefined
       : new PlaywrightMemberBrowser({

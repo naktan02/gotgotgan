@@ -1,3 +1,4 @@
+import type { OneShotMethod, OneShotBasis } from '../../../domain/model.js'
 import type { PoolClient } from 'pg'
 
 import { planVersion, snapshotVersion } from '../../../application/identity.js'
@@ -118,8 +119,8 @@ export class ImportPlanProjection {
       import_source_id: string
       source_kind: 'verified-connection' | 'one-shot'
       connection_id: string | null
-      acquisition_method: 'shared-link' | 'remote-browser' | null
-      authorization_basis: 'link-possession' | 'interactive-provider-session' | null
+      acquisition_method: OneShotMethod | null
+      authorization_basis: OneShotBasis | null
       created_at: Date
       updated_at: Date
     }>(

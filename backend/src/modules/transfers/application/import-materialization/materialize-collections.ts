@@ -1,3 +1,4 @@
+import type { OneShotMethod } from '../../domain/model.js'
 import { savesPersonalPlaces } from './destination.js'
 import type { ImportedCollectionMaterialization, ImportedCollectionMaterializerPort } from '../../domain/model.js'
 import {
@@ -12,7 +13,7 @@ export type MappingRow = Readonly<{
   observed_name: string
   source_position: number
   provider_key: string
-  acquisition_method: 'remote-browser' | 'shared-link' | null
+  acquisition_method: OneShotMethod | null
   import_source_id: string
   import_source_kind: 'verified-connection' | 'one-shot'
   connection_id: string | null
@@ -37,7 +38,7 @@ export type PersonalImportTarget = Omit<ImportedCollectionMaterialization, 'sour
   planId: string
   source: ImportedCollectionMaterialization['source'] & {
     providerKey: 'naver'
-    oneShotMethod?: 'remote-browser' | 'shared-link'
+    oneShotMethod?: OneShotMethod
   }
 }
 
@@ -99,7 +100,7 @@ export class MaterializeCollections {
       }
       if (savesPersonalPlaces(mapping.provider_key)) {
         const oneShot = mapping.import_source_kind === 'one-shot'
-        if (oneShot && !['remote-browser', 'shared-link'].includes(mapping.acquisition_method ?? '')) {
+        if (oneShot && mapping.acquisition_method === null) {
           throw new Error('import-invariant-violated')
         }
         const saved = await this.store.applyPersonal(operation, mapping, {

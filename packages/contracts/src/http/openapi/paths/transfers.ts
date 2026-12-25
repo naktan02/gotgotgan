@@ -9,6 +9,18 @@ import {
   transferOperationKindParameter,
   transferOperationStateParameter,
 } from '../parameters.js'
+const personalTransferPaths = {
+  '/v1/transfers/personal-imports': {
+    post: operation('capturePersonalImportV1', {
+      '200': described('Replay a private capture', 'PersonalImportResultV1'),
+      '201': described('Stage all lists for explicit V4 approval', 'PersonalImportResultV1'),
+      '400': ref('responses', 'ProductRequestInvalid'), '401': ref('responses', 'AuthenticationRequired'),
+      '403': ref('responses', 'AccessDenied'), '409': { description: 'Command ID reused' },
+      '413': { description: 'Capture too large' },
+      '503': ref('responses', 'ProductUnavailable'),
+    }, { security: bearer, requestSchema: 'PersonalImportV1' }),
+  },
+}
 const transferPaths: Readonly<Record<string, Record<string, unknown>>> = {
   '/v2/transfers/import-acquisition-capabilities': {
     get: operation('listImportAcquisitionCapabilitiesV2', {
@@ -492,6 +504,7 @@ export const transferOpenApiPaths = {
   ...transferBrowserPaths,
   ...transferOperationBrowserPaths,
   ...connectorMemberGrantBrowserPaths,
+  ...personalTransferPaths,
   ...transferPaths,
   ...transferOperationPaths,
   ...connectorTransferPaths,

@@ -190,3 +190,29 @@ describe('NAVER member saved-place collector', () => {
     })).rejects.toThrow('NAVER saved-place collection exceeded configured limits')
   })
 })
+
+describe('account completeness', () => {
+  const collect = (reply: (id: string, start: number) => unknown) => new NaverSavedPlaceCollector({
+    apiBaseUrl: 'https://pages.map.naver.com/save-pages/api/maps-bookmark/v3/',
+    folderPageSize: 20, bookmarkPageSize: 100, maximumLists: 400, maximumBookmarks: 50000,
+    maximumResponseBytes: 1048576, delayMilliseconds: 0,
+  }).collectAll({ signal: AbortSignal.timeout(2000), client: { get: async ({ url }) =>
+    json(reply(url.pathname.endsWith('folders') ? 'folders' : url.pathname.split('/').at(-2)!,
+      Number(url.searchParams.get('start')))) } })
+  const folders = { folderList: [{ shareId: 'private', name: '비공개' }], totalCount: 1 }
+  const item = { bookmarkId: '1', name: '장소' }
+  it('does not stop at short folder or bookmark pages', async () => {
+    const result = await collect((id, start) => id === 'folders'
+      ? { folderList: [{ shareId: 'id' + start, name: '비공개' }], totalCount: 2 }
+      : { shareId: id, totalCount: 230, bookmarks: Array.from({ length: Math.min(70, 230 - start) },
+          (_, i) => ({ ...item, bookmarkId: i + start })) })
+    expect(result.lists.map(l => [l.listId, l.bookmarks.length])).toEqual([['id0', 230], ['id1', 230]])
+  })
+  it.each([
+    { totalCount: 1, bookmarks: [] }, { totalCount: 2, bookmarks: [item] },
+    { totalCount: 1, shareId: 'other', bookmarks: [item] },
+    { totalCount: 1, shareID: 'other', bookmarks: [item] },
+  ])('rejects incomplete, repeating or mismatched pages', async page => {
+    await expect(collect(id => id === 'folders' ? folders : page)).rejects.toThrow()
+  })
+})

@@ -16,6 +16,8 @@ type PageLike = Readonly<{
     waitUntil: 'domcontentloaded'
     timeout: number
   }>): Promise<unknown>
+  waitForURL?(url: (url: URL) => boolean, options: { timeout: number; waitUntil: 'domcontentloaded' }): Promise<void>
+  url?(): string
   evaluate(
     pageFunction: (input: Readonly<{ url: string; maximumBytes: number }>) => Promise<BrowserFetchResult>,
     input: Readonly<{ url: string; maximumBytes: number }>,
@@ -70,6 +72,7 @@ export class PlaywrightAuthenticatedJsonSession {
 
   constructor(private readonly configuration: Readonly<{
     profileRoot: string
+    login?: Readonly<{ url: string; returnOrigin: string; signal: AbortSignal; allows: (url: URL) => boolean }>
     allowedOrigin: string
     sessionUrl: string
     requestTimeoutMilliseconds: number
@@ -82,22 +85,36 @@ export class PlaywrightAuthenticatedJsonSession {
     if (new URL(this.configuration.sessionUrl).origin !== this.configuration.allowedOrigin) {
       throw new Error('Authenticated member request is invalid')
     }
-    const context = await this.launchPersistentContext(this.configuration.profileRoot, {
+    const { login } = this.configuration
+    login?.signal.throwIfAborted()
+    const context = await this.launchPersistentContext(login ? '' : this.configuration.profileRoot, {
       channel: 'chrome',
       headless: false,
       acceptDownloads: false,
     })
+    let closing: Promise<void> | undefined
+    const close = () => { closing ??= context.close(); void closing.catch(() => undefined) }
+    login?.signal.addEventListener('abort', close, { once: true })
     try {
+      login?.signal.throwIfAborted()
       const page = context.pages()[0] ?? await context.newPage()
+      if (login) {
+        if (!page.waitForURL || !page.url) throw new Error('Authenticated member request is invalid')
+        await page.goto(login.url, { waitUntil: 'domcontentloaded', timeout: this.configuration.requestTimeoutMilliseconds })
+        await page.waitForURL(url => url.origin === login.returnOrigin, { waitUntil: 'domcontentloaded', timeout: 300000 })
+      }
       await page.goto(this.configuration.sessionUrl, {
         waitUntil: 'domcontentloaded',
         timeout: this.configuration.requestTimeoutMilliseconds,
       })
       const client: AuthenticatedJsonClient = {
         get: async ({ url, maximumBytes, signal }) => {
-          if (url.origin !== this.configuration.allowedOrigin || maximumBytes <= 0) {
+          if (url.origin !== this.configuration.allowedOrigin || maximumBytes <= 0 ||
+            (login && (!login.allows(url) || new URL(page.url!()).origin !== url.origin))) {
             throw new Error('Authenticated member request is invalid')
           }
+          const deadline = AbortSignal.any([signal, AbortSignal.timeout(this.configuration.requestTimeoutMilliseconds)])
+          deadline.throwIfAborted()
           const result = await abortable(page.evaluate(async ({ url: target, maximumBytes: limit }) => {
             const response = await fetch(target, {
               method: 'GET',
@@ -119,7 +136,7 @@ export class PlaywrightAuthenticatedJsonSession {
               contentType: response.headers.get('content-type') ?? 'unknown',
               body,
             }
-          }, { url: url.toString(), maximumBytes }), signal)
+          }, { url: url.toString(), maximumBytes }), deadline)
           if (result.kind === 'too-large') {
             throw new Error('Authenticated member response is too large')
           }
@@ -132,7 +149,9 @@ export class PlaywrightAuthenticatedJsonSession {
       }
       return await operation(client)
     } finally {
-      await context.close().catch(() => undefined)
+      login?.signal.removeEventListener('abort', close)
+      close()
+      await closing
     }
   }
 }

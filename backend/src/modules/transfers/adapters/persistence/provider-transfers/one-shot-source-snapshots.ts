@@ -1,3 +1,4 @@
+import type { OneShotMethod, OneShotBasis } from '../../../domain/model.js'
 import { inTransaction } from '../../../../../platform/database/transaction.js'
 import type {
   SourceSnapshotCaptureV3,
@@ -11,8 +12,8 @@ import {
 import { SourceSnapshotProjection } from './source-snapshot-projection.js'
 
 type OneShotSourceRow = Readonly<{
-  acquisition_method: 'shared-link' | 'remote-browser'
-  authorization_basis: 'link-possession' | 'interactive-provider-session'
+  acquisition_method: OneShotMethod
+  authorization_basis: OneShotBasis
 }>
 
 /** Shared transaction implementation used by ordinary and lease-fenced one-shot writers. */

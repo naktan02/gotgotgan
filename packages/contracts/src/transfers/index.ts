@@ -15,3 +15,4 @@ export {
   type SourceSnapshotProvenanceV2,
   type TransferCommandRejectionCodeV2,
 } from './contract-primitives.js'
+export * from './personal-files.js'

@@ -5,7 +5,7 @@ export type PersonalImport = Readonly<{
   context: ImportedCollectionMaterialization['context']
   source: ImportedCollectionMaterialization['source'] & {
     providerKey: 'naver'
-    oneShotMethod?: 'remote-browser' | 'shared-link'
+    oneShotMethod?: 'remote-browser' | 'shared-link' | 'member-capture'
   }
   target: { kind: 'new'; collectionId: string; name: string } |
     { kind: 'existing'; collectionId: string; expectedVersion: string }

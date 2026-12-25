@@ -61,6 +61,8 @@ const bookmarkSchema = z.object({
 }).passthrough()
 
 const bookmarkPageSchema = z.object({
+  shareId: identifierSchema.optional(),
+  shareID: identifierSchema.optional(),
   bookmarkList: z.array(bookmarkSchema).optional(),
   bookmarks: z.array(bookmarkSchema).optional(),
   count: z.number().int().nonnegative().safe().optional(),
@@ -126,7 +128,7 @@ function decodedJson(response: Readonly<{
   contentType: string
   body: Uint8Array
 }>): unknown {
-  if (new Set([301, 302, 303, 307, 308, 401, 403, 405]).has(response.status)) {
+  if (new Set([0, 301, 302, 303, 307, 308, 401, 403, 405]).has(response.status)) {
     throw collectionError('NAVER saved-place collection requires user action')
   }
   if (response.status === 429) {
@@ -191,6 +193,18 @@ function wait(milliseconds: number, signal: AbortSignal): Promise<void> {
   })
 }
 
+function changed(): never {
+  throw collectionError('NAVER saved-place response schema changed')
+}
+
+function pageEnd(known: number | undefined, reported: number | undefined, start: number, length: number) {
+  if (known !== undefined && reported !== undefined && known !== reported) changed()
+  const total = known ?? reported
+  const next = start + length
+  if (total !== undefined && (next > total || (length === 0 && next !== total))) changed()
+  return { next, total, done: total === undefined ? length === 0 : next === total }
+}
+
 export class NaverSavedPlaceCollector {
   private readonly apiBaseUrl: URL
 
@@ -207,7 +221,7 @@ export class NaverSavedPlaceCollector {
       if (input.signal.aborted) throw input.signal.reason
       if (requestCount > 0) await wait(this.configuration.delayMilliseconds, input.signal)
       requestCount += 1
-      if (requestCount > this.configuration.maximumLists + this.configuration.maximumBookmarks + 2) {
+      if (requestCount > 2 * this.configuration.maximumLists + this.configuration.maximumBookmarks + 2) {
         throw collectionError('NAVER saved-place collection exceeded configured limits')
       }
       return decodedJson(await input.client.get({
@@ -220,6 +234,7 @@ export class NaverSavedPlaceCollector {
     const folders: Array<{ listId: string; name: string }> = []
     const seenLists = new Set<string>()
     let folderStart = 0
+    let folderTotal: number | undefined
     while (true) {
       const url = new URL('folders', this.apiBaseUrl)
       url.search = new URLSearchParams({
@@ -231,24 +246,25 @@ export class NaverSavedPlaceCollector {
       const parsed = folderPageSchema.safeParse(await request(url))
       if (!parsed.success) throw collectionError('NAVER saved-place response schema changed')
       for (const folder of parsed.data.folderList) {
-        if (seenLists.has(folder.listId)) continue
+        if (!/^[A-Za-z0-9_-]{1,512}$/.test(folder.listId) || seenLists.has(folder.listId)) changed()
         seenLists.add(folder.listId)
         folders.push({ listId: folder.listId, name: folder.name })
         if (folders.length > this.configuration.maximumLists) {
           throw collectionError('NAVER saved-place collection exceeded configured limits')
         }
       }
-      folderStart += parsed.data.folderList.length
-      if (
-        parsed.data.folderList.length === 0 ||
-        parsed.data.folderList.length < this.configuration.folderPageSize ||
-        (parsed.data.totalCount !== undefined && folderStart >= parsed.data.totalCount)
-      ) break
+      const page = pageEnd(folderTotal, parsed.data.totalCount, folderStart, parsed.data.folderList.length)
+      folderStart = page.next
+      folderTotal = page.total
+      if (page.done) break
     }
 
     const lists: NaverCollectedList[] = []
     let bookmarkCount = 0
-    for (const folder of folders) {
+    let cursor = 0
+    let failed = false
+    const read = async (folder: typeof folders[number]): Promise<NaverCollectedList> => {
+      let total: number | undefined
       const bookmarks: NaverCollectedBookmark[] = []
       const seenBookmarks = new Set<string>()
       let bookmarkStart = 0
@@ -264,9 +280,10 @@ export class NaverSavedPlaceCollector {
         }).toString()
         const parsed = bookmarkPageSchema.safeParse(await request(url))
         if (!parsed.success) throw collectionError('NAVER saved-place response schema changed')
+        if ([parsed.data.shareId, parsed.data.shareID].some(id => id !== undefined && id !== folder.listId)) changed()
         const pageBookmarks = parsed.data.bookmarks ?? parsed.data.bookmarkList ?? []
         for (const bookmark of pageBookmarks) {
-          if (seenBookmarks.has(bookmark.bookmarkId)) continue
+          if (seenBookmarks.has(bookmark.bookmarkId)) changed()
           seenBookmarks.add(bookmark.bookmarkId)
           bookmarks.push(collectedBookmark(bookmark))
           bookmarkCount += 1
@@ -274,16 +291,23 @@ export class NaverSavedPlaceCollector {
             throw collectionError('NAVER saved-place collection exceeded configured limits')
           }
         }
-        bookmarkStart += pageBookmarks.length
-        const totalCount = parsed.data.totalCount ?? parsed.data.count
-        if (
-          pageBookmarks.length === 0 ||
-          pageBookmarks.length < this.configuration.bookmarkPageSize ||
-          (totalCount !== undefined && bookmarkStart >= totalCount)
-        ) break
+        const page = pageEnd(total, parsed.data.totalCount ?? parsed.data.count, bookmarkStart, pageBookmarks.length)
+        total = page.total
+        bookmarkStart = page.next
+        if (page.done) break
+        if (failed) changed()
       }
-      lists.push({ ...folder, bookmarks })
+      return { ...folder, bookmarks }
     }
+    // Each worker owns a list at a time. No page races within a list.
+    const worker = async () => {
+      while (!failed && cursor < folders.length) {
+        const index = cursor++
+        try { lists[index] = await read(folders[index]!) }
+        catch (error) { failed = true; throw error }
+      }
+    }
+    await Promise.all([worker(), worker()])
 
     return {
       lists,

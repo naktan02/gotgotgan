@@ -39,6 +39,17 @@ sequenceDiagram
 접수와 [저장 작업 완료](../../backend/src/modules/transfers/README.md)는 구분한다.
 [네이버 계정과 공유 링크](../integrations/saved-place-web-import-feasibility.md)에서 확인한 범위도 다르다.
 
+## 회원 도구의 개인 원본 전송
+
+`POST /v1/transfers/personal-imports`는 회원의 `imports.write` 권한과 [요청 계약](../../packages/contracts/src/transfers/personal-files.ts)을 검사한다.
+브라우저 중계 경로는 없다. `member-capture`는 본인이 제출한 미검증 자료다. 제공자 인증이나 공용 장소 근거로 쓰지 않는다.
+
+| 입력 | 결과 |
+|---|---|
+| 네이버 목록과 장소 | 32 MiB 이내, 목록 400개, 목록당 2천 항목, 총 5만 소속까지 검증한다 |
+| 같은 회원·명령·내용 | 같은 미리보기를 돌려준다. 내용이 바뀌면 409로 거절한다 |
+| 정상 원본 | 목록을 쪼개지 않고 50개·1만 항목 이내씩 한 트랜잭션에서 보관한다. 각 `snapshotId`와 `snapshotVersion`으로 위의 v4 계획을 만들고 승인한다 |
+
 ## 인증과 회원
 
 | 웹 경로 | 서버가 확인하는 동작 |

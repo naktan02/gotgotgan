@@ -9,9 +9,7 @@
 
 이 문서의 설치형 Connector·전용 profile 제안은 후속 제품 결정을 반영하지 않은 역사적 조사 기록이다.
 최신 제품 경계는 [`ADR 0025`](../adr/0025-web-one-shot-saved-place-imports.md)와
-[`Provider별 웹 가져오기 가능성`](saved-place-web-import-feasibility.md)을 따른다. NAVER는 여러 공유
-링크의 일회성 batch가 주 경로이고, 비공개 전체 목록용 격리 원격 browser는 사용자가 다시 로그인하는
-별도 `integration-gated` beta다. 어느 쪽도 회원 PC의 기존 browser cookie를 재사용하지 않는다.
+[`Provider별 웹 가져오기 가능성`](saved-place-web-import-feasibility.md)을 따른다.
 
 ## 결론
 
