@@ -1,21 +1,38 @@
 # 저장 장소 웹 가져오기 가능성
 
-조사일: 2026-09-05
+## 어떤 경로부터 지원하는가
 
-상태: shared-link primary 제안, remote-browser beta `integration-gated`
+2026-09-05 조사와 후속 점검을 구분한다. 로그인한 환경에서 네이버 저장 목록을 읽은 사례가 있다.
+같은 브라우저의 다른 웹사이트가 네이버 쿠키를 읽거나 서버가 그 세션을 가져갈 수 있다는 뜻은 아니다.
 
-이 문서는 설치 없는 웹서비스에서 NAVER·Google·Kakao 저장목록을 가져오고 내보낼 수 있는 범위를
-정리한다. 로그인한 사용자 브라우저 화면에 데이터가 보인다는 사실과 곳곳간 서버가 그 데이터를 읽을
-수 있다는 사실은 다르다. 동일 출처 정책 때문에 곳곳간 Web JavaScript는 Provider 응답이나 cookie를
-직접 읽을 수 없고, 서버는 사용자 PC의 기존 browser session을 자동 재사용할 수 없다.
+| 출처와 경로 | 확인한 범위 | 제품 판단 |
+|---|---|---|
+| 네이버 공유 링크 | 일부 공개 이상인 특정 목록에서 비로그인 조회와 다음 페이지 확인 | 여러 링크를 미리 보고 승인하는 일회성 경로. 비공식 응답 형식 변경·차단에 대비한다 |
+| 네이버 로그인 | 로그인한 환경의 목록·장소 수집 성공 사례. [개인 저장 당시 기록](../operations/import-catalog-gap.md)은 별도다 | 계정 전체는 [격리 브라우저 실험](../operations/remote-browser-import-beta.md)으로 분리한다. 재로그인과 별도 허용이 필요하다 |
+| Google 지도 | Takeout에서 사용자가 파일을 내려받을 수 있다 | 파일 미리보기와 선택 저장이 첫 후보이며 미구현이다. 한국에서 계정 연동을 전제하지 않는다 |
+| 카카오맵 | 폴더 공유 화면 확인 | 구조화된 목록과 개인 즐겨찾기 읽기 범위를 확인할 때까지 비활성화한다 |
 
-## 결론 요약
+## 어떻게 내보내는가
 
-| Provider | 비공개 계정 전체 목록 | 공개·공유 목록 | 공식 권한 위임·파일 | 보존 가능한 정보 | 사용자 동작·위험 | Provider로 내보내기 |
-| --- | --- | --- | --- | --- | --- | --- |
-| NAVER | 공식 공개 API는 확인되지 않았다. 격리된 원격 브라우저에서 사용자가 다시 로그인하는 beta 후보만 있으며 live 미검증이다. | 일부 공개·전체 공개의 **특정 목록 한 개**를 링크로 읽는 경로를 실제 비로그인 서버 요청에서 관찰했다. 계정 전체가 아니다. 여러 링크 batch가 기본안이다. | NAVER Login scope와 공개 API 목록에서 저장목록 읽기·일괄 export를 찾지 못했다. | 목록 이름·순서, bookmark/place 식별자, 이름·주소·분류·좌표, item 메모·URL을 관찰했다. 현재 v1 normalizer는 메모·URL과 목록 메모를 버리므로 새 계약 전에는 보존을 약속하지 않는다. | 공유 링크 붙여넣기와 검토·승인. 내부 JSON은 비공개 계약이라 drift·rate-limit 위험이 높다. 비공개 전체는 beta 원격 창에서 재로그인이 필요하다. | 공식 Saved List write/export API는 미확인이다. 곳곳간 파일 다운로드만 별도 검토한다. |
-| Google Maps | 일반 Maps Platform/OAuth로 Saved Lists 전체 읽기는 확인되지 않았다. | 공개·공유 목록 UI는 있으나 안정된 서버용 목록 계약은 이번 범위에서 확인하지 못했다. | Google Takeout이 Saved 데이터를 export한다. Data Portability의 `saved.collections` scope도 있지만 현재 지원 지역 목록에 대한민국이 없고 제한된 scope 보안 심사 등 적용 조건이 있다. | Data Portability schema는 collection title/description, saved item title·note·content URL·tags·comment를 문서화한다. Provider place ID·좌표와 Takeout 실제 필드는 fixture 전까지 미확인이다. | Takeout 파일 선택·업로드가 현실적인 첫 경로다. 사용자는 export 생성과 파일 전달을 해야 하며 개인정보·보존 고지가 필요하다. | Google My Maps의 CSV/KML/KMZ import/export는 Saved Lists와 다른 제품이다. Saved Lists write 지원으로 설명하지 않는다. |
-| KakaoMap | Kakao Login과 Local API에서 개인 즐겨찾기 전체 읽기 scope를 찾지 못했다. | 공식 블로그에 폴더 공유 기능은 확인되지만 구조화된 server-side 수집은 미확인이다. 공개 UI 접근만으로 JSON 계약을 가정하지 않는다. | 공식 개인 즐겨찾기 export나 권한 위임은 확인되지 않았다. Local API는 장소 검색·보강용이지 회원 즐겨찾기 조회가 아니다. | 공유 UI의 목록명·장소 표시는 가능성이 있으나 안정된 ID·좌표·메모 보존은 실제 허용 검증 전까지 미확인이다. | 현재는 capability를 disabled로 둔다. 링크 parser나 파일 형식을 관찰·승인한 뒤 별도 Adapter를 만든다. | 공식 즐겨찾기 write/export는 미확인이다. |
+| 목적지 | 먼저 제공할 방법 | 제한 |
+|---|---|---|
+| 공통 | 본인이 작성했고 반출할 수 있는 필드만 파일로 제공하는 방안 | 원문 재배포 권리와 개인 메모 포함 여부를 별도로 확인한다 |
+| 네이버 지도 | 기존 장소 링크를 열고 사용자가 직접 저장하는 방안 | 개인 목록 일괄 쓰기 API는 미확인이다. [공유 목록 저장](https://help.naver.com/service/5637/contents/21479?lang=ko&osType=COMMONOS)과 구분한다 |
+| Google 지도 | [Maps URLs](https://developers.google.com/maps/documentation/urls/get-started?hl=ko)의 `map_action=shortlist` 후보를 검토한다 | 허용된 Place ID 최대 20개를 연다. 사용자 저장과 기존 목록 쓰기 성공을 가정하지 않는다 |
+| 카카오맵 | 장소 링크 또는 파일을 검토한다 | 즐겨찾기 쓰기와 내보내기 계약은 미확인이다 |
+
+자동 쓰기는 제공하지 않는다. [전송 모듈](../../backend/src/modules/transfers/README.md)의 계획 승인·실행 기록과 외부 서비스의 실제 저장은 따로 확인한다.
+
+## 어디까지 보존할 수 있는가
+
+| 자료 | 확인한 항목 | 한계 |
+|---|---|---|
+| 네이버 공유 응답 | 목록 이름·순서, 장소 ID·이름, 주소·분류·좌표 | 메모와 URL도 관찰했으나 기존 v1 변환기는 항목 메모·URL과 목록 메모를 버린다 |
+| Google Data Portability | 목록 제목·설명, 항목 제목·메모·URL, 태그·댓글 | 조사 당시 한국은 지원 지역에서 확인되지 않았다. 실제 Takeout의 ID·좌표와 필드는 표본 검증이 필요하다 |
+| 카카오 공유 | 공개 목록명과 장소 표시 | ID·좌표·메모의 재사용 범위를 확정할 수 없다 |
+
+[네이버 이용 조건](https://policy.naver.com/rules/disclaimer.html)과 [Google Maps Platform 약관](https://cloud.google.com/maps-platform/terms)은 획득 경로별로 검토한다.
+개인 파일, 공식 API 응답, 공개 링크의 저장·표시·재배포 범위를 서로 대체하지 않는다.
 
 ## NAVER 확인 근거
 

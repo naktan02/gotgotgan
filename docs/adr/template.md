@@ -1,21 +1,19 @@
-# NNNN: Decision title
+# NNNN. 결정한 내용을 한 문장으로 쓴다
 
-Status: proposed | accepted | superseded
+상태는 `proposed`, `accepted`, `superseded` 중 하나를 적는다. 날짜는 YYYY-MM-DD로 쓴다.
 
-Date: YYYY-MM-DD
+## 어떤 제약이 있는가
 
-## Context
+오래 유지할 결정이 필요한 이유를 적는다.
 
-What forces a durable choice?
+## 무엇을 선택했는가
 
-## Decision
+선택한 방법과 담당 모듈, 공개 계약을 적는다. 흐름이 바뀌면 그림으로 표시한다.
 
-What is selected, who owns it, and at which interface?
+## 어떤 영향이 있는가
 
-## Consequences
+대안별 이점·비용과 별도 검증할 조건을 표로 비교한다.
 
-What becomes easier, harder, blocked, or separately testable?
+## 언제 다시 결정하는가
 
-## Supersession condition
-
-Which observable evidence justifies revisiting this decision?
+재검토할 수 있는 관측 조건과 이전 결정의 대체 범위를 적는다. 관련 결정을 서로 연결한다.

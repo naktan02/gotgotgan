@@ -1,5 +1,7 @@
 # Library Module
 
+기존 목록은 공용 장소 ID를 사용한다. [개인 ID 도입과 이전 순서](../../../../docs/data/personal-places.md)는 아직 설계 단계다.
+
 곳곳간의 개인 장소 목록을 관리한다.
 즐겨찾기의 기준은 **Collection membership**이다.
 

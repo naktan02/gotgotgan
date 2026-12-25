@@ -1,6 +1,35 @@
 # 모듈 배치 원칙
 
-`module-boundaries.md`가 동작의 소유자를 정한다면 이 문서는 그 소유 경계 안의 배치를 정한다. 새
+## 개인 저장 전환 때 옮길 경계
+
+기능별 폴더는 유지한다. 먼저 SQL과 조립 코드의 책임을 좁힌다. 아래는 배치 제안이며 파일을 아직 옮기지 않았다.
+
+```mermaid
+flowchart TD
+  subgraph backend["backend · 목표 의존 방향"]
+    E["entrypoints"] -->|"✅ 구현 주입"| T["transfers/application"]
+    E -->|"✅ DB 구현 선택"| P["transfers/adapters/persistence"]
+    P -->|"✅ 저장·임대 계약 구현"| T
+    E -->|"✅ 발행에 필요한 값 요청"| O["places · areas · taxonomy 공개 인터페이스"]
+    E -->|"✅ 발행용 값만 전달"| S["search 공개 인터페이스"]
+    S -.->|"❌ 다른 모듈 테이블 직접 조회 금지"| D["원본 스키마"]
+  end
+```
+
+| 현재 위치 | 다음 변경 단위 | 완료 판단 |
+|---|---|---|
+| [가져오기 저장](../../backend/src/modules/transfers/application/import-materialization/) | `postgres-import-lease`, `postgres-import-materializer`, `postgres-source-place-resolution`의 SQL을 전송 모듈의 저장 어댑터로 모은다 | 작업자는 임대·저장 계약만 사용한다. 작업 중단과 같은 요청 재실행을 시험한다 |
+| [검색 문서 갱신](../../backend/src/modules/search/adapters/persistence/postgres-canonical-catalog-projection.ts) | 현재 places·areas·taxonomy를 직접 읽는 부분을 소유 모듈의 조회와 조립 코드로 분리한다 | 동일 버전 재생 결과가 같고 다른 스키마 직접 조회를 검사에서 막는다 |
+| [수집](../../backend/src/modules/ingestion/application/) | 직계 운영 파일 22개와 ports 18개를 수집·확인·재처리의 변경 이유로 검토한다 | 같은 작업의 임대와 복구 책임자가 하나다 |
+| [개인 목록](../../backend/src/modules/library/application/) | 직계 운영 파일 13개에서 개인 저장과 공개 복사의 계약을 분리한다 | 개인 조회 권한이 공개 응답으로 확장되지 않는다 |
+| [HTTP 조립](../../backend/src/entrypoints/http/production-runtime.ts) | 537줄의 조립에서 검색과 전송의 설정·종료를 각각 묶는다 | 자원 해제 주체와 실패 시 종료 순서가 유지된다 |
+
+[검토 기준](#배치-검토-기준)에 따라 기능을 바꿀 때 단계적으로 옮긴다. 공개 진입점과 호출자를 같이 검증한다.
+대량 수집 코드는 별도 실행 경로로 남긴다. 새 개인 저장 경로에서 의존하지 않는다.
+
+## 모듈을 나누는 이유
+
+[모듈 경계](module-boundaries.md)가 동작의 소유자를 정한다면 이 문서는 그 소유 경계 안의 배치를 정한다. 새
 Provider, workflow, 화면을 추가할 때 수정 범위가 해당 모듈 안에 머무는 구조가 목표다.
 
 ## 같은 수준의 형제

@@ -36,7 +36,7 @@ reservation은 retired 상태로 보존한다. retired Handle도 unknown과 같�
 
 현재 공개 프로필과 모든 `/share/...` HTML은 `noindex, nofollow` robots metadata를 사용한다. 공개
 프로필 Backend/BFF JSON도 `X-Robots-Tag: noindex, nofollow`를 반환한다. 이는 외부 검색엔진 색인을
-허용하지 않는 제품 정책이며 sitemap이나 discovery feed를 만들지 않는다. 공개 URL 자체의 직접 접근을
+허용하지 않는 제품 정책이다. 내부 공개 목록 조회는 [공유 범위](../domain/sharing-and-recommendation.md)를 따른다. 공개 URL 자체의 직접 접근을
 인증으로 막는다는 뜻은 아니다. 전역 사람 검색·팔로우·댓글은 계속 없다.
 
 인증 회원은 Public Profile에 사칭·괴롭힘·개인정보·스팸·위험 콘텐츠 중 하나만 신고할 수 있으며
@@ -44,7 +44,7 @@ reservation은 retired 상태로 보존한다. retired Handle도 unknown과 같�
 매시간 최대 500개씩 삭제한다. 신고 하나는 공개 상태를 자동 변경하지 않는다. reviewer 이상만
 `profiles.moderate`로 owner visibility와 독립된 moderation을 바꾸며 판정 receipt는 immutable이다.
 대기열과 익명 projection은 reporter membership ID를 반환하지 않고 withheld와 unknown은 같은 404다.
-내부 discovery 증폭은 owner 알림·appeal 운영 책임이 정해질 때까지 금지한다.
+공개 목록에 표시된다는 사실은 추천 집계 참여에 대한 동의가 아니다.
 
 withheld/restored 판정과 appeal-rejected 결과는 해당 Profile owner만 읽는 bounded Notice 조회함에
 category와 시각으로 투영한다. operator Membership ID는 제외하고 cursor에는 owner UUID 대신 SHA-256

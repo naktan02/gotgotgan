@@ -1,20 +1,27 @@
-# Incident and rollback
+# 장애를 격리하고 이전 버전으로 돌아가기
 
-Contain incidents at the smallest owner: route, HTTP process, worker, provider capability, parser
-version, or database migration. Preserve safe correlation and attempt evidence without credentials or
-personal payloads. Rollback restores a compatible contract and data state; disabling an integration
-must leave private library reads and exports recoverable where possible.
+문제가 생긴 경로·프로세스·외부 기능부터 격리한다. 변환기 버전과 DB 변경도 확인한다.
+비밀값과 개인 원문을 제외한 요청 참조와 시도 기록을 보존한다. 가능한 한 개인 조회와 내보내기는 유지한다.
 
-Place application rollback is one Web-plus-Backend unit selected by exact digest and source revision.
-`npm run plan:deployment` refuses mutable images and, for rollback, requires both the currently
-deployed unit and target unit. Database state is preserved and migrations are not reversed by an
-application rollback. A target image must remain compatible with the current database contract.
-Actual replacement, readiness observation, traffic transition, and failed-target containment remain
-deployment-owner actions and require environment evidence before activation.
+## 애플리케이션 복구
 
-Application publication is a separate producer lifecycle. Retry the [manual host publisher](../../ci/README.md)
-with the same verified collection and policy after a partial publication. Preserve its depot and receipt;
-do not rebuild images to replace a failed publication. The publisher verifies existing immutable
-destinations before reusing them. Unknown registry state, a mismatched digest, missing or malformed
-attestation, failed digest smoke, or incomplete evidence stops acceptance. Retain the failed run and
-registry state for diagnosis. Publication does not deploy images or change the database.
+| 확인할 것 | 기준 |
+|---|---|
+| 실행 단위 | 웹·관리자 웹·서버를 같은 소스 버전의 묶음으로 다룬다. 이미지 해시를 고정한다 |
+| `npm run plan:deployment` | 현재 배포본과 복구 대상을 모두 지정한다. 바뀔 수 있는 이미지 참조는 거부한다 |
+| DB | 현재 DB와 호환되는 이미지만 고른다. 애플리케이션을 되돌릴 때 마이그레이션은 유지한다 |
+| 배포 담당자 | 교체와 준비 상태 확인, 트래픽 전환, 실패한 대상 격리의 근거를 남긴다 |
+
+## 게시 도중 실패했다면
+
+[수동 게시 도구](../../ci/README.md)에 처음 검증한 수집 결과와 같은 정책을 전달한다.
+수집한 이미지와 게시 영수증을 보존한다. 실패한 이미지를 새로 빌드해 대체하지 않는다.
+
+| 상태 | 조치 |
+|---|---|
+| 목적지에 이미지가 있음 | 변경 불가 참조와 해시가 일치하는지 확인한 뒤 재사용한다 |
+| 등록 상태 불명 또는 해시 불일치 | 게시 결과의 인수를 중단한다 |
+| 출처 증명이 없거나 형식이 잘못됨 | 검증 근거가 갖춰질 때까지 중단한다 |
+| 해시 기준 기동 시험 실패 | 실패한 실행 기록과 등록 상태를 보존한다 |
+
+게시 작업은 배포하거나 DB를 바꾸지 않는다.

@@ -1,5 +1,7 @@
 # Transfers Module
 
+아래는 기존 코드의 처리 순서다. [개인 저장 우선 전환](../../../../docs/data/personal-places.md)에서 공용 ID 의존을 없앤다.
+
 외부 장소 서비스에서 목록을 가져오거나
 곳곳간 Collection을 외부로 내보내는 작업을 관리한다.
 
@@ -76,12 +78,17 @@ Import 승인 요청 안에서 모든 변경을 한꺼번에 하지 않는다.
 
 Worker는 다음을 수행한다.
 
-```text
-Source List 확인
-  -> Canonical Place 결정 또는 생성
-  -> Collection 생성·재사용
-  -> Place membership 저장
-  -> Import provenance 저장
+```mermaid
+sequenceDiagram
+  participant T as 저장 작업자
+  participant P as places
+  participant L as library
+  T->>T: 승인한 원본 목록 확인
+  T->>P: 공용 ID 조회 또는 생성
+  P-->>T: 공용 ID
+  T->>L: 개인 목록 생성 또는 재사용
+  L->>L: 장소 소속과 출처 저장
+  L-->>T: 저장 결과
 ```
 
 중간에 실패하면 완료로 표시하지 않는다.
@@ -96,8 +103,7 @@ Source List 확인
 Import Plan에는 현재 상세 상태를 보여줄 수 있지만
 상세 수집 완료를 기다려야만 저장할 수 있는 것은 아니다.
 
-Transfers는 Provider 상세 Job을 직접 수정하지 않는다.
-필요한 상세 수집은 Ingestion 공개 Interface에 요청한다.
+스냅샷 생성 시 [초기 확인 예약](adapters/persistence/source-snapshot-details/schedule-initial-details.ts)이 수집 모듈의 DB 함수를 호출한다. 최종 승인보다 앞설 수 있다.
 
 ## Capture 권한
 
@@ -121,13 +127,13 @@ Browser Connector Capture는 짧은 1회용 권한을 사용한다.
 
 외부 Provider로 쓰는 작업은 결과가 불확실하면 자동으로 다시 보내지 않는다.
 
-```text
-확실히 실행 전 실패
-  -> 다시 시도 가능
-
-외부에 전달됐는지 불명확
-  -> 상태 재확인
-  -> reconciliation 필요
+```mermaid
+flowchart TB
+  subgraph service["외부 쓰기 판단"]
+    X["전송 결과"] -->|"✅ 실행 전 실패 확인"| R["같은 요청으로 재시도 가능"]
+    X -.->|"❌ 외부 반영 여부 불명"| V["외부 상태 확인"]
+    V -->|"✅ 실제 결과 대조"| C["불일치 조정"]
+  end
 ```
 
 Preview 승인만으로 외부 적용 성공으로 표시하지 않는다.

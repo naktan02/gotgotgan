@@ -65,13 +65,22 @@ Fixture와 진단 CLI 성공을 실제 Provider 연결 완료로 보지 않는�
 
 현재 Source에는 다음 경로가 있다.
 
-```text
-회원 Browser
-  -> 짧은 Capture 권한
-  -> 제한된 Snapshot 업로드
-  -> Backend Import 기록
-  -> Materialization Worker
-  -> 개인 Collection
+```mermaid
+sequenceDiagram
+  participant B as 회원 브라우저
+  participant S as 곳곳간 서버
+  participant W as 저장 작업자
+  S-->>B: 제한된 수집 권한
+  B->>S: 허용한 스냅샷 제출
+  alt 권한·용량 확인 통과
+    S-->>B: 접수 기록
+    B->>S: 저장 승인
+    S->>W: 승인된 항목
+    W-->>S: 개인 목록 저장 결과
+    S-->>B: 결과 조회
+  else 만료·범위 초과
+    S-->>B: 수신 거부
+  end
 ```
 
 Backend가 짧은 Capture 권한과 수신을 관리한다.

@@ -1,19 +1,25 @@
-# PostgreSQL and PostGIS
+# PostgreSQL과 PostGIS
 
-The shared Platform PostgreSQL gate was unavailable at Stage 3, so ADR 0004 selects a Place-owned
-physical PostGIS runtime. The source-only declaration pins one `linux/amd64` image digest and exposes
-no host database port. The `place` database requires administrator-owned `postgis` and `pg_trgm` and
-uses its own private network, data volume, role secrets, backup, restore, upgrade, and rollback lifecycle.
+[ADR 0004](../adr/0004-place-owned-physical-postgis-runtime.md)는 공용 DB를 사용할 수 없던 시점에 곳곳간 전용 PostGIS를 선택했다.
+[실행 선언](../../deploy/database-runtime.json)은 `source-only`이며 호스트 DB 포트를 열지 않는다.
 
-An isolated digest smoke and disposable integration suite prove PostgreSQL 17.11/PostGIS 3.5.7,
-separate roles, migrations, runtime-role denial, spatial-index use, and the source-only HTTP Pool
-composition. A separate two-runtime rehearsal proves database backup, isolated restore, credential
-rotation, spatial-index restoration, and matching browser-session key recovery. This is source
-evidence, not an active deployment claim. Activation still requires operational retention/off-host
-backup evidence, published immutable artifacts, deployment rollback, and environment promotion. A future
-shared-runtime move must not change Place schema or domain interfaces.
+| 경계 | 기준 |
+|---|---|
+| 실행 환경 | `linux/amd64` 이미지 해시를 고정한다. 사설 네트워크·볼륨과 역할별 비밀을 사용한다 |
+| `place` DB | 관리자가 `postgis`와 `pg_trgm`을 설치한다. 업그레이드와 복구는 곳곳간이 관리한다 |
+| 설치 시험 | 기존 일회용 시험은 PostgreSQL 17.11과 PostGIS 3.5.7, 역할 분리와 공간 인덱스, HTTP 연결 풀을 검증했다 |
+| 운영 전 조건 | [복구 검증](backup-and-restore.md)과 외부 사본, 변경 불가 산출물과 환경별 배포·복귀 근거가 필요하다 |
 
-Stage 5 검색은 `search.place_documents`의 `gin_trgm_ops`, geometry GiST, Taxonomy array GIN을
-사용한다. 대표 5,000행 fixture의 `EXPLAIN (FORMAT JSON)`이 세 index를 각각 선택하는지
-blocking integration test로 확인한다. 회원 signal은 `(membership_id, place_id)`에 격리되며
-익명 query에는 join 결과를 반환하지 않는다.
+공용 실행 환경으로 옮길 때도 스키마와 도메인 계약을 유지한다.
+
+## 검색 인덱스를 판단하는 기준
+
+| 조회 | 검사할 대상 |
+|---|---|
+| 이름 | `search.place_documents`의 `gin_trgm_ops` |
+| 지도 영역 | 위치 열의 GiST |
+| 분류 | 분류 배열의 GIN |
+| 개인 신호 | `(membership_id, place_id)`로 분리한다. 익명 응답에 넣지 않는다 |
+
+기존 5천 행 표본의 `EXPLAIN (FORMAT JSON)`은 인덱스 사용 가능성을 검사한다.
+실제 규모의 선택과 비용은 [개발 DB 실측](2026-12-25-database-review.md)에서 확인한다.

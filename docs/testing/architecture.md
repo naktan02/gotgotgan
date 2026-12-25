@@ -1,11 +1,17 @@
-# Architecture tests
+# 구조 검사
 
-Repository scripts enforce frontend layer direction, reject global dumping grounds, prevent backend
-modules from importing process entrypoints, and keep domain code independent from implementations.
-Expand the executable rule when a new layer or publication path is introduced.
+저장소 루트에서 실행한다. 잘못된 의존 관계를 담은 시험 자료로 검사기 자체를 먼저 확인한다.
 
-The architecture validation tests the guard itself with invalid dependency fixtures before checking
-the repository. Backend rules reject horizontal controller/service/repository buckets, inward-layer
-violations, module-to-module source imports, entrypoint imports of module internals, platform-to-domain
-dependencies, and relative import cycles. Cross-module behavior is composed through consumer-owned
-ports at entrypoints.
+```powershell
+npm run validate:architecture
+```
+
+| 범위 | 검사할 위반 |
+|---|---|
+| 서버 모듈 | 계층 역전, 다른 모듈의 내부 소스 접근, 상대 경로 순환 |
+| 실행 조립 | 모듈의 진입점 참조, 진입점의 모듈 내부 참조, 기반 코드의 업무 모듈 참조 |
+| 공용 폴더 | 전역 계층 폴더로 기능 집중과 화면 계층의 역방향 의존 |
+
+다른 모듈이 필요하면 소비자가 계약을 정하고 실행 진입점에서 구현을 주입한다.
+새 계층이나 발행 경로를 만들면 검사도 확장한다.
+소스 의존 검사를 통과해도 [SQL의 스키마 경계](../architecture/module-layout.md)는 별도 점검한다.

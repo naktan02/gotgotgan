@@ -61,15 +61,15 @@ Fake OIDC 테스트와 실제 DB Session 테스트를 구분한다.
 
 Import 통합 테스트는 실제 runtime DB 권한으로 다음 흐름을 확인한다.
 
-```text
-Provider connection
-  -> ImportBatch
-  -> Capture / Snapshot
-  -> Item
-  -> Review 또는 Fulfillment
-  -> Observation / Candidate / Decision
-  -> Canonical Place
-  -> 개인 Library
+```mermaid
+flowchart TD
+  subgraph server["기존 가져오기 통합 시험"]
+    P["Provider connection"] -->|"✅ ImportBatch 생성"| B["수집 또는 스냅샷"]
+    B -->|"✅ 항목 기록"| I["ImportItem"]
+    I -->|"✅ 검토 또는 저장 처리"| O["관측·후보·판정"]
+    O -->|"✅ 공용 ID 결정"| C["공용 장소"]
+    C -->|"✅ 승인한 소속 기록"| L["개인 목록"]
+  end
 ```
 
 확인할 것:

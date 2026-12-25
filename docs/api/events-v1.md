@@ -1,5 +1,9 @@
-# Events v1
+# 외부 이벤트 v1
 
-Publish an event only after a real external consumer is approved. Events use a versioned envelope,
-opaque Place references, occurrence time, producer identity, and stable idempotency identity. Private
-content, credential references, and raw provider captures are excluded.
+실제 수신자가 승인된 뒤에만 이벤트를 발행한다.
+
+| 구분 | 값 |
+|---|---|
+| 식별 | 계약 버전, 발행자, 중복 처리를 막는 고정 키 |
+| 내용 | 내부 정보를 노출하지 않는 장소 참조와 발생 시각 |
+| 제외 | 비공개 내용, 비밀 파일 참조, 외부 수집 원문 |

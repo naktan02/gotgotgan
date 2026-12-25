@@ -1,12 +1,11 @@
-# Product documentation
+# 제품 문서
 
-- `vision-and-scope.md`: intended value, users, exclusions, and staged scope.
-- `glossary.md`: canonical product language.
-- `reference-audit.md`: external UI references and what may be retained.
-- `visual-direction.md`: design direction and constraints.
-- `interaction-wireframes.md`: structural screen variants, not final visuals.
-- `user-journeys.md`: critical end-to-end journeys and states.
-- `ui-shell.md`: top, side, mobile, and family navigation ownership.
+- [서비스 목표와 범위](vision-and-scope.md)
+- [저장·검색과 실패 처리](user-journeys.md)
+- [용어](glossary.md)
+- [외부 사례와 채택 범위](reference-audit.md)
+- [시각 기준](visual-direction.md)
+- [화면 구성안](interaction-wireframes.md)
+- [탐색 구조와 소유권](ui-shell.md)
 
-The implementation-facing design source is [Member Web design](../../apps/web/DESIGN.md).
-External observations and accepted/rejected traits are scoped in [reference audit](reference-audit.md).
+[개발 순서](../plans/personal-library.md) · [기존 화면 구현 기준](../../apps/web/DESIGN.md)

@@ -1,5 +1,36 @@
-# AI Orchestrator
+# 개인 검색에서 AI가 맡을 일
 
-The AI Orchestrator is currently source-only and has no production Place connection. Future natural
-language requests call versioned Place Tool contracts and use Place indexes through Place-owned use
-cases. Direct database access, shared credentials, and unscoped writes are prohibited.
+**미연동 설계다.** 곳곳간이 먼저 회원이 볼 수 있는 장소를 정한다. AI는 조건을 해석하고 허용된 후보를 설명한다.
+
+```mermaid
+sequenceDiagram
+  actor U as 회원
+  participant S as 곳곳간
+  participant A as AI Orchestrator
+  U->>S: 친구 추천 목록에서 비 오는 날 갈 만한 곳
+  S->>S: 회원·목록 권한과 허용한 조건 확인
+  alt 결과 없음
+    S-->>U: 빈 결과와 완화할 조건
+  else 후보 있음
+    opt AI 사용을 허용함
+      S->>A: 임시 후보 ID와 허용된 특징
+      A-->>S: 순서와 근거 필드
+      S->>S: 후보 소속과 근거 재검사
+    end
+    alt 시간 초과·임의 ID·근거 없음
+      S-->>U: 필터 결과 그대로
+    else 근거 일치
+      S-->>U: 내 후보와 추천 이유
+    end
+  end
+```
+
+| 입력 | 처리 원칙 |
+|---|---|
+| 목록 이름과 별칭 | 곳곳간 안에서 조건으로 바꾼다. 개인 메모·외부 계정·다른 회원 기록을 기본 입력에서 뺀다 |
+| 자연어와 가져온 문자열 | 검색할 자료로만 다룬다. 도구 실행 권한을 바꾸지 않는다 |
+| 날씨·영업시간·좌석 | 근거가 없으면 미확인으로 둔다. 추천을 위해 임의로 만들어 내지 않는다 |
+| 쓰기·외부 전송 | 추천 요청이 저장·공유·외부 쓰기를 승인하지 않는다 |
+
+[버전이 있는 도구 계약](../api/tool-adapter-v1.md)으로만 연동한다. DB 접근과 자격 증명 공유는 허용하지 않는다.
+[출시 판단](../product/vision-and-scope.md) · [여러 회원의 추천](../domain/sharing-and-recommendation.md)

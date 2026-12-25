@@ -1,9 +1,11 @@
-# Gateway
+# 외부 진입점
 
-Gateway owns public ingress and reviewed route publication. Place receives no Gateway route until its
-artifact, deployment, Identity configuration, health, authorization denials, and rollback evidence
-pass workspace onboarding. Gateway never fabricates trusted actor or role headers for Place.
+[배포 선언](../../deploy/application-runtime.json)은 웹만 외부 진입 후보로 둔다. 서버와 작업자는 내부에서 실행한다.
 
-`deploy/application-runtime.json` declares Web as the sole future public upstream and `/healthz` plus
-`/readyz` as its probes. Backend and Worker are internal and are not candidate Gateway upstreams.
-This declaration supplies onboarding evidence but does not activate a route.
+| 담당 | 공개 전 확인 |
+|---|---|
+| Gateway | 경로 심사와 게시. 신뢰할 사용자나 역할 헤더를 임의로 만들지 않는다 |
+| 곳곳간 | 배포 산출물과 로그인 설정, 권한 거부, 되돌리기 근거 |
+| 상태 확인 | `/healthz`와 `/readyz`의 대상 환경 응답 |
+
+배포 선언만으로 경로가 열리지 않는다.

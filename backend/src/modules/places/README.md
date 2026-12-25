@@ -80,4 +80,5 @@ migration과 HTTP transport는 이 단계의 Interface 밖이며 후속 Adapter�
 [`import-catalog-gap.md`](../../../../docs/operations/import-catalog-gap.md)를 먼저 확인한다.
 현재 추가된 최소 사실 Adapter는 기존 assertion/profile/activation 제약을 재사용하는 제한된 경로이며,
 위 일반 Knowledge Store의 전체 PostgreSQL 구현이나 자동 공개 승인을 뜻하지 않는다.
-개인 별칭을 공개 이름으로 추정하는 backfill과 import runtime의 자동 공개 연결은 활성화하지 않는다.
+개인 별칭을 공용 이름으로 추정해 채우지 않는다. 기존 공유 링크 경로는 [목록에서 관측한 기본 정보](../../entrypoints/catalog/provider-listed-place-contribution.ts)를
+개인 저장 전에 반영할 수 있다. [변경할 발행 조건](../../../../docs/adr/0027-personal-place-first.md)과 구분한다.

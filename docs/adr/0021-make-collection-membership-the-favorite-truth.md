@@ -1,5 +1,7 @@
 # 0021: Collection membership을 즐겨찾기의 유일한 기준으로 삼는다
 
+> 개인 저장과 공용 발행의 적용 범위는 [ADR 0027](0027-personal-place-first.md)에서 갱신했다.
+
 Status: accepted
 
 Date: 2026-09-03

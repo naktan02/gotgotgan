@@ -1,5 +1,7 @@
 # Search 모듈
 
+[공개 검색과 개인 검색의 구분](../../../../docs/adr/0027-personal-place-first.md) · [변경 이력 정렬과 이름 검색 실측](../../../../docs/data/2026-12-25-database-review.md)
+
 Search는 provider-neutral 제출 검색, 입력 중 자동완성 조정, Local/Discovery Search Projection을
 소유한다.
 

@@ -1,30 +1,38 @@
-# Worker runtime
+# 가져오기와 상세 확인 작업자
 
-The worker is compiled from `@place/backend` but starts independently from HTTP.
+HTTP와 별개 프로세스다. [기본 배포 구성](../../deploy/compose.yml)만으로 모든 작업자가 실행되지는 않는다.
 
-Durable Import store, claim/fencing, bounded retry, NAVER parser와 암호화 replay adapter가 있다.
-공유 링크 acquisition은 HTTP 요청과 분리된 전용 worker에서만 외부 NAVER 응답을 읽는다.
-remote-browser와 계정 전체 수집은 별도 보안·운영 검증 전까지 `integration-gated`다. HTTP의
-`PLACE_IMPORT_ACQUISITION_REMOTE_BROWSER_ENABLED`는 기본 `false`이며, 이때 요청은 DB에
-acquisition/source를 만들지 않고 capability-disabled 503으로 끝난다.
+| 역할 | 시작 조건과 결과 |
+|---|---|
+| 웹 목록 수집 | 공유 링크를 받아 검토할 스냅샷을 만든다. 아래 전용 명령을 쓴다 |
+| [승인 항목 저장](../../backend/src/entrypoints/transfer-materialization-runtime.ts) | 승인한 항목을 처리한다. 상세 확인의 실행 증거와 구분한다 |
+| [상세 확인](../../backend/src/entrypoints/worker/provider-place-detail-runtime.ts) | 출처 설정과 작업자 실행이 모두 필요하다. 실서비스 가동은 미확인이다 |
+
+## 웹 목록 수집
+
+공유 링크는 전용 작업자가 읽는다. 작업 상태와 임대 번호를 저장하고 재시도를 제한한다.
+네이버 응답을 해석하고 암호화한 자료를 다시 읽을 수 있다.
+
+계정 전체를 읽는 격리 브라우저는 `integration-gated`다.
+기본 설정 `PLACE_IMPORT_ACQUISITION_REMOTE_BROWSER_ENABLED=false`에서는 작업이나 출처를 만들지 않고 `capability-disabled`와 HTTP 503을 반환한다.
 
 ```powershell
 node backend/dist/entrypoints/worker/main.js --run-web-import-acquisitions
 node backend/dist/entrypoints/worker/main.js --process-web-import-acquisitions
 ```
 
-HTTP는 최대 20개 링크 원문 batch를 DB·로그·응답에 넣지 않고 공유 private volume의 AES-GCM
-artifact로 최대 15분만 보관한 뒤 durable job을 enqueue한다. worker는 최대 500개/목록,
-10,000개/batch와 compact normalized 결과 7.5 MiB(DB JSONB 16 MiB)를 지키고 lease 만료 작업을
-재획득한다. NAVER batch deadline 120초보다 긴 최소 150초 lease를 사용한다. 회원당 실행 batch는
-하나이고 대기 batch는 두 개까지이며, batch 안에 최대 20개 링크를 넣을 수 있다. 시간당 요청량 제한은 Gateway 운영
-rate-limit 후속 범위다. 한 batch에서 첫 Provider 429 이후 남은 링크는 외부 호출 없이 동일한
-retryable 실패로 종료한다. 다중 replica 전역 Provider limiter는 Redis/DB 운영 정책을 정한 뒤
-별도로 도입한다. 완료·취소·만료 시 artifact를 즉시 삭제하며
-삭제 중단은 DB에 남은 reference로 다음 pass에서 복구한다. 이 volume은 database backup과 image
-backup 모두에서 제외하며 keyring은 volume 및 DB backup과 분리한다.
-lease-fenced normalized checkpoint와 snapshot이 확정된 작업은 원문 artifact를 삭제한 뒤에도 그
-checkpoint로 완료하며, Provider를 다시 읽어 snapshot 내용을 바꾸지 않는다.
+| 제약 | 기존 기준 |
+|---|---|
+| 입력 | 한 묶음에 링크 20개까지 받는다. 원문은 AES-GCM으로 암호화해 비공개 공유 볼륨에 최대 15분 보관한다 |
+| 원문 보호 | DB·로그·응답에 링크 원문을 남기지 않는다. 백업에서 볼륨을 제외하고 키를 따로 관리한다 |
+| 정규화 결과 | 목록당 500개, 묶음당 10,000개, 간결한 JSON 형식 7.5 MiB와 DB JSONB 16 MiB 이내 |
+| 임대 | 네이버 묶음 처리 기한은 120초, 임대는 최소 150초다. 만료된 작업은 재획득한다 |
+| 동시 처리 | 회원당 실행 한 묶음, 대기 두 묶음이다. 시간당 한도와 여러 복제본의 공통 제한은 후속 과제다 |
+| 호출 제한 | 첫 HTTP 429 이후 같은 묶음의 남은 항목은 호출하지 않고 재시도 가능한 실패로 남긴다 |
+| 복구 | 완료·취소·만료 시 원문을 지운다. 삭제 도중 끊기면 DB 참조를 따라 다음 실행에서 정리한다 |
+| 재시도 | 임대로 보호한 중간 결과와 스냅샷이 확정됐으면 원문을 다시 읽지 않는다 |
+
+## 승인한 항목 저장
 
 Legacy Provider Identity별 Materialization loop는 목록 item과 같은 transaction에서 만든 intent를 claim한다.
 Canonical link가 있으면 재사용하고, 없으면 가져온 Source Snapshot evidence로 create/link한 뒤 여러
@@ -44,7 +52,7 @@ node backend/dist/entrypoints/worker/main.js --materialize-imported-places
 `PLACE_DATABASE_URL_FILE`과 bounded Pool 설정을 공유한다. lease 갱신용 별도 연결을 보장하기 위해
 이 프로세스는 DB Pool 연결 수를 최소 2개로 요구한다. 각 loop는 승인 작업을 claim하기 전에
 만료된 v2 connector import grant/capture와 outbound receipt를 먼저 정리한다. 정리가 실패하면 같은
-loop에서 새 materialization을 시작하지 않는다.
+loop에서 새 materialization을 시작하지 않는다. [만료와 본문 삭제](../data/captures-and-retention.md)는 별도다.
 
 ```powershell
 node backend/dist/entrypoints/transfer-materialization-main.js

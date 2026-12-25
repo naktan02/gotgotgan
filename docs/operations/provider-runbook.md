@@ -1,11 +1,22 @@
-# Provider runbook
+# 외부 연동을 켜기 전에 확인할 것
 
-Before live provider work, define credential/profile ownership, sanitized fixtures, concurrency and
-rate limits, user-action states, retention, parser rollback, and provider-specific disable switches.
-An operator can stop one capability/provider without disabling the personal library.
+[HTTP 실행 조립](../../backend/src/entrypoints/http/production-runtime.ts)에서 검색과 자동완성은 로컬 소스만 쓴다.
+검색용 비밀 파일이 있어도 일반 가져오기와 외부 쓰기가 켜지지 않는다.
 
-Stage 6 official search activation uses all-or-none groups. Every URL must be deployment-owned HTTPS
-without URL credentials, query, or fragment; every secret is a one-line protected file.
+| 경로 | 확인할 것 |
+|---|---|
+| 일반 전송 | 소스·대상과 인증 구현의 등록 여부. 현재 기본 조립은 비어 있다 |
+| 웹 가져오기 | [전용 작업자와 설정](worker-runtime.md), 원본 만료, 허용한 출처 |
+| 상세 확인 | 작업자 가동과 출처별 확인 권한. 수집과 저장 성공을 따로 판단한다 |
+| 외부 서비스에 쓰기 | 대상의 쓰기 권한과 외부 결과를 확인한다. 전송 기록만으로 재시도하지 않는다 |
+
+실제 계정 시험 전에 세션 책임자, 호출량·보관 한도와 중단 조건을 정한다.
+출처별로 수집을 멈춰도 개인 보관함을 유지한다.
+
+## 검색 어댑터 단독 시험
+
+아래 묶음은 시험 구성이다. 배포 환경이 지정한 HTTPS 주소와 보호된 단일 행 비밀 파일을 쓴다.
+주소에 자격 증명·쿼리·조각을 넣지 않는다.
 
 ```text
 NAVER: PLACE_NAVER_SEARCH_ENDPOINT
@@ -22,19 +33,19 @@ Google: PLACE_GOOGLE_PLACES_BASE_URL
         PLACE_GOOGLE_TIMEOUT_MILLISECONDS
 ```
 
-Omitting a whole group disables that source; a partial group fails startup. One provider failure is
-reported as an unavailable source and does not fail local or other-provider results. Google photo
-resource names are not persisted or cached. Default blocking tests replay redacted fixtures. An
-operator may run the non-blocking live classification with `PLACE_PROVIDER_LIVE_SMOKE=1`,
-`PLACE_PROVIDER_LIVE_QUERY`, and one or more complete groups via `npm run test:provider-live
---workspace @place/backend`.
+한 출처의 설정을 모두 생략하면 시험에서 제외한다. 일부 값만 있으면 구성을 거부한다.
+기본 시험은 비식별 표본으로 재생한다. 별도 허용 시 `PLACE_PROVIDER_LIVE_SMOKE=1`과
+`PLACE_PROVIDER_LIVE_QUERY`를 지정하고 한 묶음 이상을 준비한다.
 
-Stage 6.5에서 같은 credential group은 제출 검색과 자동완성 adapter를 함께 조립한다. Google
-Autocomplete session token은 server-side에서만 생성되고 public session UUID와 구분된다. NAVER와
-Kakao는 현재 공식 search fallback이므로 별도 autocomplete 기능을 지원한다고 표시하지 않는다.
-운영 시 source별 latency/error/zero-result/selection/repeat-local-hit를 관찰하고 한 provider를 꺼도
-local Discovery와 다른 source가 계속 동작해야 한다. session, impression, Discovery TTL 정리는
-bounded batch로 실행하며 Canonical/Ingestion evidence를 삭제하지 않는다.
+```powershell
+npm run test:provider-live --workspace @place/backend
+```
+
+출처별 지연·오류·빈 결과와 선택·로컬 재사용을 대조한다. 한 출처의 실패가 전체 실패로 번지면 중단한다.
+Google 사진 리소스 이름은 저장하지 않는다. 자동완성 토큰은 서버에서만 관리한다.
+만료된 검색 세션과 노출 기록을 정리할 때 공용 장소 판정 근거를 보존한다.
+
+## 이전 커넥터와 진단 경로
 
 입력마다 Playwright browser를 시작하지 않는다. NAVER first-party UI가 공식 fallback보다 실제로
 유의미하게 낫다는 측정이 있을 때만 별도 discovery spike에서 network contract, session/header,

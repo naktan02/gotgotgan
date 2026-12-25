@@ -1,8 +1,14 @@
-# 한국 장소 수집
+# 한국 장소 전국 수집 당시의 범위와 검증 기록
 
-기준: 2026-10-02, Windows Docker의 곳곳간 로컬 DB. 전국 자료의 이름·주소·좌표·정보를 확보해 저장한다. 검색은 [자체 장소 DB](../adr/0023-use-canonical-catalog-for-interactive-home-search.md)를 사용한다.
-이번 우선순위는 초기 수집·좌표 보완·저장·중복 정리다. 지역 연결의 전량 대조·검색·복원 검증을 마무리하고 추가 유형 검색 개선은 후속으로 둔다. 일반 상가도 원본과 원천 업종을 넓게 저장하며 관광지 여부로 미리 버리지 않는다. 검색은 공개 가능한 자료부터 연결하고 관광지 정밀 분류는 후속으로 둔다. 사용자 결정으로 일간·정기·수동 갱신 기능은 제외한다. 중단된 초기 수집의 재개와 백업 복원은 유지한다. 전국 원본 취득·주소 좌표 보완에 필요한 인증 API는 키가 없어 미검증이다. 원천 행 수는 고유 장소 수가 아니며, 전국 모든 실제 장소의 확보는 아직 증명하지 못했다.
-첫 범위는 이름·주소·좌표·분류·상태다. 사진·리뷰·메뉴·설명문·전체 영업시간은 별도다.
+**전국 수집은 중단했다.** 아래 수치는 2026-10-02부터 지역 연결 작업까지의 로컬 적재 기록이다.
+[개발 DB 삭제와 남은 파일](../operations/development-storage.md) · [현재 계획](../plans/personal-library.md)
+
+| 당시 범위 | 포함한 것 | 확인 한계 |
+|---|---|---|
+| 초기 적재 | 일반 상가까지 원천 업종·장소명·주소를 보존했다 | 원천 행 수와 고유 장소 수는 다르다 |
+| 위치와 상태 | 좌표·분류·상태를 확보하고 [자체 검색](../adr/0023-use-canonical-catalog-for-interactive-home-search.md)에 발행했다 | 관광지 정밀 분류와 전국 전체의 확보율은 미확인이다 |
+| 복구 | 중단된 작업 재개와 백업 복원을 구분했다 | 일간·정기·수동 갱신은 제외했다 |
+| 별도 과제 | 주소 좌표 보완과 전국 원본 취득에 추가 인증이 필요했다 | 사진·리뷰·메뉴와 전체 영업시간·설명문은 제외했다 |
 
 ## 어디서 수집하는가
 
@@ -54,13 +60,15 @@ DB 저장은 원천자료 적재이고 검색 발행은 로컬 검색에서 조�
 
 원천의 자료 기준일과 상태를 보존하며 과거 허가·폐업 상태를 현재 영업 확인으로 표시하지 않는다. 초기 수집 중단은 보존한 원본과 처리 결과로 재개한다. 실제 전국 폐업 확인과 이후 갱신 기능은 이번 범위에서 제외한다.
 
-## 현재 결과와 남은 단계
+## 당시 결과와 보류한 항목
 
 - 지역 연결 전 원천 적재 완료 시점의 33 CSV는 4,113,170행이다. 재정규화 이력을 포함한 DB 원천 행은 4,152,595행, 검색 문서는 2,791,051건이며 당시 DB는 39.74 GB였다. 발행 원천·장소·검색·출처 연결을 대조했으며 고유 시설 수·분류 정확도·현재 영업은 별도 검증이 필요하다.
 - 관광공사 3종 12,466행·OSM 700,384행·Wikidata 새 관측 36,235행은 CSV→DB를 전량 대조했다. 관광공사 주소 누락 203행과 중복·ID 충돌 자료도 원문을 보존하며 검색 발행을 보류했다. 초기 API 수집·발행·중단 복구 경로는 로컬 HTTP→격리 DB에서 검증했고 실제 인증 API 실행은 남아 있다.
 - 주요 좌표 공백은 문체부 3,310행·도서관 104행·공원 1행과 좌표를 제공하지 않는 관광공사 3종이다. OSM의 DB 좌표 누락은 3,170행이며 Wikidata 새 관측은 복수·유효성 문제로 271행의 좌표를 보류했다. OSM 비교 68곳과 관광공사 비교 964행의 좌표 후보를 검토했지만 동일 이용 단위·좌표를 확정해 적용한 건은 0건이다. 이름·주소가 같아도 수백 m~수백 km 차이와 별도 시설을 관측했다.
 - 지역 연결 전 전체 암호화 DB 백업 6.17 GB를 빈 DB에 실제 복원해 원천·장소·검색·출처 행 수와 인덱스·런타임 권한을 확인했다. OSM·관광공사·Wikidata 새 관측 적재까지 포함한다. 원본 PBF·CSV·도형·API 응답은 별도 비공개 파일로 함께 보존한다.
-- 독립 문화시설 대조에서 미관측 후보가 남았다. 같은 목록을 보충 후 재대조한 값을 독립 확보율로 쓰지 않는다. 전국 상가 지역 연결은 2,772,484행 처리 완료·오류 0건이며 원본 지역 코드 충돌 1건을 보류했다. 독립 전량 대조·실제 지역 검색·적용 후 백업 복원 검증은 진행 중이다. 제품 유형 필터는 후속이다.
+- 독립 문화시설 대조에서 미관측 후보가 남았다. 같은 목록을 보충 후 재대조한 값을 독립 확보율로 쓰지 않는다. 전국 상가 지역 연결은 2,772,484행 처리 완료·오류 0건이며 원본 지역 코드 충돌 1건을 보류했다. 독립 전량 대조·실제 지역 검색·적용 후 백업 복원 검증은 완료를 확인하지 못했다. 제품 유형 필터도 보류했다.
+
+아래는 당시에 남은 과제다. 지금 개발 DB에서 실행하지 않는다.
 
 1. 인허가 전국 원본과 TourAPI·주소 키를 확보해 부족한 유형·좌표·상태를 보충하고 인증 응답·저장 권리를 확인한다.
 2. 보충 자료의 이용 단위·중복·유형·공개 정책을 확인해 발행한다. 주소와 시설이 정확히 대응한 좌표만 적용한다. 독립 대조의 미관측 유형은 [지역 수목원 자료](https://www.data.go.kr/data/15057889/openapi.do) 등으로 보충한다.
@@ -75,7 +83,7 @@ DB 저장은 원천자료 적재이고 검색 발행은 로컬 검색에서 조�
 | 원천 설정·전국 취득 | [공식 원천 설정](../../backend/src/entrypoints/catalog/public-catalog-sources.ts), [표준자료](../../scripts/download-korean-standard-data.mjs)·[소진 ZIP](../../scripts/download-korean-sbiz-data.mjs)·[OSM 준비](../../scripts/prepare-korean-osm-data.py)·[Wikidata 취득](../../scripts/download-korean-wikidata-data.py)/[준비](../../scripts/prepare-korean-wikidata-data.py)의 `--help`와 각 회귀 테스트 |
 | 주소·좌표·원천 정보 보존 | [공개자료 adapters](../../backend/src/modules/ingestion/adapters/public-catalog/)·[정규화 검증](../../backend/src/modules/ingestion/tests/public-catalog-adapters.test.ts)·[Wikidata 원응답 검증](../../backend/src/modules/ingestion/tests/public-catalog-wikidata-native.test.ts) |
 | 초기 적재·중단 복구 | [파일 CLI](../../backend/src/entrypoints/cli/collect-public-catalog.ts)·[초기 API CLI](../../backend/src/entrypoints/cli/collect-public-catalog-api.ts)·[HTTP→DB 검증](../../backend/tests/integration/public-catalog-api-collection.test.mjs); 이후 갱신 기능은 이번 범위에서 제외 |
-| 지역 코드·Area 연결 판단 | [행정구역 정책](../../backend/src/modules/areas/adapters/public-catalog/korean-sbiz-provinces.ts)·[원천 근거 해석](../../backend/src/modules/ingestion/adapters/public-catalog/sbiz-region-evidence.ts); 전국 적용 완료 기록은 `.runtime/korean-catalog/area-application-attempts/*/attempt.json`, 독립 전량 검증은 `area-application-audits/*/audit.json`에서 확인; 검색·복원 검증은 진행 중 |
+| 지역 코드·Area 연결 판단 | [행정구역 정책](../../backend/src/modules/areas/adapters/public-catalog/korean-sbiz-provinces.ts)·[원천 근거 해석](../../backend/src/modules/ingestion/adapters/public-catalog/sbiz-region-evidence.ts); 전국 적용 완료 기록은 `.runtime/korean-catalog/area-application-attempts/*/attempt.json`, 독립 전량 검증은 `area-application-audits/*/audit.json`에서 확인; 검색·복원 검증은 미완료 |
 | 발행·검색·유실 복구 | [발행 조립](../../backend/src/entrypoints/catalog/public-catalog-publication.ts)·[Places](../../backend/src/modules/places/README.md)·[검색 재구축 CLI](../../backend/src/entrypoints/cli/rebuild-catalog-search.ts)의 `--help` |
 | 실제 수집·저장·누락·권리 | `.runtime/korean-catalog/coverage-audits/`의 `native-supplements-final-20261002.json`·`wikidata-native-execution-20261002.json`·`wikidata-native-completion-20261002-a9686475/manifest.json`·`kto-native-execution-20261002.json`·`osm-execution-20261002.json`·`sbiz-national-scope-20261002/`·`api-execution-20261002.json`; 원본과 영수증은 `.runtime/public-catalog/`와 `.runtime/korean-catalog/` |
 | 좌표·이용 단위 대조 | 같은 감사 폴더의 `tourism-native-coordinate-review-20261002/final-review.json`·`coordinate-osm-review-20261002/`·`coordinate-evidence-20261002/`·`wikidata-type-review-20261002/`; 과거 비교의 고정 원천 범위·판단 한계 확인 |

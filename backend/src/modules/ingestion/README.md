@@ -1,5 +1,7 @@
 # Ingestion Module
 
+현재 예약 시점과 목표 순서의 차이는 [가져오기와 판정](../../../../docs/domain/ingestion-and-resolution.md)을 따른다.
+
 외부 서비스에서 가져온 장소 정보를 **관찰 자료**로 기록하는 Module이다.
 
 외부 값이 들어왔다고 Canonical Place를 바로 바꾸지 않는다.
@@ -25,12 +27,14 @@
 
 ## 기본 흐름
 
-```text
-외부 정보 수집
-  -> Source Observation
-  -> Place Candidate
-  -> 필요한 경우 Review / Resolution Decision
-  -> Places 공개 Interface 호출
+```mermaid
+flowchart TB
+  subgraph svc["곳곳간"]
+    O["Source Observation"] -->|"✅ 정규화"| C["Place Candidate"]
+    C -->|"✅ 승인할 근거 확보"| D["Resolution Decision"]
+    C -.->|"❌ 동일성 불명확"| R["검토 대기"]
+    D -->|"✅ 허용한 명령"| P["places 호출"]
+  end
 ```
 
 Ingestion 자체가 Canonical Place table을 직접 수정하지 않는다.
@@ -57,12 +61,20 @@ Ingestion은 Provider 내부 구현을 직접 알지 않는다.
 
 큰 흐름:
 
-```text
-수집 권한 발급
-  -> Capture 업로드
-  -> 암호화 저장
-  -> Snapshot / Item 기록
-  -> 검토 또는 자동 저장 후보 생성
+```mermaid
+sequenceDiagram
+  participant B as 커넥터
+  participant S as 기존 파일 수신 경로
+  participant F as 암호화 저장소
+  S-->>B: 짧은 수집 권한
+  B->>S: 승인된 조각 제출
+  S->>F: 암호화 파일 저장
+  alt 저장 성공
+    F-->>S: 파일 참조
+    S-->>B: 항목 기록 후 접수 결과
+  else 쓰기 중단
+    S-->>B: 같은 순번과 체크섬으로 재전송
+  end
 ```
 
 수집 결과가 불완전하거나 충돌하면 preview 상태로 남긴다.
@@ -70,7 +82,7 @@ Ingestion은 Provider 내부 구현을 직접 알지 않는다.
 
 ## Capture 보관
 
-DB는 Capture 파일 자체가 아니라 필요한 metadata와 참조만 관리한다.
+파일 경로에서는 DB에 메타데이터와 참조를 둔다. [전송 v2의 본문과 삭제](../../../../docs/data/captures-and-retention.md)는 별도다.
 실제 암호화 파일은 별도 저장 Adapter가 관리한다.
 
 보관 기간이 끝난 파일은 제한된 cleanup 흐름으로 지운다.
@@ -129,12 +141,14 @@ Cursor는 사용자와 필터 조건에 묶는다.
 
 기본 가져오기는 다음 순서다.
 
-```text
-목록 확인
-  -> 최소 장소 정보 수집
-  -> 사용자 승인
-  -> Collection 저장
-  -> 필요한 상세정보는 별도 수집
+```mermaid
+flowchart TB
+  subgraph svc["개인 저장 우선 목표"]
+    L["원본 목록"] -->|"✅ 필요한 정보만 추출"| S["미리보기"]
+    S -->|"✅ 회원이 선택하고 승인"| C["개인 목록"]
+    S -.->|"❌ 취소"| N["저장하지 않음"]
+    C -->|"✅ 신규·만료 ID"| D["상세 확인"]
+  end
 ```
 
 메뉴나 확장 상세정보가 개인 저장의 선행 조건은 아니다.

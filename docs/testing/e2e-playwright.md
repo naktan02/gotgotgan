@@ -173,13 +173,19 @@ Revision conflict에서는 사용자 변경을 자동으로 다시 적용하지 
 
 Provider Import E2E에서 확인할 것:
 
-```text
-Provider 상태 확인
-  -> 권한 준비
-  -> Capture / Snapshot
-  -> Import progress
-  -> Review 또는 저장 준비
-  -> Library 반영
+```mermaid
+sequenceDiagram
+  participant B as 시험 브라우저
+  participant S as 시험 서버
+  B->>S: 출처 상태와 권한 확인
+  B->>S: 시험용 스냅샷 제출
+  S-->>B: 가져오기 진행 상태
+  alt 검토 완료
+    B->>S: 저장 승인
+    S-->>B: 개인 목록 반영
+  else 취소
+    S-->>B: 중단 상태 확인
+  end
 ```
 
 다음 상태를 구분한다.

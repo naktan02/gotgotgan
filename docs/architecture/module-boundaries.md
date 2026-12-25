@@ -30,10 +30,12 @@ Entrypoint는 Module을 조립하고 프로세스 수명을 관리한다.
 다른 Module의 내부 파일과 table을 직접 사용하지 않는다.
 필요한 기능은 상대 Module의 공개 Interface를 조립 코드가 연결한다.
 
-```text
-Module A public Interface
-  <- composition
-  -> Module B public Interface
+```mermaid
+flowchart TB
+  subgraph server["서버"]
+    C["조립 코드"] -->|"✅ 공개 계약 호출"| A["모듈 A"]
+    C -->|"✅ 결과 전달"| B["모듈 B"]
+  end
 ```
 
 한 Module의 DB Row 타입을 다른 Module의 계약으로 사용하지 않는다.
@@ -89,11 +91,13 @@ Access 권한 규칙을 다시 만들지 않는다.
 
 조립 코드가 승인된 Ingestion/Resolution 결과를 Places 공개 Interface 호출로 바꾼다.
 
-```text
-관찰·비교 근거
-  -> 승인된 결정
-  -> Places command
-  -> Canonical Place 변경
+```mermaid
+flowchart TD
+  subgraph svc["곳곳간"]
+    A["관측·비교 근거"] -->|"✅ 승인된 결정"| B["장소 변경 명령"]
+    A -.->|"❌ 근거 충돌"| C["검토 대기"]
+    B -->|"✅ places가 적용"| D["공용 장소 변경"]
+  end
 ```
 
 ## Provider 수집
@@ -202,7 +206,7 @@ Web의 `platform/*` Adapter는 다음만 맡는다.
 `taxonomy`는 장소 분류를 관리한다.
 `search`는 검색용 읽기 데이터를 관리한다.
 
-Search가 Places, Library, Visits table을 직접 Join하지 않는다.
+다른 모듈의 테이블을 직접 조회하지 않는 것이 원칙이다. [현재 검색 갱신의 예외](module-layout.md)를 분리해야 한다.
 각 Owner가 필요한 최소 검색 데이터를 공개 Projection으로 제공한다.
 
 Search 데이터는 검색을 위한 복사본이다.

@@ -1,56 +1,56 @@
-# Lifecycle and failure model
+# 실행과 복구의 책임
 
-HTTP owns listen, readiness, drain, and close. Worker owns job claim, lease renewal, heartbeat,
-attempt recording, cancellation observation, and lease release. Browser contexts and capture handles
-are opened and closed inside one claimed attempt.
+프로세스가 종료됐다고 작업을 성공으로 처리하지 않는다. 임대가 바뀌면 이전 작업자의 쓰기를 막는다.
 
-Stage 7의 Import Worker use case는 claim/renew/fencing과 attempt 결과를 DB에 먼저 남긴다. 하지만
-실제 Provider profile composition은 아직 연결하지 않아 실행 entrypoint의 live acquisition은
-fail-closed다. 별도 capture expiry 명령은 DB Pool과 encrypted file store를 한 실행 안에서 생성하고
-성공·실패 모두에서 닫는다. 파일 삭제 뒤 DB 표식이 실패하면 다음 sweep이 missing artifact를
-멱등 처리하고 표식을 재시도한다. Process death must not imply success or permit simultaneous
-ownership after lease expiry.
+| 담당 | 시작과 사용 | 중단과 복구 |
+|---|---|---|
+| HTTP | 수신 시작과 준비 상태를 관리한다 | 진행 중 요청을 마친 뒤 서버와 연결 풀을 닫는다 |
+| 가져오기 작업자 | [임대 계약](../api/internal-worker-v1.md)에 따라 상태와 시도를 DB에 남긴다 | 취소를 확인하고 임대를 해제한다. 실제 계정 설정이 없으면 해당 경로를 차단한다 |
+| 브라우저 작업 | 임대한 시도 안에서만 브라우저와 원본 파일을 연다 | 같은 시도가 끝날 때 모두 닫는다 |
+| 만료 정리 | 파일 저장소와 DB 연결을 한 번의 실행에서 관리한다 | 성공·실패 모두 자원을 반납한다. 파일 삭제 후 기록에 실패하면 다음 실행에서 표시를 복구한다 |
 
-Fulfillment Job도 별도 lease generation과 attempt를 소유한다. ImportItem과 pending intent는 한
-transaction에서 생성되고, Worker는 Canonical cache를 Provider보다 먼저 확인한다. Canonical 또는
-Library 반영 뒤 프로세스가 중단돼도 evidence ID, canonical decision ID, item ID 기반 Library command가
-같은 효과를 replay한다. 처리 중 새 intent가 추가되면 현재 claim에 없던 intent를 확인해 job을 다시
-`queued`로 돌리므로 요청이 유실되지 않는다. 취소된 batch의 intent는 claim 대상에서 제외하며 재개 시
-명시적으로 pending으로 복원한다.
+## 승인한 개인 목록 처리
 
-Provider Detail Job은 Fulfillment와 다른 lease generation/attempt를 사용한다. 지원 Adapter가 있는
-Provider만 claim하고, 성공한 Observation/Candidate 기록은 안정 ID로 replay된다. terminal failure는
-detail 상태만 `unavailable`로 바꾸며 이미 완료된 Canonical/Library 저장을 되돌리지 않는다.
-TraceForge 기반 NAVER source composition은 매 process 실행마다 새 임시 비로그인 profile 하나를
-소유한다. 종료 시 SDK/Runner, profile, DB Pool을 모두 정리한다. Pack이 보안 challenge를 감지하면
-자동 판독·답변 또는 IP 우회를 시도하지 않고 해당 job을 terminal user-action failure로 끝낸다.
+원본 항목과 대기 중인 저장 의도를 한 트랜잭션에서 만든다.
+기존 저장 작업은 독립된 임대를 갖고 외부 조회 전에 공용 연결을 확인한다.
 
-Freshness refresh는 완료 Job을 되돌리지 않는다. scheduler가 오래된 `available` identity에 새 Job과
-새 Observation/Candidate identity를 append하고 active Job은 partial unique index로 하나만 허용한다.
-성공 시 이전 정상 관찰과 checksum 비교를 기록하며, 갱신 실패는 기존 정상 projection을 보존한다.
-interaction-required 최신 Job은 시간 경과만으로 다시 실행되지 않는다.
+| 중단·경합 지점 | 복구할 상태 |
+|---|---|
+| 공용 또는 개인 저장 직후 | 관측·판정·항목 ID로 같은 명령을 다시 적용한다 |
+| 처리 중 새 요청 도착 | 임대할 때 빠진 요청이 있으면 `queued`로 되돌린다 |
+| 묶음 취소 | 저장 대상에서 제외한다. 명시적으로 재개할 때만 `pending`으로 복원한다 |
 
-Backend `source-only` mode owns Fastify only. Backend `production` mode validates all configuration,
-constructs the verifier, connects one bounded Pool, and performs an initial query before becoming
-ready. Startup failure closes the Pool. Runtime readiness repeats a minimal query and sanitizes
-failure; liveness stays independent. Shutdown closes Fastify before the Pool and is idempotent.
+## 상세 확인은 저장과 독립적으로 끝난다
 
-The source-only Web OIDC process composition owns pool creation, readiness, and asynchronous close.
-OIDC transactions are one-time database records and sessions fail closed on expiry. The source-only
-runtime deletes abandoned expired transactions and sessions in independently bounded batches of at
-most 1,000 rows per table. Concurrent cleanup calls may select the same expired IDs; only one delete
-succeeds and a later call continues remaining work, so cleanup is retryable and never requires UPDATE
-authority.
+| 조건 | 처리 |
+|---|---|
+| 첫 확인 | 지원하는 출처만 별도 임대로 처리한다. 최종 실패해도 이미 저장한 장소는 유지하고 상세만 `unavailable`로 둔다 |
+| 응답 기록 도중 중단 | 고정 ID로 관측과 후보를 다시 처리한다. [중단 시험](../data/2026-12-25-database-review.md)에서 중복을 확인한다 |
+| 정보 갱신 | 새 작업·관측·후보 ID를 쓴다. 부분 고유 인덱스로 같은 출처와 장소에 활성 작업을 하나만 허용한다 |
+| 정상 응답 | 이전 관측과 체크섬을 비교한다. 갱신 실패 시 마지막 정상 결과를 보존한다 |
+| 추가 인증 | 자동 처리를 끝낸다. 시간이 지났다는 이유로 다시 시도하지 않는다 |
 
-The Node-only Next instrumentation hook owns installation before server readiness. Explicit
-activation creates one process runtime, schedules non-overlapping cleanup with an unreferenced timer,
-and registers SIGINT/SIGTERM close handlers. Missing activation remains a no-op and ambiguous
-activation fails closed. Reviewed auth routes use this process-owned runtime. A separate fail-closed
-membership lifecycle owns only its stateless backend client; the browser membership boundary reads
-the two narrow interfaces without either lifecycle importing the other. Deployment activation
-remains a separate gate.
+네이버 확인용 TraceForge는 프로세스마다 임시 비로그인 프로필을 하나 쓴다.
+종료할 때 실행기와 프로필, DB 연결을 정리한다. 보안 확인을 자동으로 풀거나 우회하지 않는다.
 
-An application deployment unit binds Web and Backend images to one exact source revision. Rollback
-must name the current and target immutable units, preserves the database, and never reverses a
-migration automatically. Local source builds cannot become production image inputs without separate
-published-digest, SBOM, provenance, and smoke evidence.
+## 준비 상태와 종료
+
+| 대상 | 준비 조건 | 종료와 복구 |
+|---|---|---|
+| 서버 `source-only` | Fastify만 관리한다 | 중복 종료 요청도 안전하게 처리한다 |
+| 서버 `production` | 설정과 검증기를 준비하고 제한된 연결 풀로 첫 조회를 성공해야 한다 | 기동 실패 시 연결을 해제한다. 정상 종료 시 서버를 먼저 닫는다 |
+| 준비 상태 | DB에 작은 조회를 실행한다 | 원문을 감춘 오류만 반환한다. 생존 상태는 별도로 검사한다 |
+| 기존 웹 로그인 | Node 환경의 초기화 훅이 준비 완료 전에 프로세스별로 한 번 설치한다 | `SIGINT`·`SIGTERM`에서 비동기로 종료한다 |
+| 회원 확인 | 상태 없는 서버 요청 클라이언트만 관리한다 | 로그인 모듈과 서로 내부를 참조하지 않는다. 브라우저 경계가 두 계약을 사용한다 |
+
+웹 로그인은 활성화 설정이 없으면 설치하지 않는다. 설정이 모호하면 접근을 차단한다.
+OIDC 거래는 한 번만 사용하며 만료된 세션은 거부한다.
+
+정리 작업의 타이머는 프로세스 종료를 막지 않으며 한 번에 한 작업만 실행한다.
+테이블마다 만료된 거래와 세션을 최대 1,000행씩 삭제한다. 여러 프로세스가 같은 대상을 선택해도 한 번만 삭제된다.
+이후 실행에서 남은 행을 처리하므로 정리를 위해 갱신 권한을 줄 필요가 없다.
+
+## 배포와 복구
+
+웹과 서버는 같은 소스 버전의 배포 단위다. 운영 반영 전 게시된 해시와 구성 명세서, 출처 증명과 기동 검증이 필요하다.
+[복구 절차](../operations/incident-and-rollback.md)는 현재 DB 상태를 보존한다.

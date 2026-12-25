@@ -1,5 +1,8 @@
-# Errors and versioning
+# 오류와 버전 관리
 
-Errors expose stable machine codes, safe human messages, correlation references, and retry guidance.
-They never include internal addresses, stack traces, provider payloads, selectors, profile paths, or
-credentials. Breaking published-contract changes require a new major contract and bounded migration.
+| 응답에 넣는 값 | 응답에서 제외하는 값 |
+|---|---|
+| 고정 오류 코드와 안전한 안내 | 내부 주소·호출 스택·비밀값 |
+| 요청 추적용 참조와 재시도 방법 | 외부 원문·화면 선택자·프로필 경로 |
+
+공개 계약의 호환성이 깨지면 새 주 버전을 발행하고 이전 기한을 정한다.

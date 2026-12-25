@@ -1,38 +1,53 @@
 # 공유와 추천
 
-Sharing은 선택한 지도, Collection, Place, Writing에서 authorization을 통과한 projection만
-공개한다. 다른 사용자의 지도를 보는 행위는 private field 접근 권한을 부여하지 않는다.
-복사는 provenance를 가진 새로운 Library 관계를 만들며 mutable ownership을 공유하지 않는다.
+공개 범위와 추천 참여를 따로 판단한다.
 
-public과 unlisted는 동일한 최소 projection 형식을 사용한다. public은 공개 프로필에 표시될 수 있지만
-현재 외부 검색엔진 색인이나 전역 내부 discovery 대상은 아니다. unlisted는 불투명한 publication ID를
-가진 사람만 접근할 수 있고 공개 프로필에는 표시되지 않는다.
-private, 알 수 없는 ID, 잘못된 publication ID 모두 membership identity나 private field의
-존재를 노출하지 않는다.
+| 범위 | 링크 | 내부 공개 목록 탐색 | 집계 추천 참여 |
+|---|---|---|---|
+| `private` | 소유자만 | 제외 | 기본 제외 |
+| `unlisted` | 공개 ID가 있는 사람 | 제외 | 기본 제외 |
+| `public` | 공개 요약 | 프로필도 공개이고 검토가 허용된 경우 | 기본 제외 |
 
-Collection 소유자는 private, unlisted, public을 바꿀 수 있다. 공유 해제 즉시 기존 publication ID는
-조회되지 않으며 재공개는 새 ID를 쓴다. 보는 회원의 복사 operation은 원본을 공동 편집하지 않고
-정렬된 Place reference와 source publication provenance만 가진 새 private Collection을 만든다.
-공개 화면은 각 reference에 허용 목록 Place summary를 함께 보여줄 수 있다. summary가 아직 없으면
-준비 중으로 남기고, 개인 Library 상태를 대신 조회하거나 UUID를 사용자용 장소명처럼 표시하지 않는다.
+[공개 목록 조회](../../backend/src/modules/library/transport/http/register-public-collection-http.ts)는
+[공개 조건](../../backend/src/modules/library/adapters/persistence/postgres-public-collection-discovery.ts)을 통과한 요약만 반환한다.
+개인 지도·글을 공유해도 허용한 필드 밖의 기록에 접근할 수 없다.
+준비되지 않은 요약은 준비 중으로 남긴다. 개인 별칭이나 내부 ID로 대신 표시하지 않는다.
 
-Public Profile은 로그인 principal이나 membership ID와 분리된 고정 Public Handle, 표시 이름,
-hidden/public 상태만 소유한다. Handle은 첫 생성 뒤 변경하지 않아 기존 링크를 다른 identity로
-재지정하지 않는다. Profile/Membership 삭제는 Handle을 retired reservation으로 바꾸고 다른 회원에게
-재배정하지 않는다. 공개 projection은 owner의 `public` Collection directory만 bounded cursor로
-조합한다. hidden, retired, 알 수 없는 Handle, 잘못된 Handle은 private identity를 드러내지 않는 동일한
-not-found 경계로 처리한다. Public Profile Report는 인증된 회원의 categorized signal이고 자동 차단
-결정이 아니다. Public Profile Moderation은 owner visibility와 독립된 allowed/withheld 운영 판정이며
-immutable decision을 남긴다. 두 책임은 Profile identity Store와 분리된 Safety Interface에 있다.
-withheld도 익명에게 같은 not-found이고 reporter identity는 공개·검토 projection에 없다. 사람 검색·
-팔로우·댓글·추천은 아직 이 단계의 책임이 아니다.
+링크 발급·폐기와 새 비공개 목록으로 복사하는 규칙은 [개인 목록](personal-library.md)을 따른다.
+비공개·잘못된 ID·없는 ID 모두 회원 정보나 개인 기록의 존재를 드러내지 않는다.
 
-Public Profile Moderation Notice는 withheld/restored/appeal-rejected 사실의 owner-scoped projection이고
-외부 메시지 delivery가 아니다. Public Profile Appeal은 현재 withheld Decision 하나에 owner가 한 번만
-제출하는 categorized 재검토 요청이다. Profile Appeal Resolution은 reviewer 이상의 immutable
-accepted/rejected 판정이다. accepted만 같은 transaction에서 Moderation을 allowed로 복구하며 rejected는
-target Decision을 유지한다. owner visibility는 어느 경우에도 별도 축이다.
+## 공개 프로필과 신고는 어떻게 분리하는가
 
-향후 추천 기능은 privacy 검토를 통과한 projection을 입력으로 받고 versioned interface로
-설명 또는 후보를 반환한다. 추천 infrastructure는 충분한 데이터와 별도 단계가 준비되기
-전까지 활성화하지 않는다.
+| 상황 | 공개 결과와 운영 책임 |
+|---|---|
+| 공개 프로필 생성 | 로그인 식별자와 다른 고정 공개 이름을 쓴다. 표시 이름과 공개 여부는 별도로 둔다 |
+| 목록 조회 | 소유자가 전체 공개한 목록만 제한된 페이지로 읽는다. 사람 검색·팔로우·댓글은 제공하지 않는다 |
+| 프로필·회원 삭제 | 공개 이름을 `retired`로 남긴다. 과거 링크를 다른 회원에게 넘기지 않는다 |
+| 숨김·삭제·잘못된 이름 | 모두 같은 찾을 수 없음 응답을 준다. `withheld`도 같다 |
+| 신고 | 인증 회원의 유형별 신고는 검토 자료다. 신고만으로 차단하지 않으며 신고자는 결과와 검토 목록에 노출하지 않는다 |
+| 운영 판정 | 별도 안전 관리 기능에서 `allowed` 또는 `withheld`를 기록한다. 소유자의 공개 설정은 유지한다 |
+| 소유자 알림 | `withheld`·`restored`·`appeal-rejected`를 본인만 조회한다. 외부 전송은 하지 않는다 |
+| 재검토 | 현재 제한 결정마다 소유자가 한 번 요청한다. 검토자 이상이 판정 이력을 변경 불가로 남긴다 |
+| 판정 결과 | `accepted`일 때만 같은 트랜잭션에서 제한을 해제한다. `rejected`면 기존 결정을 유지한다 |
+
+[필드별 노출 제한과 접근 조건](../security/privacy-and-sharing.md)을 따른다.
+
+## 여러 회원이 저장한 곳을 추천할 조건
+
+```mermaid
+flowchart TD
+  subgraph svc["곳곳간 · 후속 설계"]
+    P["참여 동의"] -->|"✅ 공용 사용 허용"| C["검증된 공용 ID"]
+    C -->|"✅ 회원마다 장소당 한 번"| A["기간·지역 집계"]
+    A -->|"✅ 최소 참여 인원과 악용 검토 통과"| R["내 목록 밖 후보"]
+    A -.->|"❌ 소수 집단·집중 조작 의심"| X["노출 보류"]
+    W["참여 철회·탈퇴"] -->|"✅ 기여 제거 후 재집계"| A
+  end
+```
+
+참여는 별도 동의로 받는다. 장소 사실 검증 권한과 추천 기여 권한도 분리한다.
+개인의 목록 이름·별칭·메모·평점·저장자 신원은 공개하지 않는다.
+정확한 소수 인원 수와 개인 동선을 추정할 수 있는 조합은 노출하지 않는다.
+
+저장 빈도는 관심의 신호다. 방문 만족도나 영업 여부를 대신하지 않는다.
+최소 참여자 수와 기간을 정하고 철회 후 캐시·순위에서 사라지는지 검증할 때까지 기능을 끈다.

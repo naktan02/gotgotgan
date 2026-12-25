@@ -43,10 +43,18 @@
 
 예:
 
-```text
-Ingestion에서 후보 기록
-  -> 조립 코드가 Places 공개 Interface 호출
-  -> Canonical Place 반영
+```mermaid
+sequenceDiagram
+  participant I as ingestion
+  participant A as 조립 코드
+  participant P as places
+  I-->>A: 정규화한 후보와 판단 근거
+  alt 허용한 결정
+    A->>P: 공용 장소 명령
+    P-->>A: 공용 ID와 적용 결과
+  else 판단 보류
+    A-->>I: 검토 대상으로 유지
+  end
 ```
 
 후보나 비교 점수가 기록됐다는 이유만으로 Canonical Place를 자동 변경하지 않는다.

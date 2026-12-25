@@ -1,20 +1,25 @@
-# Backup and restore
+# 백업과 복원
 
-The deployment operator owns physical backup storage, scheduling, retention, encryption, and access.
-Place owns the database-level dump/restore contract and recovery verification.
+배포 운영자는 물리 저장 위치·주기·보존 기간을 정하고 암호화와 접근을 관리한다.
+곳곳간은 DB 내보내기·복원 형식과 복구 검증을 맡는다.
 
-`npm run test:database-recovery` starts independent source and restore PostGIS runtimes with separate
-random credentials. It prepares and seeds only the Place database, creates an encrypted browser
-session, takes a PostgreSQL custom-format database dump, restores it over a separately prepared
-target, and verifies:
+## 일회용 복원 시험
 
-- the restored runtime accepts only the rotated target credential;
-- the isolated target contains only the default administrative database and `place`;
-- PostGIS, the spatial GiST index, canonical data, and runtime DML/DDL boundaries survive;
-- raw database and role passwords, the encryption key, and plaintext browser tokens are absent from
-  the dump; and
-- the restored encrypted browser session resolves only when the matching protected key is supplied.
+[시험 호스트 준비](../operations/database-runbook.md) 후 저장소 루트에서 실행한다.
 
-The dump remains sensitive because it contains Place data even though browser payloads are encrypted.
-The rehearsal cleans both containers, secret files, and dump. It proves the source recovery path but
-does not provide an operational retention schedule, off-host copy, or environment recovery record.
+```powershell
+npm run test:database-recovery
+```
+
+| 단계 | 통과 기준 |
+|---|---|
+| 준비 | 원본과 대상 PostGIS를 별도 임의 비밀번호로 만든다. 원본 `place`에 시험 자료와 암호화된 브라우저 세션을 넣는다 |
+| 복원 | PostgreSQL 전용 형식 덤프를 새 대상에 복원한다. 기본 관리 DB와 `place`만 있어야 한다 |
+| 권한 | 대상의 교체된 비밀번호만 통한다. 일반 실행 계정은 데이터 변경만 가능하고 DDL은 거부된다 |
+| 데이터 | PostGIS와 공간 GiST 인덱스, 공용 장소가 보존된다 |
+| 비밀 | 덤프에서 평문 DB 비밀번호·암호화 키·브라우저 토큰이 검출되지 않는다. 일치하는 키로만 세션을 읽는다 |
+| 종료 | 시험 컨테이너·비밀 파일·덤프를 치운다 |
+
+암호화된 세션이 있어도 장소 정보가 든 덤프는 민감 자료다.
+시험 통과와 운영 보존 정책, 외부 사본 확보, 특정 환경의 복구 성공을 구분한다.
+[기존 개발 백업의 범위](../operations/development-storage.md)를 확인한다.

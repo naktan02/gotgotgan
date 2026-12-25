@@ -1,10 +1,10 @@
-# Family navigation
+# 서비스 간 탐색
 
-Place consumes a visibility-projected `family-navigation.v1` through a frontend platform adapter.
-Only an `active` manifest may contain destinations. Service IDs must be unique and destinations must
-be credential-free public HTTPS URLs. Missing or invalid input fails closed to an empty state; source
-contains no family-service list or endpoint.
+다른 서비스로 가는 목록은 `family-navigation.v1`의 사용자별 공개 결과를 받아 표시한다. 현재 `integration-gated`다.
 
-The workspace-level composer owner is unresolved, so delivery remains `integration-gated`. Place is
-responsible only for validation and rendering. Integration is blocked until ownership, authenticated
-visibility projection, manifest publication, refresh/failure behavior, and tests are approved.
+| 입력 | 처리 |
+|---|---|
+| `active`인 유효한 목록 | 고유한 서비스 ID와 비밀값 없는 공개 HTTPS 주소만 허용한다 |
+| 누락·잘못된 형식·비활성 | 빈 상태를 표시한다. 코드에 목적지를 내장하지 않는다 |
+
+곳곳간은 입력 검증과 표시를 맡는다. 목록 생성 주체와 사용자별 공개 판단, 발행·갱신과 실패 처리 시험이 확정되어야 연결한다.

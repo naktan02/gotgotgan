@@ -1,5 +1,7 @@
 # 로컬 개발
 
+[개발 볼륨을 삭제한 경우](development-storage.md)에는 아래 전체 로컬 스택의 DB 준비와 스키마 적용을 먼저 마친다. 단순 재기동은 준비된 환경에만 사용한다.
+
 ## 현재 실행 기준
 
 사용자 확인용 서버는 호스트의 `next dev`/`next start`가 아니라 `gotgotgan` Compose로 실행한다.
@@ -65,26 +67,16 @@ docker volume inspect place-captures-local
 ```
 
 없는 리소스만 각각 `docker network create --internal gotgotgan-data-local`,
-`docker volume create place-captures-local`로 만든다. 그다음 PostGIS와 일회성 마이그레이션
-작업을 실행한다.
+`docker volume create place-captures-local`로 만든다.
+OIDC 설정이 없는 단계에서는 DB 전용 구성만 사용한다.
 
 ```powershell
-docker compose --env-file .runtime/local/database.env `
-  -f deploy/compose.database.yml `
-  -f deploy/compose.yml `
-  -f deploy/compose.local.yml `
-  -f deploy/compose.local.integration.yml `
-  up -d --wait postgres
-
-docker compose --env-file .runtime/local/database.env `
-  -f deploy/compose.database.yml `
-  -f deploy/compose.yml `
-  -f deploy/compose.local.yml `
-  -f deploy/compose.local.integration.yml `
-  --profile local-lifecycle run --rm database-prepare
+docker compose --env-file .runtime/local/database.env -f deploy/compose.database.yml config --quiet
+docker compose --env-file .runtime/local/database.env -f deploy/compose.database.yml up -d --wait postgres
 ```
 
-마이그레이션 컨테이너는 완료 후 종료하며 상시 프로세스로 두지 않는다.
+볼륨이 없으면 새로 만든다. 기존 수집 자료는 자동으로 적재하지 않는다.
+[마이그레이션](database-runbook.md)은 전체 구성에 필요한 설정을 준비한 뒤 실행한다.
 
 ### 3. 로컬 OIDC 클라이언트 등록
 
@@ -114,7 +106,15 @@ audience나 Identity 서비스를 만드는 것은 이 프로젝트의 재기동
 Place Backend만 Identity의 비공개 `identity-services` 네트워크에 참가한다. 준비되지 않은 상태에서
 `PLACE_PLATFORM_ACCESS_ENABLED=true`로 실행하면 권한 검증은 실패 폐쇄한다.
 
-### 5. Web과 Backend 기동
+### 5. 스키마 준비와 서비스 기동
+
+`.runtime/local/compose.env`를 준비한 뒤 일회성 작업을 실행한다.
+완료되지 않으면 서비스를 시작하지 않는다.
+
+```powershell
+npm run compose:local -- --profile local-lifecycle config --quiet
+npm run compose:local -- --profile local-lifecycle run --rm database-prepare
+```
 
 ```powershell
 docker compose --env-file .runtime/local/compose.env `
@@ -169,5 +169,4 @@ node scripts/prepare-application-release.mjs verify-source --repository-root .
 npm run test:deployment
 ```
 
-커밋 태그 이미지는 수동 GitHub workflow만 게시한다. 로컬 빌드나 Compose 검증은 게시된
-아티팩트 증거가 아니다.
+[Jenkins 검사와 수동 게시](../../ci/README.md)에서 검증한 자료를 사용한다. 로컬 빌드와 Compose 검증은 게시 근거에 포함하지 않는다.

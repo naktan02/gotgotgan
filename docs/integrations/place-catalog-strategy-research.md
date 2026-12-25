@@ -1,6 +1,6 @@
 # 장소 카탈로그 확보 전략 조사
 
-> 현재 한국 수집은 [한국 장소 수집 계획](korea-place-catalog-collection-plan.md)을 따른다.
+> [전국 수집 기록](korea-place-catalog-collection-plan.md)은 과거 근거다. 현재는 [개인 장소 우선 계획](../plans/personal-library.md)을 따른다.
 > 이 문서는 2026-08-26의 서비스 비교 관찰과 당시 제안을 보존한 기록이다.
 > 아래의 실시간 외부 검색 조합·사용자 선택 후 기본 장소 발행 제안은 2026-09-03에 수락한
 > [ADR 0023](../adr/0023-use-canonical-catalog-for-interactive-home-search.md)으로 대체되었다.
@@ -136,18 +136,20 @@ Content API에서는 Location ID 외 콘텐츠의 캐시·저장·색인을 허�
 
 ## 당시 Place 권장 검색·저장 흐름
 
-```text
-사용자 검색
-  ├─ 로컬 canonical 검색
-  ├─ 저장 가능한 기본 코퍼스 검색
-  └─ NAVER / Kakao / Google 공식 검색
-          ↓
-출처와 신선도를 표시한 통합 결과
-          ↓
-사용자 선택
-  ├─ 보기만 함: 공급자 결과를 영구 Place로 만들지 않음
-  ├─ 상세 열기: 허용된 범위에서 지연 조회
-  └─ 저장·메모·방문: Observation/Candidate 생성 → 중복 해소 → canonical 연결 또는 생성
+```mermaid
+flowchart TD
+  Q["검색"] -->|"✅ 내부 조회"| L
+  Q -->|"✅ 저장 허용 자료 조회"| K
+  Q -->|"✅ 외부 조회"| P["네이버·카카오·Google 공식 검색"]
+  subgraph svc["당시 제안 · 현재 미적용"]
+    L["공용 장소"] -->|"✅ 공용 ID"| R["출처와 확인 시각 표시"]
+    K["기본 자료"] -->|"✅ 저장 범위 확인"| R
+    R -->|"✅ 보기만 함"| V["영구 저장 없음"]
+    R -->|"✅ 상세 선택"| D["허용한 범위만 조회"]
+    R -->|"✅ 저장·메모·방문"| C["관측과 후보"]
+    C -->|"✅ 중복 판정"| A["공용 ID 연결 또는 생성"]
+  end
+  P -->|"✅ 출처별 결과"| R
 ```
 
 구체적인 UX는 다음이 적합하다.

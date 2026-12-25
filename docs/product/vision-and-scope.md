@@ -1,12 +1,31 @@
-# Vision and scope
+# 내 목록에서 지금 갈 곳을 고른다
 
-Place is a provider-neutral personal place workspace. A person can find, save, classify, visit,
-rate, write about, import, reconcile, and selectively share places without making a provider's
-identifier the canonical identity.
+곳곳간의 첫 고객은 네이버·Google 지도와 개인 메모에 갈 곳을 흩어 놓고 다시 찾기 어려운 사람이다.
 
-Initial scope covers the personal library, provider evidence, reviewable imports, search, visits,
-writing, sharing controls, and administration. Future cross-user recommendations and AI Tools use
-versioned Place contracts. They are not active Stage 1 flows.
+```mermaid
+flowchart TD
+  A["직접 적은 곳"] -->|"✅ 이름만 있어도 등록"| C
+  B["외부 목록"] -->|"✅ 미리 보고 선택"| C
+  subgraph service["곳곳간 · 목표"]
+    C["나만 보는 장소"] -->|"✅ 목록·태그·별칭 검색"| D["내 후보"]
+    D -->|"✅ 조건과 맞는 근거"| E["갈 곳 선택"]
+    D -.->|"❌ 일치하는 곳 없음"| F["조건 완화 제안"]
+    E -->|"✅ 방문·평가 기록"| C
+  end
+  G["참여자 집계"] -->|"✅ 후속 단계 별도 요청"| H["내 목록 밖 추천"]
+```
 
-Place does not own central login, public ingress, global family composition, or another product's
-data. It does not treat provider observations as trusted canonical overwrite commands.
+## 첫 출시에서 확인할 가치
+
+| 질문 | 판단할 지표 |
+|---|---|
+| 처음 보는 가게도 남길 수 있는가 | 공용 정보가 없는 항목 중 저장 직후 다시 찾은 비율 |
+| 목록을 합쳐 결정하기 쉬운가 | 검색부터 장소 선택까지 걸린 시간과 선택률 |
+| AI가 도움이 되는가 | 같은 후보에서 필터만 쓸 때와 추천을 받을 때의 선택률 차이 |
+| 불확실한 정보가 섞이는가 | 근거 없는 추천 수와 다른 회원의 비공개 항목 노출 수. 둘 다 0이어야 한다. |
+
+공용 장소 수와 수집량은 운영 비용을 판단할 때 쓴다. 전국 수집과 자동 양방향 동기화는 첫 출시 범위에서 뺀다.
+기존 공개 검색·공유·글·관리 기능은 독립적으로 유지한다. 화면 재설계는 별도 작업이다.
+
+로그인과 외부 진입점은 각각 Identity와 Gateway가 맡는다. 회원 권한과 장소 기록은 곳곳간이 판단한다.
+[사용 예](user-journeys.md) · [구현 순서](../plans/personal-library.md)

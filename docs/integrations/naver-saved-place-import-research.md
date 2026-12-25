@@ -155,21 +155,20 @@ NAVER 공식 도움말에 따르면 로그인 상태 유지는 쿠키 삭제·�
 
 후속 ADR 0012가 정한 회원 Connector의 권장 상태는 다음과 같다.
 
-```text
-disconnected
-  -> active
-  -> reauth_required
-  -> active
-
-active import
-  -> authentication_required
-  -> mfa_required
-  -> captcha_required
-  -> consent_required
-  -> account_protected
-  -> rate_limited
-  -> parser_drift
-  -> cancelled
+```mermaid
+stateDiagram-v2
+    direction LR
+    disconnected --> active : 로그인
+    active --> reauth_required : 세션 만료
+    reauth_required --> active : 재인증
+    active --> authentication_required
+    active --> mfa_required
+    active --> captcha_required
+    active --> consent_required
+    active --> account_protected
+    active --> rate_limited
+    active --> parser_drift
+    active --> cancelled
 ```
 
 - 사용자는 현재 브라우저의 실제 NAVER 탭에서 직접 로그인한다. Place는 NAVER 비밀번호나 MFA 값을

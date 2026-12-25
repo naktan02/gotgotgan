@@ -1,14 +1,29 @@
-# Architecture overview
+# 곳곳간 서버의 실행 경계
 
-Place begins as a modular monolith in one independent repository. `apps/web` is the browser product;
-`backend` is one TypeScript package with separately runnable HTTP and acquisition-worker entrypoints;
-`packages/contracts` is the publication boundary. PostgreSQL/PostGIS migrations, least-privilege
-adapters, and disposable integration evidence exist, but no application environment is active.
+하나의 서버 패키지에서 HTTP와 작업자를 따로 실행한다. 현재 전달 상태는 `source-only`다.
 
-Search is a module-owned read side. Canonical Place, Taxonomy, Library, and Visits publish only the
-minimum versioned projection facts through Search application interfaces; Search never reads their
-tables directly. This allows the projection storage or process to split later without reversing
-domain dependencies.
+```mermaid
+flowchart TD
+  U["회원"] -->|"✅ 목록 검토와 저장 승인"| H
+  subgraph service["곳곳간 · 기존 구성"]
+    H["HTTP"] -->|"✅ 승인 작업 기록"| T["전송 저장소"]
+    W["수집 작업자"] -->|"✅ 스냅샷 전달"| T
+    T -->|"✅ 승인 항목 임대"| M["저장 작업자"]
+    M -->|"✅ 장소 판정"| P["공용 장소"]
+    M -->|"✅ 개인 소속 기록"| L["개인 목록"]
+    P -->|"✅ 공개 필드 투영"| S["검색 문서"]
+    S -->|"✅ 공개 검색 결과"| H
+    L -->|"✅ 본인 기록 조회"| H
+  end
+  H -->|"✅ 권한에 맞는 결과"| U
+```
 
-Folders do not imply microservices. Split a process or repository only after data ownership,
-deployment, scaling, failure, or credential lifecycle proves a distinct operational owner.
+| 경계 | 책임 |
+|---|---|
+| [서버 모듈](module-boundaries.md) | 도메인 판단과 저장소 소유권 |
+| [실행 환경](runtime-and-deployment.md) | 프로세스·비밀·재시작과 종료 |
+| [계약](../../packages/contracts/README.md) | 다른 제품이 사용할 수 있는 인터페이스 |
+| [배치 검토](module-layout.md) | 현재 검색 갱신 SQL의 경계 예외와 정리 순서 |
+
+독립적인 데이터 소유권, 배포, 장애 격리나 자격 증명 수명에 차이가 생길 때만 서비스를 분리한다.
+[개인 저장 우선 설계](../data/personal-places.md)는 다음 구조다.

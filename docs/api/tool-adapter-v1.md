@@ -1,5 +1,11 @@
-# Tool Adapter v1
+# AI 도구 계약 v1
 
-AI Tools are transports owned by the module whose use case they expose. Read tools require explicit
-scope; write tools additionally require preview, approval, idempotency, audit, and reauthorization.
-The AI Orchestrator receives schemas and results, never a Place database connection.
+업무 모듈이 자기 기능의 도구 호출을 맡는다. AI Orchestrator에는 입력 형식과 결과만 전달한다.
+
+| 작업 | 필수 조건 |
+|---|---|
+| 읽기 | 명시한 범위와 회원 권한 확인 |
+| 쓰기 전 | 미리보기, 사용자 승인, 실행 직전 재인가 |
+| 쓰기 후 | 같은 요청의 중복 방지와 감사 기록 |
+
+DB 연결은 제공하지 않는다. [개인 추천의 입력과 실패 처리](../integrations/ai-orchestrator.md)를 따른다.

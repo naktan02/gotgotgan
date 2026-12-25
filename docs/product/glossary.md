@@ -1,39 +1,43 @@
-# 제품 용어
+# 장소를 저장하고 찾을 때 쓰는 말
 
-- **Place**: 현실의 장소나 목적지를 나타내는 provider 중립적인 canonical identity.
-- **Source Observation**: 특정 시점의 Place를 설명하는 provider 또는 사용자 evidence.
-- **Canonical Place Profile**: 검증된 assertion을 선택해 발행한 provider-neutral 현재 장소 정보의
-  불변 revision. Search 문서나 Provider payload가 아니다.
-- **Fact Assertion Batch**: 한 subject와 한 Source Observation에서 나온 typed fact assertion 묶음.
-  관찰 시각과 권리 profile을 공유하고 field별 confidence와 provenance를 보존한다.
-- **Place Operational Status**: 현실 장소의 영업 여부. Canonical identity의 redirect·retirement와
-  독립적으로 변한다.
-- **Personal Library**: 한 회원의 Collection과 ordered membership, Tag, Personal Rating,
-  import·copy provenance.
-- **Favorite / 즐겨찾기**: 회원 소유 Collection 하나 이상에 포함된 Place. 별도 `saved` 또는
-  `wanted` boolean을 뜻하지 않는다.
-- **Collection**: 회원이 직접 이름 붙이고 장소를 순서대로 분류하는 즐겨찾기 카테고리. 기본 공개
-  범위는 private이며 한 Place를 여러 Collection에 넣을 수 있다.
-- **Legacy Place Preferences**: 현재 source-only v1 계약의 `saved`, `wanted`, `personalRating` 묶음.
-  `saved`와 `wanted`는 새 제품 Interface에서 퇴역하며 v2의 favorite 판단에 사용하지 않는다.
-- **Personal Rating**: Collection membership과 독립된 회원의 현재 평점과 비공개 변경 이력.
-- **Visit**: 회원이 Place에 방문한 반복 가능한 occurrence.
-- **Note**: 짧은 글. **Entry**: 긴 글. visibility는 별도 콘텐츠 종류가 아니라 속성이다.
-- **Unlisted Projection**: 불투명한 publication ID로 접근하지만 공개 검색 대상은 아닌 허용
-  목록 기반 익명 projection.
-- **Collection Copy**: 공개된 Collection에서 생성한 독립 private Collection. provenance는
-  남기지만 원본 Rating, Tag, Visit, ownership은 복사하지 않는다.
-- **Place Filing**: 한 Place를 하나 이상의 회원 Collection에 원자적으로 포함하거나 제외하는
-  Collection-first 분류 동작.
-- **Anchor Placement**: 정수 위치 대신 `first`, `last`, `before`, `after` 기준으로 Collection 내
-  순서를 요청하는 방식.
-- **Area Node**: 다국어 이름과 부모를 가진 provider-neutral 지역의 선형 version. 주소 문자열이나 지도
-  viewport와 다르다.
-- **Canonical Media Reference**: 일시적인 Provider URL 대신 Profile이 선택하는 stable media identity.
-  공개에는 별도의 현재 권리, surface, 유효 기간과 출처 표기 검사가 필요하다.
-- **Local Search Projection**: Canonical Place change feed로 만드는 재구축 가능한 내부 검색 문서.
-  탐색을 최적화하지만 장소 사실의 권위 저장소가 아니다.
-- **Provider Connection**: 외부 계정에 대한 Place 소유 metadata와 credential/profile reference.
-- **Import Run**: preview, evidence, 검토 결과를 포함하는 지속 가능하고 재개 가능한 수집 시도.
-- **Resolution**: observation과 Canonical Place 사이의 merge, split, link 결정.
-- **Family Navigation**: workspace가 구성하고 versioned manifest로 전달하는 서비스 이동 목록.
+[공통 용어](../../CONTEXT.md)는 코드·계약 식별자를 설명한다. 여기서는 사용자가 구분해야 할 개념을 다룬다.
+
+## 같은 곳이 여러 번 보일 때
+
+| 말 | 뜻 |
+|---|---|
+| 개인 장소 | **설계안**에서 한 회원이 저장한 한 곳이다. 공용 장소와 연결되지 않아도 내 이름으로 찾을 수 있다 |
+| 공용 장소 | 외부 지도 서비스와 독립된 실제 장소다. `Canonical Place`로 식별한다 |
+| 원본 항목 | 가져온 목록에 있던 한 줄이다. 여러 원본 항목이 같은 개인 장소를 가리킬 수 있다 |
+| 즐겨찾기 | 내 목록 하나 이상에 포함된 장소다 |
+| 목록 | 순서를 가진 `Collection`이다. 기본값은 비공개이며 한 곳을 여러 목록에 넣을 수 있다 |
+| 내 보관함 | 내 목록·태그·별점과 가져오거나 복사한 출처를 관리하는 `Personal Library`다 |
+
+## 내가 남긴 정보
+
+| 이름 | 기준 |
+|---|---|
+| `Personal Rating` | 개인 별점과 비공개 변경 이력이다. 목록에서 빼도 유지된다 |
+| `Visit` | 한 번의 방문이다. 같은 장소를 여러 차례 방문할 수 있다 |
+| `Note`와 `Entry` | 각각 짧은 메모와 긴 글이다. 공개 여부는 별도 속성이다 |
+| `Unlisted Projection` | 공유 ID를 아는 사람만 볼 수 있는 공개용 요약이다. 공개 검색에서 제외한다 |
+| `Collection Copy` | 출처가 남는 독립된 비공개 복사본이다. 원본의 권한과 개인 기록은 따라오지 않는다 |
+| `Place Filing` | 선택한 여러 목록에 한 번에 추가하거나 제외하는 동작이다 |
+| `Anchor Placement` | `first`·`last` 또는 다른 항목의 `before`·`after`로 순서를 정한다 |
+| `Legacy Place Preferences` | v1의 `saved`·`wanted`·`personalRating`이다. 현재 즐겨찾기 판정은 소속을 쓴다 |
+
+## 장소를 설명하는 근거
+
+| 이름 | 쓰임 |
+|---|---|
+| `Source Observation` | 특정 시점에 외부에서 읽거나 사용자가 제시한 자료다 |
+| `Fact Assertion Batch` | 한 관측의 대상·시각·이용 조건을 공유한다. 필드별 신뢰도와 출처를 보존한다 |
+| `Canonical Place Profile` | 근거를 선별해 발행한 공용 장소 설명의 한 버전이다 |
+| `Place Operational Status` | 영업·휴업·폐업 여부다. 장소 ID의 통합·폐기와 구분한다 |
+| `Area Node` | 부모와 다국어 이름이 있는 지역 단위다. 버전 순서를 유지한다 |
+| `Canonical Media Reference` | 프로필이 선택한 미디어 식별자다. 공개 시에는 노출 위치별 권리·유효 기간·출처를 확인한다 |
+| `Local Search Projection` | 변경 이력에서 다시 만들 수 있는 내부 검색 문서다 |
+| `Provider Connection` | 외부 계정 연결 정보와 인증 수단의 참조다 |
+| `Import Run` | 미리보기·근거·검토 결과를 이어서 처리할 수 있는 한 번의 가져오기 작업이다 |
+| `Resolution` | 관측과 공용 장소를 연결·병합·분리하는 판단이다 |
+| `Family Navigation` | 버전을 지정해 전달받는 서비스 이동 목록이다 |

@@ -1,16 +1,23 @@
-# Testing documentation
+# 검증 문서
 
-- `architecture.md`: dependency and forbidden-bucket checks.
-- `contracts.md`: schema and compatibility checks.
-- `integration.md`: real PostgreSQL/PostGIS and process tests.
-- `e2e-playwright.md`: browser-owned critical journeys and screenshots.
-- [Jenkins 검사](../../ci/README.md): 고정 도구의 OS별 검사 범위와 이미지·DB 복원 인수 경계를 확인한다.
+- [의존 방향과 금지된 폴더](architecture.md)
+- [계약 형식과 호환성](contracts.md)
+- [실제 PostgreSQL·PostGIS와 프로세스 검증](integration.md)
+- [브라우저 사용 흐름과 화면 검증](e2e-playwright.md)
+- [Jenkins 검사와 운영체제별 이미지·DB 복원 기준](../../ci/README.md)
 
-Blocking tests are deterministic. The PostGIS suite covers empty-catalog discovery, repeat-local-hit,
-selection and canonical-materialization replay, connected Import review, and encrypted capture expiry
-cleanup. Playwright covers rapid typing cancellation, ambiguous branches, keyboard/mobile selection,
-provider partial failure, full-search fallback, and Import cancel/resume/review retry. Live map/provider
-checks require explicit opt-in and never supply shared personal credentials.
+## 어떤 검사를 실행하는가
+
+| 목적 | 확인할 항목 |
+|---|---|
+| 필수 검사 | 비식별 고정 자료와 임시 DB로 재현한다 |
+| PostGIS | 빈 검색·같은 장소 재조회, 승인과 재실행, 파일 만료 |
+| 브라우저 | 입력 취소·키보드와 모바일 선택, 출처별 실패, 가져오기 중단과 재개 |
+| 실제 지도와 계정 | 별도 허용이 있을 때만 확인하며 개인 자격 증명을 공유하지 않는다 |
+
+## 기존 가져오기 검증 범위
+
+아래 검사는 [현재 저장 순서](../domain/ingestion-and-resolution.md)의 근거다. [개인 저장 우선 흐름](../plans/personal-library.md)의 통과 조건은 별도다.
 
 Materialization PostGIS는 동일 Provider Place ID의 여러 회원 intent가 job 하나를 공유하고, 외부 상세
 호출 없이 snapshot으로 Canonical Place와 각 회원 Collection에 저장되는지 검증한다. 상세 상태는

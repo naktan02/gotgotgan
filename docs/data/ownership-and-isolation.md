@@ -1,17 +1,16 @@
-# Ownership and isolation
+# 데이터 소유권과 격리
 
-Place authoritatively mutates only its own `place` database in the Place-owned physical PostGIS
-runtime selected by ADR 0004. Administrator, migration owner, and non-DDL runtime roles are distinct;
-their secret references are deployment-owned. No process queries another product database, and no
-browser receives database or workload credentials.
+[ADR 0004](../adr/0004-place-owned-physical-postgis-runtime.md)에 따라 곳곳간은 자체 `place` DB만 변경한다.
+관리자·마이그레이션·실행 역할을 분리한다. 비밀 파일은 배포 환경이 주입하며 브라우저에 전달하지 않는다.
 
-Place database 안에서 Library, Visits, Writing은 서로 다른 schema와 adapter를 소유한다. 각
-모듈은 다른 모듈의 schema를 조회하거나 변경하지 않는다. 세 모듈은 upstream identity인
-Access membership ID와 Canonical Place ID를 참조할 수 있지만, 해당 foreign key가 mutation
-ownership을 이전하지는 않는다.
+| 자료 | 변경 권한 | 조회와 보관 |
+|---|---|---|
+| 원본 관측·장소 판정 | ingestion과 resolution | 당시 근거는 보존 기한 안에서 덮어쓰지 않는다. [원문 정리](captures-and-retention.md)는 별도로 처리한다 |
+| 공용 ID·프로필 | places | 선택한 사실과 이전 판단을 분리한다 |
+| 개인 목록·방문·글 | library, visits, writing이 각자 소유 | 회원과 공용 장소를 참조해도 상대의 변경 권한을 얻지 않는다 |
+| 공개 검색·개인 신호 | search | 공개 문서와 회원별 신호를 분리한다. 익명 조회는 개인 신호를 읽지 않는다 |
+| 감사·방문·발행 출처 | 각 기능 모듈 | 현재 값이 달라져도 기존 판단과 사건을 다시 쓰지 않는다 |
 
-Search는 `search` schema의 비정규화 read projection만 소유한다. Canonical Place, Taxonomy,
-Library, Visits의 adapter나 table을 import/join하지 않고 각 owner가 공개한 versioned projection
-command를 composition/event adapter가 호출한다. 공개 문서와 membership별 개인 signal은 별도
-table이며, 익명 query는 개인 signal을 선택하지 않는다. projection은 재생성 가능한 파생
-데이터이고 원본 증거나 다른 모듈의 mutation authority가 아니다.
+모듈 사이의 데이터는 소유자가 공개한 계약으로 전달한다. 검색 문서는 다시 만들 수 있는 파생 자료다.
+현재 이 규칙과 다른 검색 갱신 SQL은 [배치 검토](../architecture/module-layout.md)에 기록했다.
+[DB 변경 권한](migrations.md) · [개인 장소의 새 참조 구조](personal-places.md)

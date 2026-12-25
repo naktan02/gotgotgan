@@ -1,8 +1,14 @@
-# Provider automation
+# 외부 서비스 자동화의 중단 기준
 
-This personal prototype accepts provider suspension, parser churn, and limited-distribution product
-risk without a broad legal-review gate. It still does not bypass MFA, CAPTCHA, access controls, or a
-method known to be prohibited. Those states pause for user action or switch to export, official API,
-manual capture, or a separately reviewed connector.
+회원이 로그인해 목록을 열었어도 서버의 수집·저장·재배포는 경로별로 따로 판단한다.
+[출처별 판단](../integrations/saved-place-web-import-feasibility.md) · [운영 절차](../operations/provider-runbook.md)
 
-Live-provider checks are opt-in. Deterministic sanitized fixtures block merges and releases.
+| 조건 | 동작 |
+|---|---|
+| 출처와 목적, 허용 필드와 기간이 확인됨 | 승인한 식별자와 서버가 정한 목적지만 사용한다. 호출량과 동시 실행을 제한한다 |
+| 다중 인증·CAPTCHA·계정 보호 | 자동 처리를 중단한다. 세션이나 계정 교체로 우회하지 않는다 |
+| 접근 금지·권리 미확인 | 해당 경로를 끈다. 공식 내보내기 파일 또는 직접 등록 가능성을 확인한다 |
+| 응답 형식 변경·차단 | 파싱 결과의 공용 반영을 보류한다. 비식별 표본으로 변경을 확인한다 |
+
+개인 실험에서 감수한 계정 정지와 호환성 위험을 다중 사용자 서비스에 그대로 적용하지 않는다.
+실제 계정 시험은 명시적으로 켠 경우만 수행한다. 기본 검사는 비식별 고정 자료로 재현한다.
