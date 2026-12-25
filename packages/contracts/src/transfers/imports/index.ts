@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { uuidSchema } from '../../primitives.js'
 import { providerKeySchema } from '../../providers/index.js'
 import {
+  maximumImportItems,
+  maximumImportListItems,
   cursorSchema,
   labelSchema,
   revisionSchema,
@@ -87,10 +89,10 @@ export const sourceSnapshotDetailV2Schema = sourceSnapshotSummaryV2Schema.extend
         }).strict(),
       ]),
       sourcePosition: z.number().int().nonnegative(),
-    }).strict()).max(500),
+    }).strict()).max(maximumImportListItems),
   }).strict()).max(50),
 }).strict().superRefine((snapshot, context) => {
-  if (snapshot.lists.reduce((count, list) => count + list.items.length, 0) > 10_000) {
+  if (snapshot.lists.reduce((count, list) => count + list.items.length, 0) > maximumImportItems) {
     context.addIssue({ code: 'custom', path: ['lists'], message: 'snapshot item limit exceeded' })
   }
 })
@@ -124,7 +126,7 @@ export const sourceSnapshotDetailV3Schema = sourceSnapshotSummaryV3Schema.extend
   schemaVersion: z.literal('source-snapshot-detail.v3'),
   lists: sourceSnapshotDetailV2Schema.shape.lists,
 }).strict().superRefine((snapshot, context) => {
-  if (snapshot.lists.reduce((count, list) => count + list.items.length, 0) > 10_000) {
+  if (snapshot.lists.reduce((count, list) => count + list.items.length, 0) > maximumImportItems) {
     context.addIssue({ code: 'custom', path: ['lists'], message: 'snapshot item limit exceeded' })
   }
 })
@@ -225,7 +227,7 @@ export const importPlanV2Schema = z.object({
         placeId: uuidSchema.nullable(),
         status: z.enum(['add', 'already-present', 'unresolved', 'skipped']),
         decision: z.enum(['snapshot-match', 'link', 'skip', 'none']),
-      }).strict()).max(500),
+      }).strict()).max(maximumImportListItems),
     }).strict(),
     materialization: z.object({
       state: z.enum(['pending', 'applied', 'rejected']),
@@ -349,7 +351,7 @@ export const importPlanV3Schema = z.object({
       alreadyPresentCount: z.number().int().nonnegative(),
       unresolvedCount: z.number().int().nonnegative(),
       skippedCount: z.number().int().nonnegative(),
-      items: z.array(importPlanPreviewItemV3Schema).max(500),
+      items: z.array(importPlanPreviewItemV3Schema).max(maximumImportListItems),
     }).strict(),
     materialization: z.object({
       state: z.enum(['pending', 'applied', 'rejected']),

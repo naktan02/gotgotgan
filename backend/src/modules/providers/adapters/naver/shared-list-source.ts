@@ -1,88 +1,20 @@
 import { createHash } from 'node:crypto'
 
-import { z } from 'zod'
+import { maximumImportItems, maximumImportListItems } from '@place/contracts/transfers'
 
 import {
-  NaverSharedLinkTransportError,
-  naverSharedLinkResponseError,
-  normalizeNaverSharedLinkUrl,
-  resolveNaverShareId,
-  responseHeader,
-  type BoundedHttpResponse,
+  NaverSharedLinkTransportError, normalizeNaverSharedLinkUrl, resolveNaverShareId,
   type NaverSharedLinkHttpClient,
-  type NaverSharedLinkTransportFailureCode,
 } from './shared-list-http-policy.js'
+import {
+  NaverSharedListError, readSharedList,
+  type NaverSharedLinkFailureCode, type NaverSharedList, type SharedListPageOptions,
+} from './shared-list-pages.js'
 
 export {
-  PinnedNaverHttpsClient,
-  type BoundedHttpResponse,
-  type NaverSharedLinkHttpClient,
+  PinnedNaverHttpsClient, type BoundedHttpResponse, type NaverSharedLinkHttpClient,
 } from './shared-list-http-policy.js'
-
-const apiOrigin = 'https://pages.map.naver.com'
-const apiPrefix = '/save-pages/api/maps-bookmark/v3/'
-
-const identifierSchema = z.union([
-  z.string().min(1).max(512),
-  z.number().int().safe(),
-]).transform(String)
-const optionalTextSchema = (maximumLength: number) =>
-  z.string().trim().max(maximumLength).nullable().optional()
-
-const bookmarkSchema = z.object({
-  bookmarkId: identifierSchema,
-  sid: identifierSchema.nullable().optional(),
-  name: z.string().trim().min(1).max(300),
-  displayName: optionalTextSchema(300),
-  address: optionalTextSchema(500),
-  mcidName: optionalTextSchema(300),
-  px: z.number().finite().min(-180).max(180).nullable().optional(),
-  py: z.number().finite().min(-90).max(90).nullable().optional(),
-}).passthrough()
-
-const sharedBookmarkPageSchema = z.object({
-  bookmarkList: z.array(bookmarkSchema).max(500).optional(),
-  bookmarks: z.array(bookmarkSchema).max(500).optional(),
-  count: z.number().int().nonnegative().safe().optional(),
-  totalCount: z.number().int().nonnegative().safe().optional(),
-  folder: z.object({
-    name: z.string().trim().min(1).max(200),
-    shareId: identifierSchema.optional(),
-    bookmarkCount: z.number().int().nonnegative().safe().optional(),
-  }).passthrough(),
-}).passthrough().refine(
-  (value) => value.bookmarkList !== undefined || value.bookmarks !== undefined,
-  { message: 'A bookmark collection is required.' },
-)
-
-export type NaverSharedLinkFailureCode =
-  | NaverSharedLinkTransportFailureCode
-  | 'source-limit-exceeded'
-  | 'provider-parser-drift'
-
-class NaverSharedListError extends Error {
-  constructor(
-    readonly code: NaverSharedLinkFailureCode,
-    readonly retryable: boolean,
-  ) {
-    super(code)
-  }
-}
-
-export type NaverSharedList = Readonly<{
-  sourceListId: string
-  observedName: string
-  sourcePosition: number
-  items: readonly Readonly<{
-    sourceItemId: string
-    providerPlaceId: string | null
-    observedName: string
-    observedAddress: string | null
-    observedCategory: string | null
-    observedLocation: Readonly<{ latitude: number; longitude: number }> | null
-    sourcePosition: number
-  }>[]
-}>
+export type { NaverSharedList, NaverSharedLinkFailureCode } from './shared-list-pages.js'
 
 export type NaverSharedLinkResult =
   | Readonly<{
@@ -113,37 +45,13 @@ function urlDigest(value: string): string {
   return createHash('sha256').update(value).digest('hex')
 }
 
-function parsePage(response: BoundedHttpResponse) {
-  if (response.status < 200 || response.status >= 300) {
-    throw naverSharedLinkResponseError(response.status)
-  }
-  const contentType = responseHeader(response, 'content-type') ?? ''
-  if (!contentType.toLowerCase().includes('json')) {
-    throw new NaverSharedListError('provider-parser-drift', false)
-  }
-  try {
-    const decoded = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(response.body))
-    const parsed = sharedBookmarkPageSchema.safeParse(decoded)
-    if (!parsed.success) throw new NaverSharedListError('provider-parser-drift', false)
-    return parsed.data
-  } catch (error) {
-    if (error instanceof NaverSharedListError) throw error
-    throw new NaverSharedListError('provider-parser-drift', false)
-  }
-}
-
-export type NaverSharedListSourceOptions = Readonly<{
-  pageSize: number
+export type NaverSharedListSourceOptions = SharedListPageOptions & Readonly<{
   maximumRedirects: number
   maximumRedirectBytes: number
-  maximumResponseBytes: number
-  maximumPagesPerList: number
-  maximumListItems: number
   maximumItems: number
   maximumNormalizedBytes: number
   maximumLinkDurationMilliseconds: number
   maximumBatchDurationMilliseconds: number
-  timeoutMilliseconds: number
 }>
 
 const defaultOptions: NaverSharedListSourceOptions = {
@@ -151,19 +59,36 @@ const defaultOptions: NaverSharedListSourceOptions = {
   maximumRedirects: 3,
   maximumRedirectBytes: 32 * 1024,
   maximumResponseBytes: 2 * 1024 * 1024,
-  maximumPagesPerList: 10,
-  maximumListItems: 500,
-  maximumItems: 10_000,
+  maximumPagesPerList: 41, // 2,000 bookmarks in pages of 50, plus an end probe if the total is absent.
+  maximumListItems: maximumImportListItems,
+  maximumItems: maximumImportItems,
   maximumNormalizedBytes: 8 * 1024 * 1024,
   maximumLinkDurationMilliseconds: 30_000,
   maximumBatchDurationMilliseconds: 120_000,
   timeoutMilliseconds: 8_000,
 }
 
-/**
- * NAVER shared-list acquisition Adapter. It accepts only the two reviewed public URL shapes,
- * returns normalized minimum place data, and never treats link access as account ownership.
- */
+type Entry = Readonly<{ entryId: string; position: number; url: string }>
+type Identity = Pick<NaverSharedLinkResult, 'entryId' | 'position' | 'inputUrlDigest'>
+type Prepared = NaverSharedLinkResult | (Identity & { status: 'resolved'; shareId: string; remaining: number })
+
+// Two independent requests at most. Commit in input order so that the first link
+// owns its share ID and its place in the batch budget, even on a slow response.
+async function runOrdered<T, R>(
+  inputs: readonly T[], run: (input: T) => Promise<R>, commit: (result: R) => void,
+) {
+  let next = 0
+  let previous = Promise.resolve()
+  async function consume() {
+    while (next < inputs.length) {
+      const pending = run(inputs[next++]!)
+      previous = Promise.all([previous, pending]).then(([, result]) => commit(result))
+      await previous
+    }
+  }
+  await Promise.all([consume(), consume()])
+}
+
 export class NaverSharedListSource {
   readonly providerKey = 'naver' as const
   readonly method = 'shared-link' as const
@@ -176,179 +101,81 @@ export class NaverSharedListSource {
     this.options = { ...defaultOptions, ...options }
   }
 
-  async inspect(input: Readonly<{
-    entries: readonly Readonly<{ entryId: string; position: number; url: string }>[]
-    signal: AbortSignal
-  }>): Promise<readonly NaverSharedLinkResult[]> {
-    if (input.entries.length < 1 || input.entries.length > 20) {
-      throw new NaverSharedListError('source-limit-exceeded', false)
+  async inspect(input: Readonly<{ entries: readonly Entry[]; signal: AbortSignal }>): Promise<readonly NaverSharedLinkResult[]> {
+    if (input.entries.length < 1 || input.entries.length > 20) throw new NaverSharedListError('source-limit-exceeded', false)
+    const options = this.options
+    const limited = new AbortController()
+    const batch = AbortSignal.any([
+      input.signal, limited.signal, AbortSignal.timeout(options.maximumBatchDurationMilliseconds),
+    ])
+    function failure(identity: Identity, error: unknown, signal: AbortSignal): NaverSharedLinkResult {
+      const reason = limited.signal.aborted ? new NaverSharedListError('provider-rate-limited', true)
+        : error instanceof NaverSharedListError || error instanceof NaverSharedLinkTransportError ? error
+        : new NaverSharedListError(signal.aborted ? 'request-timeout' : 'provider-unavailable', true)
+      if (reason.code === 'provider-rate-limited') limited.abort()
+      return { ...identity, status: 'failed', code: reason.code, retryable: reason.retryable }
     }
+
     const seenInput = new Map<string, string>()
     const seenShares = new Map<string, string>()
-    const results: NaverSharedLinkResult[] = []
-    const appendResult = (result: NaverSharedLinkResult) => {
-      const jsonbHeadroom = Math.min(
-        512 * 1024,
-        Math.floor(this.options.maximumNormalizedBytes / 4),
-      )
-      const limit = result.status === 'succeeded'
-        ? this.options.maximumNormalizedBytes - jsonbHeadroom
-        : this.options.maximumNormalizedBytes
-      if (Buffer.byteLength(JSON.stringify([...results, result]), 'utf8') > limit) {
-        throw new NaverSharedListError('source-limit-exceeded', false)
-      }
-      results.push(result)
-    }
-    let itemCount = 0
-    let providerRateLimited = false
-    const batchSignal = AbortSignal.any([
-      input.signal,
-      AbortSignal.timeout(this.options.maximumBatchDurationMilliseconds),
-    ])
-
-    for (const entry of [...input.entries].sort((left, right) => left.position - right.position)) {
+    const prepared: Prepared[] = []
+    const sorted = [...input.entries].sort((a, b) => a.position - b.position)
+    await runOrdered(sorted, async (entry): Promise<Prepared> => {
       const trimmed = entry.url.trim()
-      const digest = urlDigest(trimmed)
-      const linkSignal = AbortSignal.any([
-        batchSignal,
-        AbortSignal.timeout(this.options.maximumLinkDurationMilliseconds),
-      ])
-      if (providerRateLimited) {
-        appendResult({
-          entryId: entry.entryId,
-          position: entry.position,
-          status: 'failed',
-          inputUrlDigest: digest,
-          code: 'provider-rate-limited',
-          retryable: true,
-        })
-        continue
-      }
+      const key = { entryId: entry.entryId, position: entry.position, inputUrlDigest: urlDigest(trimmed) }
+      const signal = AbortSignal.any([batch, AbortSignal.timeout(options.maximumLinkDurationMilliseconds)])
+      const started = performance.now()
       try {
-        linkSignal.throwIfAborted()
+        signal.throwIfAborted()
         const url = normalizeNaverSharedLinkUrl(trimmed)
-        const normalized = url.toString()
-        const duplicateInput = seenInput.get(normalized)
-        if (duplicateInput !== undefined) {
-          appendResult({
-            entryId: entry.entryId,
-            position: entry.position,
-            status: 'duplicate',
-            inputUrlDigest: digest,
-            duplicateOfEntryId: duplicateInput,
-          })
-          continue
-        }
-        seenInput.set(normalized, entry.entryId)
-        const shareId = await resolveNaverShareId(url, this.client, linkSignal, this.options)
-        const duplicateShare = seenShares.get(shareId)
-        if (duplicateShare !== undefined) {
-          appendResult({
-            entryId: entry.entryId,
-            position: entry.position,
-            status: 'duplicate',
-            inputUrlDigest: digest,
-            duplicateOfEntryId: duplicateShare,
-          })
-          continue
-        }
-        seenShares.set(shareId, entry.entryId)
-        const bookmarks: Array<z.infer<typeof bookmarkSchema>> = []
-        const seenBookmarks = new Set<string>()
-        let folderName: string | undefined
-        let start = 0
-        let pageCount = 0
-        while (true) {
-          linkSignal.throwIfAborted()
-          if (pageCount >= this.options.maximumPagesPerList) {
-            throw new NaverSharedListError('source-limit-exceeded', false)
-          }
-          pageCount += 1
-          const url = new URL(`${apiPrefix}shares/${encodeURIComponent(shareId)}/bookmarks`, apiOrigin)
-          url.search = new URLSearchParams({
-            start: String(start),
-            limit: String(this.options.pageSize),
-            sort: 'lastUseTime',
-          }).toString()
-          const page = parsePage(await this.client.get({
-            url,
-            maximumBytes: this.options.maximumResponseBytes,
-            timeoutMilliseconds: this.options.timeoutMilliseconds,
-            signal: linkSignal,
-          }))
-          folderName ??= page.folder.name
-          const pageBookmarks = page.bookmarks ?? page.bookmarkList ?? []
-          for (const bookmark of pageBookmarks) {
-            if (seenBookmarks.has(bookmark.bookmarkId)) continue
-            seenBookmarks.add(bookmark.bookmarkId)
-            bookmarks.push(bookmark)
-            if (bookmarks.length > this.options.maximumListItems) {
-              throw new NaverSharedListError('source-limit-exceeded', false)
-            }
-            if (itemCount + bookmarks.length > this.options.maximumItems) {
-              throw new NaverSharedListError('source-limit-exceeded', false)
-            }
-          }
-          start += pageBookmarks.length
-          const total = page.totalCount ?? page.count ?? page.folder.bookmarkCount
-          if (pageBookmarks.length === 0 || pageBookmarks.length < this.options.pageSize ||
-            (total !== undefined && start >= total)) break
-        }
-        if (folderName === undefined) throw new NaverSharedListError('provider-parser-drift', false)
-        appendResult({
-          entryId: entry.entryId,
-          position: entry.position,
-          status: 'succeeded',
-          inputUrlDigest: digest,
-          shareId,
-          list: {
-            sourceListId: shareId,
-            observedName: folderName,
-            sourcePosition: entry.position,
-            items: bookmarks.map((bookmark, sourcePosition) => ({
-              sourceItemId: bookmark.bookmarkId,
-              providerPlaceId: bookmark.sid ?? null,
-              observedName: bookmark.displayName || bookmark.name,
-              ...(bookmark.sid === undefined || bookmark.sid === null ? {} : {
-                providerListedFacts: {
-                  schemaVersion: 'provider-listed-facts.v1' as const,
-                  name: bookmark.name,
-                  address: bookmark.address || null,
-                  categoryLabel: bookmark.mcidName || null,
-                  location: bookmark.py === undefined || bookmark.py === null ||
-                    bookmark.px === undefined || bookmark.px === null
-                    ? null : { latitude: bookmark.py, longitude: bookmark.px },
-                },
-              }),
-              observedAddress: bookmark.address || null,
-              observedCategory: bookmark.mcidName || null,
-              observedLocation: bookmark.py === undefined || bookmark.py === null ||
-                bookmark.px === undefined || bookmark.px === null
-                ? null
-                : { latitude: bookmark.py, longitude: bookmark.px },
-              sourcePosition,
-            })),
-          },
-        })
-        itemCount += bookmarks.length
+        const duplicate = seenInput.get(url.href)
+        if (duplicate !== undefined) return { ...key, status: 'duplicate', duplicateOfEntryId: duplicate }
+        seenInput.set(url.href, entry.entryId)
+        const shareId = await resolveNaverShareId(url, this.client, signal, options)
+        signal.throwIfAborted()
+        const remaining = options.maximumLinkDurationMilliseconds - Math.ceil(performance.now() - started)
+        return { ...key, status: 'resolved', shareId, remaining }
       } catch (error) {
-        const failure = error instanceof NaverSharedListError ||
-          error instanceof NaverSharedLinkTransportError
-          ? error
-          : linkSignal.aborted
-            ? new NaverSharedListError('request-timeout', true)
-            : new NaverSharedListError('provider-unavailable', true)
-        if (failure.code === 'provider-rate-limited') providerRateLimited = true
-        appendResult({
-          entryId: entry.entryId,
-          position: entry.position,
-          status: 'failed',
-          inputUrlDigest: digest,
-          code: failure.code,
-          retryable: failure.retryable,
-        })
+        return failure(key, error, signal)
       }
-    }
+    }, result => prepared.push(result))
+
+    const results: NaverSharedLinkResult[] = []
+    let items = 0
+    let bytes = 2 // JSON array brackets
+    const limit = options.maximumNormalizedBytes
+    const headroom = Math.min(512 * 1024, Math.floor(limit / 4))
+    await runOrdered(prepared, async (entry): Promise<NaverSharedLinkResult> => {
+      if (entry.status !== 'resolved') return entry
+      const { entryId, position, inputUrlDigest, shareId, remaining } = entry
+      const key = { entryId, position, inputUrlDigest }
+      const duplicate = seenShares.get(shareId)
+      if (duplicate !== undefined) return { ...key, status: 'duplicate', duplicateOfEntryId: duplicate }
+      seenShares.set(shareId, entryId)
+      const signal = AbortSignal.any([batch, AbortSignal.timeout(Math.max(0, remaining))])
+      try {
+        if (remaining <= 0) throw new NaverSharedListError('request-timeout', true)
+        const list = await readSharedList(this.client, options, signal, shareId, position)
+        return { ...key, status: 'succeeded', shareId, list }
+      } catch (error) {
+        return failure(key, error, signal)
+      }
+    }, result => {
+      const size = (row: NaverSharedLinkResult) => Buffer.byteLength(JSON.stringify(row)) + (results.length ? 1 : 0)
+      let cost = size(result)
+      if (result.status === 'succeeded') {
+        if (items + result.list.items.length > options.maximumItems || bytes + cost > limit - headroom) {
+          const { entryId, position, inputUrlDigest } = result
+          result = { entryId, position, inputUrlDigest, status: 'failed', code: 'source-limit-exceeded', retryable: false }
+          cost = size(result)
+        } else {
+          items += result.list.items.length
+        }
+      }
+      bytes += cost
+      if (bytes > limit) throw new NaverSharedListError('source-limit-exceeded', false)
+      results.push(result)
+    })
     return results
   }
 }

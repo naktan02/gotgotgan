@@ -1,3 +1,5 @@
+import { maximumImportItems, maximumImportListItems } from '@place/contracts/transfers'
+
 import type { PoolClient } from 'pg'
 
 import type { SourceSnapshotCapture } from '../../../domain/model.js'
@@ -6,8 +8,8 @@ import { scheduleInitialProviderPlaceDetails } from '../source-snapshot-details/
 type Snapshot = Pick<SourceSnapshotCapture, 'snapshotId' | 'lists' | 'providerKey'>
 
 export function checkSnapshotSize({ lists }: Snapshot) {
-  if (lists.length > 50 || lists.some(list => list.items.length > 500) ||
-    lists.reduce((count, list) => count + list.items.length, 0) > 10_000) {
+  if (lists.length > 50 || lists.some(list => list.items.length > maximumImportListItems) ||
+    lists.reduce((count, list) => count + list.items.length, 0) > maximumImportItems) {
     throw new Error('source snapshot exceeds bounded projection limits')
   }
 }

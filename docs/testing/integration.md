@@ -22,6 +22,13 @@
 [네이버 전송 검사](../../backend/tests/integration/transfer-operations/naver-personal-import.test.mjs)는 서버의 승인 API와 실제 저장 작업자를 실행한다.
 미승인·취소·변조와 정상 저장에서 상세 확인 작업과 공용 변경은 모두 0건이어야 한다. 같은 회원의 다른 수집과 다른 회원의 같은 목록도 구분한다.
 
+| 공유 링크 검사 | 성공 조건 |
+|---|---|
+| [페이지와 병렬 처리](../../backend/src/modules/providers/tests/naver-shared-list-batch.test.ts) | 전체 230건을 100·100·30건으로 반환해도 끝까지 읽는다. ID가 다르거나 항목 수가 맞지 않으면 그 목록을 통째로 거절한다 |
+| [수집부터 개인 저장까지](../../backend/tests/integration/transfer-operations/web-import-acquisitions.test.mjs) | 외부 응답만 대체한다. 2,000건을 중단 후 다시 수집하지 않고 복구해 승인한다. 50건씩 원본 순서를 대조한다 |
+
+[작업 한도](../operations/worker-runtime.md#웹-목록-수집)와 [실계정에서 남은 확인](../integrations/saved-place-web-import-feasibility.md)은 별개다.
+
 ### 별도 수집 작업
 
 ```mermaid

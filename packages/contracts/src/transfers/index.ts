@@ -6,6 +6,8 @@ export * from './operations/index.js'
 export * from './outbound/index.js'
 export * from './outbound-execution/index.js'
 export {
+  maximumImportItems,
+  maximumImportListItems,
   sourceAcquisitionKindSchema,
   sourceSnapshotProvenanceV2Schema,
   transferCommandRejectionCodeV2Schema,

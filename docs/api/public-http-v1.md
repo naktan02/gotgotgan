@@ -29,6 +29,9 @@ sequenceDiagram
 ```
 
 권한은 서버에서 확인한다. `imports.write` 없이는 변경할 수 없다.
+공유 링크 결과의 `itemCount`, 원본과 승인 초안의 목록별 `items`는 최대 2,000건이다.
+`partial`이면 [완전히 수집한 목록](../operations/worker-runtime.md#웹-목록-수집)만 검토한다.
+
 네이버 원본 목록이 이전에 연결됐다면 초안의 `target`에 실제 대상 목록과 버전을 돌려준다.
 이번 계획에서 복원할 곳은 완료 후 [개인 조회](#개인-장소를-저장하고-다시-선택하는-순서)에 `scope: review`와 `collectionId`, `importPlanId`를 보낸다.
 `importPlanId`는 승인한 계획의 `planId`다. 복원 후보가 있어도 회원이 선택할 때까지 목록에 추가하지 않는다.

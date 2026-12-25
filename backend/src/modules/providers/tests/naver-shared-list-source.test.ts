@@ -98,7 +98,7 @@ describe('NAVER shared-list source', () => {
 
   it('normalizes blank optional place text without emitting an invalid snapshot shape', async () => {
     const source = new NaverSharedListSource(client(async () => response({
-      folder: { name: ' 목록 ' },
+      folder: { name: ' 목록 ', bookmarkCount: 1 },
       bookmarkList: [{
         bookmarkId: 'item', name: ' 원본명 ', displayName: ' ', address: ' ', mcidName: ' ',
       }],
@@ -166,7 +166,7 @@ describe('NAVER shared-list source', () => {
       signal: new AbortController().signal,
     })
 
-    expect(get).toHaveBeenCalledOnce()
+    expect(get).toHaveBeenCalledTimes(2) // The two in-flight requests only.
     expect(result).toEqual(Array.from({ length: 3 }, (_, position) =>
       expect.objectContaining({
         entryId: `entry-${position}`, status: 'failed',
@@ -226,6 +226,7 @@ describe('NAVER shared-list source', () => {
   it('does not charge a failed oversized list against a later valid link in the same batch', async () => {
     const source = new NaverSharedListSource(client(async ({ url }) => response({
       folder: { name: url.pathname.includes('too-large') ? '너무 큰 목록' : '가져올 목록' },
+      totalCount: url.pathname.includes('too-large') ? 2 : 1,
       bookmarkList: url.pathname.includes('too-large')
         ? [{ bookmarkId: '1', name: '하나' }, { bookmarkId: '2', name: '둘' }]
         : [{ bookmarkId: '3', name: '셋' }],
@@ -247,7 +248,7 @@ describe('NAVER shared-list source', () => {
 
   it('keeps normalized aggregate bytes bounded with per-link partial failure', async () => {
     const source = new NaverSharedListSource(client(async ({ url }) => response({
-      folder: { name: url.pathname.endsWith('/one') ? '첫 목록' : '둘째 목록' },
+      folder: { name: url.pathname.endsWith('/one') ? '첫 목록' : '둘째 목록', bookmarkCount: 1 },
       bookmarkList: [{
         bookmarkId: url.pathname, name: '장소', address: '가'.repeat(500),
       }],
@@ -270,6 +271,7 @@ describe('NAVER shared-list source', () => {
   it('does not charge an aggregate-byte failure against a later small link item limit', async () => {
     const source = new NaverSharedListSource(client(async ({ url }) => response({
       folder: { name: url.pathname.includes('/shares/large/') ? '큰 목록' : '작은 목록' },
+      totalCount: url.pathname.includes('/shares/large/') ? 2 : 1,
       bookmarkList: url.pathname.includes('/shares/large/')
         ? Array.from({ length: 2 }, (_, index) => ({
             bookmarkId: `large-${index}`, name: '장소', address: '가'.repeat(500),
@@ -335,7 +337,7 @@ describe('NAVER shared-list source', () => {
     })
 
     expect(result).toEqual([
-      expect.objectContaining({ status: 'failed', code: 'source-limit-exceeded' }),
+      expect.objectContaining({ status: 'failed', code: 'provider-parser-drift' }),
     ])
   })
 

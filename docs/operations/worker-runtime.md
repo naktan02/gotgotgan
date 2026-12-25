@@ -14,25 +14,60 @@ HTTP와 별개 프로세스다. [기본 배포 구성](../../deploy/compose.yml)
 
 ## 웹 목록 수집
 
-공유 링크는 전용 작업자가 읽는다. 작업 상태와 임대 번호를 저장하고 재시도를 제한한다.
-네이버 응답을 해석하고 암호화한 자료를 다시 읽을 수 있다.
+[기본 구성](../../deploy/compose.yml)에는 아래 수집 작업자와 `PLACE_IMPORT_ACQUISITION_RUNTIME_ENABLED` 주입이 없다.
+[웹 설정](../../apps/web/src/app/settings/page.tsx)과 [HTTP 서버](../../backend/src/entrypoints/http/config.ts)는 이 값이 필요하다.
+[수집 작업자](../../backend/src/entrypoints/worker/web-import-acquisition-runtime.ts)는 HTTP 서버와 같은 암호화 저장소와 키를 읽을 수 있어야 한다.
+`GET /v2/transfers/import-acquisition-capabilities`의 `available`만으로 작업자가 실행 중인지 알 수 없다.
+
+[네이버 공유 링크](../../backend/src/modules/providers/adapters/naver/shared-list-source.ts)는 묶음 안에서 최대 두 목록을 동시에 읽는다.
+같은 목록은 실제 받은 개수만큼 다음 요청의 시작점을 옮긴다. 아래는 전체가 230건인 경우다.
+
+```mermaid
+sequenceDiagram
+  participant Q as 수집 작업자
+  participant N as 네이버
+  participant D as 전송 DB
+  Q->>D: 묶음 임대
+  par 목록 A
+    Q->>N: 시작 0 · 200건 요청
+    N-->>Q: 전체 230건 중 100건
+    Q->>N: 시작 100
+    N-->>Q: 100건
+    Q->>N: 시작 200
+    N-->>Q: 30건
+  and 목록 B
+    Q->>N: 시작 0
+    N-->>Q: 전체 15건 중 15건
+  end
+  alt A의 목록 ID와 고유 항목 수 일치
+    Q->>D: 입력 순서대로 A와 B 보관 · ready
+  else A의 중간 누락 또는 다른 목록 응답
+    Q->>D: A 전체 실패 · B만 보관 · partial
+  end
+```
+
+[페이지 검사](../../backend/src/modules/providers/adapters/naver/shared-list-pages.ts)는 전체 수를 모르면 빈 페이지까지 읽는다.
+목록 ID가 응답에 있으면 요청과 대조한다. 페이지 간 중복 ID, 총수 변경, 예상보다 이른 종료는 `provider-parser-drift`로 처리한다.
+전부 실패하면 `failed`이고 승인할 원본을 만들지 않는다. `ready`는 승인 전 상태다.
 
 계정 전체를 읽는 격리 브라우저는 `integration-gated`다.
-기본 설정 `PLACE_IMPORT_ACQUISITION_REMOTE_BROWSER_ENABLED=false`에서는 작업이나 출처를 만들지 않고 `capability-disabled`와 HTTP 503을 반환한다.
+[v2 접수](../../backend/src/modules/transfers/transport/http/register-import-acquisition-http.ts)는 원격 브라우저에 HTTP 422와 `capability-unavailable`을 반환한다. v1 경로가 등록된 경우 기본 설정 `PLACE_IMPORT_ACQUISITION_REMOTE_BROWSER_ENABLED=false`에서는 원격 요청에 HTTP 503을 반환한다.
 
 ```powershell
 node backend/dist/entrypoints/worker/main.js --run-web-import-acquisitions
 node backend/dist/entrypoints/worker/main.js --process-web-import-acquisitions
 ```
 
-| 제약 | 기존 기준 |
+| 제약 | 적용 기준 |
 |---|---|
 | 입력 | 한 묶음에 링크 20개까지 받는다. 원문은 AES-GCM으로 암호화해 비공개 공유 볼륨에 최대 15분 보관한다 |
 | 원문 보호 | DB·로그·응답에 링크 원문을 남기지 않는다. 백업에서 볼륨을 제외하고 키를 따로 관리한다 |
-| 정규화 결과 | 목록당 500개, 묶음당 10,000개, 간결한 JSON 형식 7.5 MiB와 DB JSONB 16 MiB 이내 |
+| 수량 | [목록당 2,000개](../../backend/migrations/000068_expand_web_import_list_capacity.ts), 묶음당 10,000개까지다. 초과하는 목록은 일부만 남기지 않고 `source-limit-exceeded`로 처리한다 |
+| 크기와 순서 | 성공 결과는 간결한 JSON 형식 7.5 MiB 안에서 입력 순서대로 수용한다. 실패 내역 포함 전체는 8 MiB, DB JSONB는 16 MiB 이내다 |
+| 페이지 | 목록당 41회, 요청당 8초, 링크당 30초까지 허용한다. 먼저 닿은 한도에서 중단한다 |
 | 임대 | 네이버 묶음 처리 기한은 120초, 임대는 최소 150초다. 만료된 작업은 재획득한다 |
 | 동시 처리 | 회원당 실행 한 묶음, 대기 두 묶음이다. 시간당 한도와 여러 복제본의 공통 제한은 후속 과제다 |
-| 호출 제한 | 첫 HTTP 429 이후 같은 묶음의 남은 항목은 호출하지 않고 재시도 가능한 실패로 남긴다 |
+| 호출 제한 | HTTP 429를 받으면 진행 중인 같은 묶음의 요청을 취소하고 새 요청을 중단한다. 이미 출발한 요청은 최대 2개다 |
 | 복구 | 완료·취소·만료 시 원문을 지운다. 삭제 도중 끊기면 DB 참조를 따라 다음 실행에서 정리한다 |
 | 재시도 | 임대로 보호한 중간 결과와 스냅샷이 확정됐으면 원문을 다시 읽지 않는다 |
 

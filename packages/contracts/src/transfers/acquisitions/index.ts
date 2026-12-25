@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 import { providerKeySchema } from '../../providers/index.js'
 import { uuidSchema } from '../../primitives.js'
-import { revisionSchema } from '../contract-primitives.js'
+import { maximumImportListItems, revisionSchema } from '../contract-primitives.js'
 
 export const oneShotImportMethodV1Schema = z.enum(['shared-links', 'remote-browser'])
 
@@ -40,7 +40,7 @@ export const importAcquisitionItemV1Schema = z.object({
   state: importAcquisitionItemStateV1Schema,
   sourceListId: z.string().min(1).max(512).optional(),
   name: z.string().min(1).max(200).optional(),
-  itemCount: z.number().int().nonnegative().max(500).optional(),
+  itemCount: z.number().int().nonnegative().max(maximumImportListItems).optional(),
   duplicateOfEntryId: uuidSchema.optional(),
   failure: z.object({
     code: safeFailureCodeSchema,

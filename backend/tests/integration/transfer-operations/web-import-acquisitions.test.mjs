@@ -4,6 +4,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { importAcquisitionV1Schema, importPlanV4Schema, sourceSnapshotDetailV3Schema } from '@place/contracts/transfers'
+import { NaverSharedListSource } from '../../../dist/modules/providers/index.js'
 
 import { runTransferOnce } from './run-transfer-once.mjs'
 import { startPreparedPlaceDatabase } from '../support/prepared-place-database.mjs'
@@ -72,6 +74,8 @@ async function assertProviderMigrationRollback(database) {
   }
 }
 
+const listSize = 2000
+
 async function verifyApprovedSharedList(database, snapshot) {
   const { PostgresProviderTransfers } = await import('../../../dist/modules/transfers/index.js')
   const { PostgresCollectionTransferReader, PostgresPersonalPlaces } = await import('../../../dist/modules/library/index.js')
@@ -80,12 +84,15 @@ async function verifyApprovedSharedList(database, snapshot) {
   const personal = new PostgresPersonalPlaces(database.pool)
   const collectionId = randomUUID()
   const planId = randomUUID()
+  const captured = sourceSnapshotDetailV3Schema.parse(await transfers.getSnapshotV3(memberId, snapshot.snapshotId))
+  assert.equal(captured.lists[0].items.length, listSize)
   const draft = await transfers.applyImportPlanCommandV4(memberId, {
     schemaVersion: 'import-plan-command.v4', kind: 'create', commandId: randomUUID(), planId,
     snapshotId: snapshot.snapshotId, expectedSnapshotVersion: snapshot.snapshotVersion,
     mappings: [{ sourceListId: 'shared-list-1', target: { kind: 'new', collectionId, name: '선택 목록' } }],
   })
   assert.equal(draft.status, 'applied')
+  assert.equal(importPlanV4Schema.parse(draft.value).mappings[0].preview.items.length, listSize)
   assert.equal(await personal.list({ memberId, collectionId }), undefined)
   const approved = await transfers.applyImportPlanCommandV4(memberId, {
     schemaVersion: 'import-plan-command.v4', kind: 'approve', commandId: randomUUID(),
@@ -93,8 +100,15 @@ async function verifyApprovedSharedList(database, snapshot) {
   })
   assert.equal(approved.status, 'applied')
   assert.equal(await runTransferOnce(database.runtimeUrl), 'completed')
-  const page = await personal.list({ memberId, collectionId })
-  assert.deepEqual(page.items.map(p => [p.name, p.canonicalPlaceId]), [['곳곳카페', null]])
+  let cursor
+  const names = []
+  do {
+    const page = await personal.list({ memberId, collectionId, limit: 50, cursor })
+    assert.ok(page.items.every(item => item.canonicalPlaceId === null))
+    names.push(...page.items.map(item => item.name))
+    cursor = page.nextCursor
+  } while (cursor)
+  assert.deepEqual(names, Array.from({ length: listSize }, (_, index) => '곳곳카페 ' + index))
   assert.equal(await personal.list({ memberId: otherMemberId, collectionId }), undefined)
   assert.deepEqual((await collections.read({ memberId, collectionId })).items, [])
   const { rows } = await database.pool.query(`SELECT
@@ -140,46 +154,25 @@ test('durable web imports preserve replay, owner, lease, artifact, and source bo
       now: () => now,
     })
     let inspectionCount = 0
-    const sharedLinks = {
-      providerKey: 'naver',
-      async inspect({ entries }) {
-        inspectionCount += 1
-        return [{
-          entryId: entries[0].entryId,
-          position: entries[0].position,
-          status: 'succeeded',
-          inputUrlDigest: digest(entries[0].url.trim()),
-          shareId: 'shared-list-1',
-          list: {
-            sourceListId: 'shared-list-1',
-            observedName: inspectionCount === 1 ? '서울 카페' : '변경된 서울 카페',
-            sourcePosition: 0,
-            items: [{
-              sourceItemId: 'bookmark-1',
-              providerPlaceId: 'naver-place-1',
-              observedName: '곳곳카페',
-              observedAddress: '서울 종로구',
-              observedCategory: '카페',
-              observedLocation: { latitude: 37.57, longitude: 126.98 },
-              sourcePosition: 0,
-            }],
-          },
-        }, {
-          entryId: entries[1].entryId,
-          position: entries[1].position,
-          status: 'failed',
-          inputUrlDigest: digest(entries[1].url.trim()),
-          code: 'share-not-readable',
-          retryable: false,
-        }, {
-          entryId: entries[2].entryId,
-          position: entries[2].position,
-          status: 'duplicate',
-          inputUrlDigest: digest(entries[2].url.trim()),
-          duplicateOfEntryId: entries[0].entryId,
-        }]
+    const sharedLinks = new NaverSharedListSource({
+      async get({ url }) {
+        if (url.hostname === 'naver.me') {
+          if (url.pathname === '/TestLink2') return { status: 403, headers: {}, body: new Uint8Array() }
+          inspectionCount++
+          return { status: 307, headers: { location: 'https://map.naver.com/p/favorite/sharedPlace/folder/shared-list-1' },
+            body: new Uint8Array() }
+        }
+        const start = Number(url.searchParams.get('start'))
+        return { status: 200, headers: { 'content-type': 'application/json' }, body: Buffer.from(JSON.stringify({
+          folder: { shareId: 'shared-list-1', name: inspectionCount === 1 ? '서울 카페' : '변경된 서울 카페' },
+          totalCount: listSize,
+          bookmarkList: Array.from({ length: Math.min(100, listSize - start) }, (_, i) => ({
+            bookmarkId: 'bookmark-' + (start + i), sid: 'naver-place-' + (start + i),
+            name: '곳곳카페 ' + (start + i), address: '서울 종로구', mcidName: '카페', py: 37.57, px: 126.98,
+          })),
+        })) }
       },
-    }
+    })
     const acquisitions = new WebImportAcquisitions({
       store: durableStore,
       artifacts,
@@ -320,7 +313,17 @@ test('durable web imports preserve replay, owner, lease, artifact, and source bo
       'ready', 'unavailable', 'duplicate',
     ])
     assert.equal(completed.snapshot.snapshotId, sharedCommand.snapshotId)
+    assert.equal(importAcquisitionV1Schema.parse(completed).items[0].itemCount, listSize)
     await verifyApprovedSharedList(database, completed.snapshot)
+    const capacity = await import('../../../migrations/000068_expand_web_import_list_capacity.ts')
+    const rollback = []
+    capacity.down({ sql: statement => rollback.push(statement) })
+    const admin = database.administratorClient
+    await admin.query('BEGIN')
+    try {
+      await assert.rejects(admin.query(rollback.join('\n')), { code: '23514' })
+    } finally { await admin.query('ROLLBACK') }
+    assert.equal((await acquisitions.get(memberId, sharedCommand.acquisitionId)).items[0].itemCount, listSize)
     assert.equal(await acquisitions.get(otherMemberId, sharedCommand.acquisitionId), undefined)
 
     const replayed = await productAcquisitions.start(memberId, { ...sharedCommand, schemaVersion: 'start-import-acquisition.v2' })

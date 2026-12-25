@@ -2,6 +2,9 @@ import { z } from 'zod'
 
 export const revisionSchema = z.string().min(1).max(512)
 export const cursorSchema = z.string().min(1).max(2_048)
+export const maximumImportListItems = 2_000
+export const maximumImportItems = 10_000
+
 export const labelSchema = z.string().trim().min(1).max(120)
 export const sha256Schema = z.string().regex(/^[a-f0-9]{64}$/)
 export const accountFingerprintSchema = sha256Schema

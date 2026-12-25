@@ -1,3 +1,5 @@
+import { maximumImportItems, maximumImportListItems } from '@place/contracts/transfers'
+
 import type { SharedLinkInspectionResult } from '../../../domain/acquisitions.js'
 import type {
   WebImportAcquisitionClaim,
@@ -415,11 +417,11 @@ export class WebImportAcquisitionQueue {
         throw new Error('web import acquisition result binding is invalid')
       }
       if (result.status === 'succeeded') {
-        if (result.list.items.length > 500) throw new Error('web import list exceeds limit')
+        if (result.list.items.length > maximumImportListItems) throw new Error('web import list exceeds limit')
         itemCount += result.list.items.length
       }
     }
-    if (itemCount > 10_000) throw new Error('web import acquisition exceeds item limit')
+    if (itemCount > maximumImportItems) throw new Error('web import acquisition exceeds item limit')
   }
 
   private assertSnapshot(

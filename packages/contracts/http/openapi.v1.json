@@ -32479,7 +32479,7 @@
                         "itemCount": {
                           "type": "integer",
                           "minimum": 0,
-                          "maximum": 500
+                          "maximum": 2000
                         },
                         "duplicateOfEntryId": {
                           "type": "string",
@@ -32958,7 +32958,7 @@
                 "itemCount": {
                   "type": "integer",
                   "minimum": 0,
-                  "maximum": 500
+                  "maximum": 2000
                 },
                 "duplicateOfEntryId": {
                   "type": "string",
@@ -33266,7 +33266,7 @@
                         "itemCount": {
                           "type": "integer",
                           "minimum": 0,
-                          "maximum": 500
+                          "maximum": 2000
                         },
                         "duplicateOfEntryId": {
                           "type": "string",
@@ -33661,7 +33661,7 @@
                   "maximum": 9007199254740991
                 },
                 "items": {
-                  "maxItems": 500,
+                  "maxItems": 2000,
                   "type": "array",
                   "items": {
                     "type": "object",
@@ -34156,7 +34156,7 @@
                   "maximum": 9007199254740991
                 },
                 "items": {
-                  "maxItems": 500,
+                  "maxItems": 2000,
                   "type": "array",
                   "items": {
                     "type": "object",
@@ -34782,7 +34782,7 @@
                               "maximum": 9007199254740991
                             },
                             "items": {
-                              "maxItems": 500,
+                              "maxItems": 2000,
                               "type": "array",
                               "items": {
                                 "type": "object",
@@ -35207,7 +35207,7 @@
                       "maximum": 9007199254740991
                     },
                     "items": {
-                      "maxItems": 500,
+                      "maxItems": 2000,
                       "type": "array",
                       "items": {
                         "type": "object",
@@ -35874,7 +35874,7 @@
                               "maximum": 9007199254740991
                             },
                             "items": {
-                              "maxItems": 500,
+                              "maxItems": 2000,
                               "type": "array",
                               "items": {
                                 "type": "object",
@@ -36316,7 +36316,7 @@
                       "maximum": 9007199254740991
                     },
                     "items": {
-                      "maxItems": 500,
+                      "maxItems": 2000,
                       "type": "array",
                       "items": {
                         "type": "object",
@@ -36991,7 +36991,7 @@
                               "maximum": 9007199254740991
                             },
                             "items": {
-                              "maxItems": 500,
+                              "maxItems": 2000,
                               "type": "array",
                               "items": {
                                 "type": "object",
@@ -37502,7 +37502,7 @@
                       "maximum": 9007199254740991
                     },
                     "items": {
-                      "maxItems": 500,
+                      "maxItems": 2000,
                       "type": "array",
                       "items": {
                         "type": "object",
