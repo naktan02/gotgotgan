@@ -156,7 +156,7 @@ CREATE INDEX job_history ON ingestion.provider_place_detail_jobs
 [일회용 DB 검사](../../backend/tests/integration/transfer-operations/naver-personal-import.test.mjs)에서 공유 목록 하나를 저장하고 승인 초안을 만들었다.
 회원과 수집 출처를 준비한 뒤부터 각 호출이 반환될 때까지 실행한 SQL 수를 셌다.
 
-| 처리 | 변경 전 1건 | 변경 전 500건 | 변경 후 1건 | 변경 후 500건 |
+| 처리 | 변경 전 1건 | 변경 전 500건 | 변경 후 1건 | 변경 후 2,000건 |
 |---|---:|---:|---:|---:|
 | 원본 보관과 재조회 | 10 | 509 | 10 | 10 |
 | 초안 생성과 미리보기 | 17 | 516 | 16 | 16 |
@@ -164,7 +164,7 @@ CREATE INDEX job_history ON ingestion.provider_place_detail_jobs
 [목록과 항목](../../backend/src/modules/transfers/adapters/persistence/provider-transfers/snapshot-rows.ts)을 각각 한 번에 넣고 [승인 초안](../../backend/src/modules/transfers/adapters/persistence/provider-transfers/import-plan-drafts.ts)은 목록별로 한꺼번에 기록한다.
 네이버 초안은 공용 상세 조회를 생략한다. 목록 수에 따라 호출 수가 달라진다.
 
-승인 후 실제 작업자를 실행하고 50건씩 읽어 500건의 원본 순서를 대조했다.
+승인 후 실제 작업자를 실행하고 50건씩 읽어 2,000건의 원본 순서를 대조했다.
 표에는 승인·저장 작업자·외부 통신 비용이 포함되지 않는다. 응답 시간은 별도 측정이 필요하다.
 
 ### 두 회원이 같은 출처의 장소를 동시에 저장한 결과

@@ -375,6 +375,18 @@ test('Takeout CSV and GeoJSON reach only the private library after approval', as
   assert.ok(lists.every(list => list.items.every(i => !i.note && !i.canonicalPlaceId)))
   assert.equal((await pool.query('SELECT count(*)::int n FROM library.personal_places WHERE canonical_place_id IS NULL')).rows[0].n, 2)
   await assertPrivate(pool)
+  // A new Takeout file without note/comment columns is still an explicit removal proposal.
+  const withoutColumns = { ...batch, commandId: randomUUID(), lists: [
+    { ...csv, bookmarks: [{ name: csv.bookmarks[0].name, mapsUrl: csv.bookmarks[0].mapsUrl }] },
+  ] }
+  const { snapshots: [newSnapshot] } = await post(path, withoutColumns, 201)
+  const reimport = await command({ kind: 'create', planId: randomUUID(), snapshotId: newSnapshot.snapshotId,
+    expectedSnapshotVersion: newSnapshot.snapshotVersion, mappings: [
+      { sourceListId: 'csv', target: { kind: 'new', collectionId: randomUUID(), name: '면' } },
+    ] })
+  assert.deepEqual(reimport.review.changes.map(c => [c.field, c.after]), [['note', null], ['comment', null]])
+  await approve(reimport, 422)
+  assert.equal(await run(), 'idle')
   const index = lists.findIndex(l => l.items.length === 2)
   const collectionId = plan.mappings[index].target.collectionId
   const request = { schemaVersion: 'google-export.v1', collectionId, expectedVersion: lists[index].version, includeNames: true }
@@ -402,4 +414,68 @@ test('Takeout CSV and GeoJSON reach only the private library after approval', as
   const updated = await places.list({ memberId, collectionId })
   const after = await post(exportPath, { ...request, expectedVersion: updated.version }, 200)
   assert.equal(after.total, 1)
+})
+
+test('re-import compares each field including omitted text and requires a complete, current choice', async t => {
+  const fixture = await startReadyTransferOperationsFixture('gotgotgan-change-review')
+  const { app, post, places, command, approve, run, query } = setup(fixture)
+  t.after(async () => { await app.close(); await fixture.close() })
+  const original = { bookmarkId: 'place', providerPlaceId: '42', name: '가게', note: '이전', comment: '한정' }
+  const collectionId = randomUUID()
+  async function stage(item, id = 'list') {
+    const batch = { schemaVersion: 'personal-import.v1', commandId: randomUUID(), providerKey: 'naver',
+      lists: [{ listId: id, name: '저장', bookmarks: [item] }] }
+    const { snapshots: [snapshot] } = await post('/v1/transfers/personal-imports', batch, 201)
+    return command({ kind: 'create', planId: randomUUID(), snapshotId: snapshot.snapshotId,
+      expectedSnapshotVersion: snapshot.snapshotVersion,
+      mappings: [{ sourceListId: id, target: { kind: 'new', collectionId: id === 'list' ? collectionId : randomUUID(), name: '저장' } }],
+    })
+  }
+  const current = async () => (await places.list({ memberId, collectionId })).items[0]
+  const saved = async plan => { await approve(plan); assert.equal(await run(), 'completed') }
+  const initial = await stage(original)
+  assert.equal(initial.review, undefined)
+  await saved(initial)
+  assert.equal((await stage(original)).review, undefined)
+  const next = { bookmarkId: 'place', providerPlaceId: '42', name: '새 가게', note: '변경' }
+  const preview = await stage(next)
+  assert.deepEqual(preview.review?.changes.map(c => [c.field, c.before, c.after]),
+    [['name', '가게', '새 가게'], ['note', '이전', '변경'], ['comment', '한정', null]])
+  const pick = (plan, choices, version = plan.review.version, status = 201, actor) =>
+    command({ kind: 'approve', planId: plan.planId, expectedPlanRevision: plan.planRevision,
+      review: { version, choices } }, status, actor)
+  await approve(preview, 422)
+  await pick(preview, ['overwrite'], undefined, 422)
+  const decisions = ['overwrite', 'ignore', 'overwrite']
+  await pick(preview, decisions, '0'.repeat(64), 409)
+  await pick(preview, decisions, undefined, 404, 'b')
+  assert.equal(await run(), 'idle')
+  assert.equal((await current()).name, '가게')
+  await pick(preview, decisions)
+  assert.equal(await run(), 'completed')
+  assert.equal((await current()).name, '새 가게')
+  assert.deepEqual((await current()).importedNotes, [{ provider: 'naver', kind: 'note', text: '이전' }])
+  assert.equal((await query({ scope: 'history', query: '한정' })).items.length, 0)
+  const addBack = await stage({ ...original, name: '새 가게' })
+  assert.deepEqual(addBack.review.changes.map(c => [c.field, c.before, c.after]), [['comment', null, '한정']])
+  await pick(addBack, ['ignore'])
+  assert.equal(await run(), 'completed')
+  const repeat = await stage(next)
+  assert.deepEqual(repeat.review.changes.map(c => c.field), ['note'])
+  await pick(repeat, ['overwrite'])
+  assert.equal(await run(), 'completed')
+  assert.equal((await current()).importedNotes[0].text, '변경')
+  assert.equal((await stage(next)).review, undefined)
+  await pick(addBack, ['overwrite'], undefined, 409)
+  const other = await stage(next, 'other')
+  await saved(other)
+  const absent = await stage({ ...next, note: undefined })
+  await pick(absent, ['overwrite'])
+  assert.equal(await run(), 'completed')
+  assert.equal((await current()).importedNotes[0].text, '변경', 'the second list still supplies the same note')
+  const only = await stage({ ...next, note: undefined }, 'other')
+  await pick(only, ['overwrite'])
+  assert.equal(await run(), 'completed')
+  assert.equal((await current()).importedNotes, undefined)
+  await assertPrivate(fixture.database.pool)
 })

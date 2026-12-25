@@ -1,3 +1,4 @@
+import { personalReview } from './personal-review.js'
 import type { OneShotMethod, OneShotBasis } from '../../../domain/model.js'
 import type { PoolClient } from 'pg'
 
@@ -165,9 +166,12 @@ export class ImportPlanProjection {
        ORDER BY list.source_position, list.source_list_id`,
       [planId, plan.snapshot_id],
     )
+    const reviewable = contractMajor === 4 && plan.state === 'draft' &&
+      mappings.rows.some(mapping => mapping.target_kind === 'existing')
     const { rows: items } = await client.query<{
       source_list_id: string
       source_item_id: string
+      private_notes: Record<string, string> | null
       provider_place_id: string | null
       observed_name: string
       observed_address: string | null
@@ -178,6 +182,7 @@ export class ImportPlanProjection {
     }>(
       `SELECT planned.source_list_id, planned.source_item_id, snapshot_item.provider_place_id,
               snapshot_item.observed_name, snapshot_item.observed_address,
+              ${reviewable ? 'snapshot_item.private_notes' : 'NULL::jsonb'} AS private_notes,
               planned.resolved_place_id, planned.preview_status, planned.decision_kind,
               detail_status.status AS provider_detail_status
        FROM transfers.import_plan_items AS planned
@@ -274,11 +279,9 @@ export class ImportPlanProjection {
       updatedAt: plan.updated_at.toISOString(),
     }
     if (contractMajor === 4) {
-      return {
-        schemaVersion: 'import-plan.v4',
-        ...value,
-        source: projectImportSource(plan),
-      }
+      const result: ImportPlanV4 = { schemaVersion: 'import-plan.v4', ...value, source: projectImportSource(plan) }
+      const review = await personalReview(client, this.context, memberId, result, items)
+      return review ? { ...result, review } : result
     }
     if (plan.connection_id === null) throw new Error('connected import plan lost its connection')
     if (contractMajor === 3) {

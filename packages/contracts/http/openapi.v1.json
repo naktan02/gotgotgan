@@ -37372,6 +37372,32 @@
                 "format": "uuid",
                 "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
               },
+              "review": {
+                "type": "object",
+                "properties": {
+                  "version": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
+                  },
+                  "choices": {
+                    "minItems": 1,
+                    "maxItems": 30000,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "overwrite",
+                        "ignore"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "version",
+                  "choices"
+                ],
+                "additionalProperties": false
+              },
               "kind": {
                 "type": "string",
                 "const": "approve"
@@ -37857,6 +37883,76 @@
                         "additionalProperties": false
                       }
                     ]
+                  },
+                  "review": {
+                    "type": "object",
+                    "properties": {
+                      "version": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "changes": {
+                        "minItems": 1,
+                        "maxItems": 30000,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "sourceListId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 512
+                            },
+                            "sourceItemId": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 512
+                            },
+                            "field": {
+                              "type": "string",
+                              "enum": [
+                                "name",
+                                "note",
+                                "comment"
+                              ]
+                            },
+                            "before": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "after": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "sourceListId",
+                            "sourceItemId",
+                            "field",
+                            "before",
+                            "after"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "version",
+                      "changes"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "required": [
@@ -38370,6 +38466,76 @@
                 "additionalProperties": false
               }
             ]
+          },
+          "review": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "changes": {
+                "minItems": 1,
+                "maxItems": 30000,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "sourceListId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "sourceItemId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "field": {
+                      "type": "string",
+                      "enum": [
+                        "name",
+                        "note",
+                        "comment"
+                      ]
+                    },
+                    "before": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "after": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "sourceListId",
+                    "sourceItemId",
+                    "field",
+                    "before",
+                    "after"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "version",
+              "changes"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [

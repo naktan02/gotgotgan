@@ -10,5 +10,11 @@ export type PersonalImport = Readonly<{
   target: { kind: 'new'; collectionId: string; name: string } |
     { kind: 'existing'; collectionId: string; expectedVersion: string }
   expectedBindingVersion?: string
-  items: readonly { sourceItemId: string; providerPlaceId: string; name: string; privateNotes?: Record<string, string> | null }[]
+  items: readonly {
+    sourceItemId: string; providerPlaceId: string; name: string
+    privateNotes?: Record<string, string> | null
+    choices?: Partial<Record<'name' | 'note' | 'comment', {
+      before: string | null; choice: 'ignore' | 'overwrite'
+    }>> | null
+  }[]
 }>

@@ -181,7 +181,9 @@ export type ImportPlanV3 = ImportPlan<
   }>
 >
 export type ImportPlanCommandRequestV4 =
-  | ImportPlanCommandRequest<'import-plan-command.v4'>
+  | (ImportPlanCommandRequest<'import-plan-command.v4'> & {
+      review?: { version: string; choices: readonly ('overwrite' | 'ignore')[] } | undefined
+    })
   | Readonly<{
       schemaVersion: 'import-plan-command.v4'; commandId: string
       kind: 'refresh-evidence'; planId: string; expectedPlanRevision: string
@@ -189,6 +191,11 @@ export type ImportPlanCommandRequestV4 =
 export type ImportPlanV4 = Omit<ImportPlanV3, 'schemaVersion' | 'connectionId'> & Readonly<{
   schemaVersion: 'import-plan.v4'
   source: ImportSourceV1
+  review?: {
+    version: string
+    changes: { sourceListId: string; sourceItemId: string; field: 'name' | 'note' | 'comment'
+      before: string | null; after: string | null }[]
+  }
 }>
 
 export type OutboundTarget =

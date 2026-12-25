@@ -10,7 +10,8 @@ erDiagram
     COLLECTION ||--o{ COLLECTION_ITEM : "순서 또는 제외"
     COLLECTION_ITEM ||--o{ PERSONAL_IMPORT_ITEM : "승인한 원본 항목"
     PERSONAL_PLACE ||--o{ COLLECTION_ITEM : "여러 목록에 포함"
-    PERSONAL_PLACE ||--o{ PERSONAL_IMPORT_NOTE : "가져온 메모와 댓글"
+    PERSONAL_PLACE ||--o{ PERSONAL_IMPORT_NOTE : "가져온 글"
+    PERSONAL_IMPORT_NOTE ||--o{ PERSONAL_IMPORT_NOTE_REF : "원본별 연결"
     PERSONAL_PLACE ||--o{ PERSONAL_PLACE_SOURCE : "출처별 ID"
     PERSONAL_PLACE o|--o{ VISIT : "개인 방문"
     CANONICAL_PLACE o|--o{ VISIT : "공용 ID로 방문"
@@ -22,7 +23,8 @@ erDiagram
 | 자료 | 저장 규칙 |
 |---|---|
 | `personal_places` | 회원과 개인 ID가 한 곳을 가리킨다. 새 장소에는 이름이 필요하며 메모는 선택이다. 좌표와 공용 ID가 없어도 된다 |
-| [가져온 메모와 댓글](../../backend/migrations/000070_private_import_notes.ts) | 원문을 종류별로 4천 자까지 받는다. 회원·장소·출처·종류·내용이 같으면 한 번만 보관한다. 내용이 달라지면 별도 기록으로 남기고 직접 쓴 메모는 덮어쓰지 않는다 |
+| [가져온 메모와 댓글](../../backend/migrations/000070_private_import_notes.ts) | 원문을 종류별로 4천 자까지 받는다. 회원·장소·출처·종류·내용이 같으면 한 번만 보관한다. 직접 쓴 메모는 별도로 유지한다 |
+| [메모와 원본의 연결](../../backend/migrations/000071_personal_import_review.ts) | 원본 목록과 북마크별로 어떤 글을 가져왔는지 구분한다. [변경 선택](../domain/personal-library.md#다시-가져온-내용이-다르면)을 반영한 뒤 다른 원본에서도 쓰지 않는 이전 글만 개인 조회에서 제거한다 |
 | `personal_place_sources` | 회원·출처·외부 장소 ID를 고유하게 둔다. 같은 이름만으로 합치지 않는다. 목록이나 실행 ID를 장소 키로 쓰지 않는다 |
 | `collection_items` | 목록과 개인 ID가 기본 키다. 두 복합 외래 키로 소유자를 맞춘다. 제외 시 `position`을 비우고 `excluded_at`을 기록한다 |
 | [`personal_import_items`](../../backend/migrations/000067_personal_imports.ts) | 계획·원본 목록·원본 항목을 개인 소속에 연결한다. 그때 제외 상태였는지 기록한다. 원본 버전과 순서는 전송 모듈에서 보존한다 |

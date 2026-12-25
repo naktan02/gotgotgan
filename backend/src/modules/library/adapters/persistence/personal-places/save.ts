@@ -6,6 +6,13 @@ import {
 } from '../../../application/personal-places/commands.js'
 import type { WriteContext } from '../../../domain/collection-first.js'
 
+export async function lockPersonalSources(client: PoolClient, memberId: string) {
+  await client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended('library.personal-source:' || $1::uuid::text, 0))",
+    [memberId],
+  )
+}
+
 export async function savePlaces(
   client: PoolClient,
   context: WriteContext,
@@ -19,10 +26,7 @@ export async function savePlaces(
   // A source ID is shared across this member's lists. Resolve it after acquiring the lock
   // so a concurrent insertion into another list is visible to this statement.
   if (rows.some((item) => item.provider !== undefined)) {
-    await client.query(
-      "SELECT pg_advisory_xact_lock(hashtextextended('library.personal-source:' || $1::uuid::text, 0))",
-      [context.memberId],
-    )
+    await lockPersonalSources(client, context.memberId)
   }
   const result = await client.query<{ id: string; added: boolean; review: boolean }>(
     `WITH resolved AS MATERIALIZED (

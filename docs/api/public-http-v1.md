@@ -10,14 +10,17 @@
 
 ```mermaid
 sequenceDiagram
-  participant B as 웹 서버
+  participant B as 요청 도구
   participant T as 전송 API
   participant D as PostgreSQL
   B->>T: POST /v4/transfers/import-plan-commands · create
   T->>D: 원본 버전과 선택한 목록 대조
   D-->>T: 계획과 개정 번호
-  T-->>B: 미리보기
-  B->>T: 같은 경로 · approve와 expectedPlanRevision
+  T-->>B: 미리보기와 변경 내역
+  opt 바뀐 내용이 있음
+    B->>B: 변경별 덮어쓰기 또는 무시 선택 필요
+  end
+  B->>T: approve · 계획 버전과 변경 선택
   alt 승인 가능
     T->>D: 승인한 근거와 작업 기록
     T-->>B: accepted와 계획 상태
@@ -33,6 +36,17 @@ sequenceDiagram
 `partial`이면 [완전히 수집한 목록](../operations/worker-runtime.md#웹-목록-수집)만 검토한다.
 
 네이버 원본 목록이 이전에 연결됐다면 초안의 `target`에 실제 대상 목록과 버전을 돌려준다.
+[변경 비교](../../backend/src/modules/transfers/adapters/persistence/provider-transfers/personal-review.ts)가 필요한 초안에는 `review.version`과 순서가 고정된 `review.changes`가 있다.
+각 항목의 `before`와 `after`는 장소명·메모·댓글 중 한 값이다. `null`은 값 없음이다.
+
+| 승인 요청 | 처리 |
+|---|---|
+| 변경이 있음 | `approve`에 `review.version`과 같은 순서의 `review.choices`를 보낸다. 각 선택은 `overwrite` 또는 `ignore`다 |
+| 선택 생략·개수 불일치 | 422로 거절한다. 변경된 값은 클라이언트가 쓸 수 없다 |
+| 계획 또는 비교 버전 불일치 | 409로 거절한다. 초안을 다시 읽고 선택해야 한다 |
+
+[회원 PC 명령](../../apps/member-connector/README.md#다시-가져올-때-변경-선택)은 변경 선택을 지원한다. 웹 화면은 아직 연결하지 않았다.
+
 이번 계획에서 복원할 곳은 완료 후 [개인 조회](#개인-장소를-저장하고-다시-선택하는-순서)에 `scope: review`와 `collectionId`, `importPlanId`를 보낸다.
 `importPlanId`는 승인한 계획의 `planId`다. 복원 후보가 있어도 회원이 선택할 때까지 목록에 추가하지 않는다.
 

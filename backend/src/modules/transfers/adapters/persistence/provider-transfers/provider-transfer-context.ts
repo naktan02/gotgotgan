@@ -39,9 +39,16 @@ export type ConnectionRow = Readonly<{
   updated_at: Date
 }>
 
+type ImportCollections = CollectionTransferReader & {
+  readImportedContent?: (client: Pick<PoolClient, 'query'>, input: {
+    memberId: string; providerKey: string; importSourceId: string; method: string | null
+    items: { list: string; bookmark: string; external: string; collection: string }[]
+  }) => Promise<{ list: string; bookmark: string; name: string | null; note: string | null; comment: string | null }[]>
+}
+
 export type ProviderTransferOptions = Readonly<{
   pool: Pool
-  collections: CollectionTransferReader
+  collections: ImportCollections
   enabledConnectionAuthMethods?: Readonly<Partial<
     Record<ProviderKey, readonly ProviderConnectionV2['authMethod'][]>
   >>
@@ -93,7 +100,7 @@ export function rejection<Value>(
 
 export class ProviderTransferContext {
   readonly pool: Pool
-  readonly collections: CollectionTransferReader
+  readonly collections: ImportCollections
   readonly enabledConnectionAuthMethods: ReadonlyMap<
     ProviderKey,
     ReadonlySet<ProviderConnectionV2['authMethod']>

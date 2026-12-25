@@ -383,6 +383,23 @@ export const importPlanCommandResultV3Schema = z.discriminatedUnion('outcome', [
   }).strict(),
 ])
 
+const reviewVersion = z.string().regex(/^[a-f0-9]{64}$/u)
+const reviewChoice = z.enum(['overwrite', 'ignore'])
+const personalChangeSchema = z.object({
+  sourceListId: z.string().min(1).max(512),
+  sourceItemId: z.string().min(1).max(512),
+  field: z.enum(['name', 'note', 'comment']),
+  before: z.string().nullable(),
+  after: z.string().nullable(),
+}).strict()
+const personalReviewSchema = z.object({
+  version: reviewVersion,
+  changes: z.array(personalChangeSchema).min(1).max(maximumImportItems * 3),
+}).strict()
+
+export type PersonalReview = z.infer<typeof personalReviewSchema>
+export type ReviewChoice = z.infer<typeof reviewChoice>
+
 const importPlanCommandBaseV4 = z.object({
   schemaVersion: z.literal('import-plan-command.v4'),
   commandId: uuidSchema,
@@ -416,6 +433,9 @@ export const importPlanCommandRequestV4Schema = z.discriminatedUnion('kind', [
     ]),
   }).strict(),
   importPlanCommandBaseV4.extend({
+    review: z.object({
+      version: reviewVersion, choices: z.array(reviewChoice).min(1).max(maximumImportItems * 3),
+    }).strict().optional(),
     kind: z.literal('approve'),
     planId: uuidSchema,
     expectedPlanRevision: revisionSchema,
@@ -428,6 +448,7 @@ export const importPlanV4Schema = importPlanV3Schema.omit({
 }).extend({
   schemaVersion: z.literal('import-plan.v4'),
   source: importSourceV1Schema,
+  review: personalReviewSchema.optional(),
 }).strict()
 
 export const importPlanIdentifierParamsV4Schema = z.object({ planId: uuidSchema }).strict()

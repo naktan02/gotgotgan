@@ -1,3 +1,4 @@
+import { acceptReview } from './personal-review.js'
 import { savesPersonalPlaces } from '../../../application/import-materialization/destination.js'
 import { approvedItemKey } from '../import-materialization/approved-items.js'
 import {
@@ -79,6 +80,7 @@ export class ImportPlanApproval {
       const plan = (await client.query<{
         revision: string
         state: string
+        has_existing: boolean
         unresolved: number
         provider_key: ProviderKey
         import_source_id: string
@@ -90,6 +92,8 @@ export class ImportPlanApproval {
         `SELECT plan.revision::text, plan.state, snapshot.provider_key,
                 snapshot.import_source_id, snapshot.import_source_kind, snapshot.connection_id,
                 connection.label,
+                EXISTS (SELECT 1 FROM transfers.import_plan_mappings m
+                        WHERE m.plan_id = plan.id AND m.target_kind = 'existing') AS has_existing,
                 (SELECT count(*)::int FROM transfers.import_plan_items AS item
                  WHERE item.plan_id = plan.id AND item.preview_status = 'unresolved') AS unresolved,
                 (SELECT count(*)::int FROM transfers.import_plan_items AS item
@@ -117,6 +121,12 @@ export class ImportPlanApproval {
       if (plan.unresolved > 0) return this.reject(
         client, command, memberId, kind, fingerprint, 'not-approvable', at,
       )
+      if (command.schemaVersion === 'import-plan-command.v4' && (plan.has_existing || command.review)) {
+        const draft = await this.projection.getWithClientV4(client, memberId, command.planId)
+        if (!draft) throw new Error('Import plan unavailable')
+        const rejection = await acceptReview(client, draft, command.review)
+        if (rejection) return this.reject(client, command, memberId, kind, fingerprint, rejection, at)
+      }
       await client.query(
         `INSERT INTO transfers.operations (
            id, owner_membership_id, kind, provider_key, connection_id, account_label,
