@@ -79,8 +79,8 @@ export class PostgresCanonicalCatalogProjection {
         await client.query('SAVEPOINT catalog_feed_fence')
         await client.query('SELECT search.lock_catalog_change_feed()')
         const changes = (await client.query<{ sequence: string; canonical_place_id: string }>(
-          `SELECT sequence::text,canonical_place_id FROM places.canonical_place_catalog_changes
-           WHERE sequence>$1::bigint ORDER BY sequence LIMIT 250`, [afterSequence],
+          `SELECT sequence::text,canonical_place_id FROM places.canonical_place_catalog_changes AS c
+           WHERE c.sequence > $1::bigint ORDER BY c.sequence LIMIT 250`, [afterSequence],
         )).rows
         await client.query('ROLLBACK TO SAVEPOINT catalog_feed_fence')
         await client.query('RELEASE SAVEPOINT catalog_feed_fence')

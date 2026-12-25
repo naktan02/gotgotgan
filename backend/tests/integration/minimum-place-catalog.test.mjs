@@ -36,6 +36,10 @@ test('minimum venue facts survive identity reuse, projection failure and missing
         facts: { schemaVersion: 'minimum-place-facts.v1', name, address: '서울 성동구 테스트로 1', location },
       }
     }
+    // Cross a decimal digit boundary in this disposable database with just two publications.
+    await database.administratorClient.query(
+      'ALTER TABLE places.canonical_place_catalog_changes ALTER COLUMN sequence RESTART WITH 9',
+    )
     const first = await fixture('가상 라멘 가게')
     const concurrent = await Promise.all([catalog.publish(first), catalog.publish(first)])
     assert.deepEqual(concurrent.map((item) => item.status).sort(), ['existing', 'published'])
@@ -57,7 +61,13 @@ test('minimum venue facts survive identity reuse, projection failure and missing
     const noLocation = await fixture('가상 좌표 없는 장소', null)
     await catalog.publish(noLocation)
     assert.equal((await local.getCatalogPlaceDocuments([noLocation.placeId])).length, 0)
-    await createMinimumPlacePublication(database.pool).rebuild()
+    const firstPage = await catalog.changes('0', 1)
+    const nextPage = await catalog.changes(firstPage[0].sequence, 1)
+    const rebuilt = await createMinimumPlacePublication(database.pool).rebuild()
+    assert.deepEqual({
+      pages: [firstPage, nextPage].map((rows) => rows.map((row) => row.sequence)),
+      profilesRead: rebuilt.projected + rebuilt.skipped,
+    }, { pages: [['9'], ['10']], profilesRead: 2 })
     assert.equal((await local.getCatalogPlaceDocuments([noLocation.placeId]))[0].location, null)
     assert.equal((await catalog.read([noLocation.placeId]))[0].name, noLocation.facts.name)
     await createMinimumPlacePublication(database.pool).rebuild()

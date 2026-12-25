@@ -39,8 +39,8 @@ export class PostgresMinimumPlaceCatalog {
       throw new Error('Invalid catalog change page')
     }
     return (await this.pool.query<{ sequence: string; canonical_place_id: string }>(
-      `SELECT sequence::text, canonical_place_id FROM places.canonical_place_catalog_changes
-       WHERE sequence > $1::bigint ORDER BY sequence LIMIT $2`, [afterSequence, limit],
+      `SELECT sequence::text, canonical_place_id FROM places.canonical_place_catalog_changes AS c
+       WHERE c.sequence > $1::bigint ORDER BY c.sequence LIMIT $2`, [afterSequence, limit],
     )).rows.map((row) => ({ sequence: row.sequence, placeId: row.canonical_place_id }))
   }
 }
