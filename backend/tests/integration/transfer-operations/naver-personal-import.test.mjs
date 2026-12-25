@@ -359,6 +359,7 @@ test('Takeout CSV and GeoJSON reach only the private library after approval', as
   const geo = { listId: 'stars', name: '별표', bookmarks: [
     { name: '별표', mapsUrl: 'http://maps.google.com/?cid=192', address: '서울', location: { longitude: 127, latitude: 37 } },
     csv.bookmarks[0],
+    { name: '개인 좌표', location: { longitude: 126.9, latitude: 37.5 } },
   ] }
   const batch = { schemaVersion: 'personal-import.v1', commandId: randomUUID(), providerKey: 'google', lists: [csv, geo] }
   await post(path, { ...batch, memberId: otherMemberId }, 400)
@@ -382,9 +383,9 @@ test('Takeout CSV and GeoJSON reach only the private library after approval', as
   await approve(plan)
   assert.equal(await run(), 'completed')
   const lists = await Promise.all(plan.mappings.map(m => places.list({ memberId, collectionId: m.target.collectionId })))
-  assert.deepEqual(lists.flatMap(list => list.items.map(i => i.name)).sort(), ['라멘, "소금"', '별표', '라멘, "소금"'].sort())
+  assert.deepEqual(lists.flatMap(list => list.items.map(i => i.name)).sort(), ['라멘, "소금"', '별표', '라멘, "소금"', '개인 좌표'].sort())
   assert.ok(lists.every(list => list.items.every(i => !i.note && !i.canonicalPlaceId)))
-  assert.equal((await pool.query('SELECT count(*)::int n FROM library.personal_places WHERE canonical_place_id IS NULL')).rows[0].n, 2)
+  assert.equal((await pool.query('SELECT count(*)::int n FROM library.personal_places WHERE canonical_place_id IS NULL')).rows[0].n, 3)
   await assertPrivate(pool)
   // A new Takeout file without note/comment columns is still an explicit removal proposal.
   const withoutColumns = { ...batch, commandId: randomUUID(), lists: [
@@ -398,7 +399,7 @@ test('Takeout CSV and GeoJSON reach only the private library after approval', as
   assert.deepEqual(reimport.review.changes.map(c => [c.field, c.after]), [['note', null], ['comment', null]])
   await approve(reimport, 422)
   assert.equal(await run(), 'idle')
-  const index = lists.findIndex(l => l.items.length === 2)
+  const index = lists.findIndex(l => l.items.length === 3)
   const collectionId = plan.mappings[index].target.collectionId
   const request = { schemaVersion: 'google-export.v1', collectionId, expectedVersion: lists[index].version, includeNames: true }
   const exportPath = '/v1/transfers/google-exports'
@@ -406,6 +407,9 @@ test('Takeout CSV and GeoJSON reach only the private library after approval', as
   await post(exportPath, { ...request, expectedVersion: 'changed' }, 409)
   const current = await post(exportPath, { schemaVersion: 'google-export.v1', collectionId }, 200)
   assert.equal(current.collectionVersion, request.expectedVersion)
+  assert.match(current.files[0].csv, /Latitude,Longitude/)
+  assert.match(current.files[0].csv, /"","https:\/\/www\.google\.com\/maps\/search\/\?api=1&query=37\.5%2C126\.9",37\.5,126\.9/)
+  assert.ok(!current.files[0].csv.includes('개인 좌표'))
   const outbound = await post(exportPath, request, 200)
   assert.deepEqual(outbound.shortlists.map(s => s.count), [1])
   assert.match(outbound.shortlists[0].url, /place_ids=ChIJ123/)
@@ -420,11 +424,13 @@ test('Takeout CSV and GeoJSON reach only the private library after approval', as
   const hidden = await post(exportPath, { ...request, includeNames: false }, 200)
   assert.ok(!JSON.stringify(hidden).includes('라멘'))
   await places.change({ context: { memberId, operationId: randomUUID(), occurredAt: at }, collectionId,
-    expectedVersion: request.expectedVersion, kind: 'remove', placeIds: [lists[index].items[0].id] })
+    expectedVersion: request.expectedVersion, kind: 'remove',
+    placeIds: [lists[index].items.find(item => item.name === '개인 좌표').id] })
   await post(exportPath, request, 409)
   const updated = await places.list({ memberId, collectionId })
   const after = await post(exportPath, { ...request, expectedVersion: updated.version }, 200)
-  assert.equal(after.total, 1)
+  assert.equal(after.total, 2)
+  assert.ok(!after.files[0].csv.includes('126.9'))
 })
 
 test('re-import compares each field including omitted text and requires a complete, current choice', async t => {

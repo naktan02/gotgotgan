@@ -42,7 +42,7 @@ flowchart TD
 | [로그인 진단](../../apps/member-connector/src/entrypoints/cli/run-command.ts) | 네이버 안에서 목록을 읽은 뒤 합계만 반환한다 | [웹 일회성 가져오기 결정](../adr/0025-web-one-shot-saved-place-imports.md)에 따라 개인 PC의 쿠키를 서버로 옮기지 않는다 |
 | [PC 일회성 로그인](../../apps/member-connector/src/entrypoints/cli/personal-import.ts) | 목록 두 개까지 동시에 읽고 각 목록의 페이지를 순서대로 확인한다. 응답에서 총수나 ID가 다르면 전체 전송을 멈춘다 | [격리 서버 브라우저](../operations/remote-browser-import-beta.md)는 계속 비활성이다. 로그인·취소·만료와 실제 계정의 목록 수·장소 수를 비교해야 한다 |
 | [공유 목록 수집](../operations/worker-runtime.md#웹-목록-수집) | [외부 응답을 대체한 DB 검사](../testing/integration.md#가져오기에서-어디까지-확인하는가)에서 중단 후 복구와 전체 순서를 대조했다 | 기본 배포에 수집 작업자가 없다. 실제 링크에서 마지막 페이지와 총수 대조가 필요하다 |
-| [재가져오기](../../backend/src/modules/transfers/adapters/persistence/provider-transfers/import-plan-drafts.ts) | 기존 목록의 [변경 선택](../domain/personal-library.md#다시-가져온-내용이-다르면)을 요청한다. 초안의 `add`에는 중복과 이전 제외가 포함될 수 있다 | 실제 저장에서 구분한다. 승인 전에 신규·유지·복원 후보의 수와 실제 목적지를 확인하도록 보완한다 |
+| [재가져오기](../domain/personal-library.md#다시-가져온-내용이-다르면) | PC 도구에서 신규·기존·변경·복원 후보를 확인한다. DB 통합 검사로 미리보기와 저장 결과를 대조했다 | 실제 네이버 계정과 Google Takeout 파일에서 대조가 남았다 |
 | [선택 복원](../api/public-http-v1.md#웹에서-외부-목록을-승인하는-경로) | 서버가 이번 승인 계획의 제외 항목을 돌려준다 | [기존 검토 화면](../../apps/web/src/features/data-transfer-settings/import-review/ImportReview.tsx)에서는 계획별 복원과 대상 변경을 확인할 수 없다. 화면 작업은 보류한다 |
 
 ## 어떻게 내보내는가
@@ -94,7 +94,8 @@ flowchart TD
 - 이미 사용할 수 있는 Google Place ID가 있으면 [Maps URLs](https://developers.google.com/maps/documentation/urls/get-started)의 `map_action=shortlist`로 최대 20개씩 연다. 인코딩한 URL은 2,048자 안에서 나눈다.
 - 사용자가 선택한 단일 장소 URL이나 구체적인 이름·주소는 [Resolution API](https://developers.google.com/maps/ai/maps-experience-agent-tools/resolution-api)로 최대 20건씩 대조할 수 있다. 결제 계정·용도·전송 동의를 확인하고, 성공한 장소에 대해 반환된 `saveToMapsUrl`을 그대로 쓴다. 미해결 항목은 따로 남긴다.
 - [Google 내보내기](../../backend/src/modules/transfers/application/google-maps.ts)는 ID가 21개면 20개와 1개로 나눈다. 하나의 목록으로 자동 병합하지 않는다.
-- 개별 확인 대상은 `needsReview`로 표시한다. [PC 명령](../../apps/member-connector/README.md#google-파일-가져오기와-내보내기)으로 CSV를 2천 행씩 받는다. 기본값은 이름을 비운다. My Maps에서 위치로 쓸 장소명은 동의한 경우에만 포함한다. 동명 지점과 위치가 비어 있는 행은 직접 확인한다.
+- 개별 확인 대상은 `needsReview`로 표시한다. [PC 명령](../../apps/member-connector/README.md#google-파일-가져오기와-내보내기)으로 CSV를 2천 행씩 받는다. 좌표 핀에는 위도·경도 열을 채우고, 이름은 기본값에서 비운다.
+- [My Maps에서 CSV를 가져올 때](https://support.google.com/mymaps/answer/3024836)는 좌표가 있는 행에서 `Latitude`와 `Longitude`를 선택한다. 좌표가 빈 행의 장소는 묶음 링크나 CSV의 지도 링크에서 확인한다. 동의해 포함한 장소명을 위치 열로 쓰면 동명 지점을 확인한다.
 
 ## 어디까지 보존할 수 있는가
 

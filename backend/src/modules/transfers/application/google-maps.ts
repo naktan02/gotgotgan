@@ -4,6 +4,7 @@ import { transferFingerprint } from './identity.js'
 
 const placeId = /^[A-Za-z0-9_-]{1,512}$/
 const cid = /^[0-9]{1,21}$/
+const geoReference = /^geo:([+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?),([+-]?\d+(?:\.\d+)?(?:e[+-]?\d+)?)$/iu
 const shortlistBase = 'https://www.google.com/maps/@?api=1&map_action=shortlist&place_ids='
 
 // Treat a URL as untrusted text. Never resolve a redirect or fetch it on behalf of a member.
@@ -44,12 +45,21 @@ function field(raw: string) {
   return '"' + value.replaceAll('"', '""') + '"'
 }
 
-function destination(ref: string, name: string) {
+function pinCoordinates(ref: string) {
+  const match = geoReference.exec(ref)
+  if (!match) return
+  const latitude = Number(match[1])
+  const longitude = Number(match[2])
+  if (!Number.isFinite(latitude) || Math.abs(latitude) > 90 ||
+      !Number.isFinite(longitude) || Math.abs(longitude) > 180 || (!latitude && !longitude)) return
+  return [latitude, longitude] as const
+}
+
+function destination(ref: string, name: string, pin: ReturnType<typeof pinCoordinates>) {
   if (placeId.test(ref)) return shortlistBase + ref
   if (ref.startsWith('cid:') && cid.test(ref.slice(4))) return 'https://maps.google.com/?cid=' + ref.slice(4)
   if (ref.startsWith('url:')) return mapsUrl(ref.slice(4))?.href
-  const geo = /^geo:(-?\d+(\.\d+)?),(-?\d+(\.\d+)?)$/.test(ref) ? ref.slice(4) : undefined
-  const query = geo ?? name
+  const query = pin?.join(',') ?? name
   return query ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(query) : undefined
 }
 
@@ -68,15 +78,18 @@ export function googleExport(rows: ExportRow[], includeNames: boolean) {
   for (const [index, row] of rows.entries()) {
     const ref = row.reference ?? ''
     const name = includeNames ? row.name ?? '' : ''
-    const link = destination(ref, name)
+    const pin = pinCoordinates(ref)
+    const link = destination(ref, name, pin)
     if (placeId.test(ref) && !ids.has(ref)) {
       if (group.length === 20 || (shortlistBase + [...group, ref].join(',')).length > 2048) flush()
       group.push(ref)
       ids.add(ref)
     } else if (!placeId.test(ref)) needsReview.push(row.id)
-    if (!files.length || files.at(-1)!.rows >= 2000) files.push({ rows: 0, csv: '\uFEFFRow,Name,Google Maps URL\r\n' })
+    if (!files.length || files.at(-1)!.rows >= 2000) {
+      files.push({ rows: 0, csv: '\uFEFFRow,Name,Google Maps URL,Latitude,Longitude\r\n' })
+    }
     const file = files.at(-1)!
-    file.csv += String(index + 1) + ',' + field(name) + ',' + field(link ?? '') + '\r\n'
+    file.csv += [index + 1, field(name), field(link ?? ''), pin?.[0] ?? '', pin?.[1] ?? ''].join(',') + '\r\n'
     file.rows++
   }
   flush()

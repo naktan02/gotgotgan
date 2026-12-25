@@ -40,7 +40,7 @@
 | 명령 | 준비할 값과 결과 |
 |---|---|
 | `npm run import:google --workspace @place/member-connector -- <CSV경로> <GeoJSON경로>` | Takeout 압축을 풀고 필요한 파일을 한 개 이상 절대 경로로 지정한다. 목록명은 확장자를 제외한 파일명이다. 파일 합계는 32 MiB까지다. 메모·댓글도 승인하면 개인 기록에 남는다 |
-| `npm run export:google --workspace @place/member-connector -- <목록ID> <새폴더>` | 저장소 밖에 새로 만들 절대 경로를 쓴다. `maps-links.json`에 묶음 링크와 개별 확인할 ID를 기록한다. CSV는 이름을 기본으로 제외하고 메모·댓글은 항상 제외한다 |
+| `npm run export:google --workspace @place/member-connector -- <목록ID> <새폴더>` | 저장소 밖에 새로 만들 절대 경로를 쓴다. `maps-links.json`에 묶음 링크와 개별 확인할 ID를 기록한다. CSV의 좌표 핀은 [위도·경도 열](../../docs/integrations/saved-place-web-import-feasibility.md#google-지도로-보낼-때)로 옮긴다 |
 | 내보내기 끝에 `--include-names` 추가 | 개인 표시명을 CSV와 장소 검색 링크에 포함한다. My Maps에 올릴 때 이름으로 위치를 찾을 수 있으나 동명 장소는 확인해야 한다 |
 
 명령은 Google 지도에 쓰지 않는다. 개인 자료가 담긴 파일은 공유 폴더에 두지 않는다.

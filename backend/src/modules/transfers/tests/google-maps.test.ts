@@ -23,6 +23,22 @@ describe('Google Maps transfer', () => {
     expect(hidden.shortlists).toHaveLength(0)
   })
 
+  it('exports coordinates for pins even when aliases are hidden', () => {
+    const input = [
+      { id: 'pin', name: '비공개 핀', reference: 'geo:-3.5,1e-7' },
+      { id: 'invalid', name: '잘못된 위치', reference: 'geo:91,127' },
+      { id: 'place', name: '이름', reference: 'ChIJabc' },
+    ]
+    const result = googleExport(input, false)
+    expect(result.files[0]?.csv.trimEnd().split('\r\n')).toEqual([
+      '\uFEFFRow,Name,Google Maps URL,Latitude,Longitude',
+      '1,"","https://www.google.com/maps/search/?api=1&query=-3.5%2C1e-7",-3.5,1e-7',
+      '2,"","",,',
+      '3,"","https://www.google.com/maps/@?api=1&map_action=shortlist&place_ids=ChIJabc",,',
+    ])
+    expect(result.needsReview).toEqual(['pin', 'invalid'])
+  })
+
   it('keeps place IDs, CID, map links and pins distinct, without fetching input URLs', () => {
     const ref = (mapsUrl: string) => googleReference({ name: '별표', mapsUrl })
     expect(ref('https://www.google.com/maps/search/?query_place_id=ChIJabc')).toBe('ChIJabc')
