@@ -40,7 +40,7 @@ export function matchingCatalogDocuments(query: CatalogPlaceMapQuery, recursive 
       document.primary_taxonomy_key,
       document.primary_taxonomy_label
     FROM search.place_documents AS document
-    WHERE document.location IS NOT NULL
+    WHERE document.is_visible AND document.location IS NOT NULL
       AND ($1::text = '' OR ${textMatch})
       AND document.location && ST_MakeEnvelope(-180, $3::double precision, 180, $5::double precision, 4326)
       AND (

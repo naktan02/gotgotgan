@@ -156,6 +156,11 @@ export class PostgresAreaCatalog implements AreaCatalogStore {
   }
 
   async listCurrent(): Promise<readonly AreaNode[]> {
+    return (await this.listCurrentVersions()).map(({ active: _active, effectiveAt: _effectiveAt, fingerprint: _fingerprint, ...current }) => current)
+  }
+
+  /** Full version metadata allows reviewed consumers to reject a different effective source scope. */
+  async listCurrentVersions(): Promise<readonly AreaNodeVersion[]> {
     const result = await this.pool.query<AreaRow>(`
       SELECT DISTINCT ON (area_key)
         area_key, version, parent_area_key, country_code, kind, localized_names,
@@ -163,7 +168,8 @@ export class PostgresAreaCatalog implements AreaCatalogStore {
       FROM areas.area_node_versions
       ORDER BY area_key, version DESC
     `)
-    return result.rows.filter((row) => row.active).map(node)
+    return result.rows.filter((row) => row.active).map(row => ({ ...node(row), active: row.active,
+      effectiveAt: new Date(row.effective_at).toISOString(), fingerprint: row.fingerprint }))
   }
 
   async readCurrentPath(areaKey: string): Promise<readonly AreaNode[] | undefined> {

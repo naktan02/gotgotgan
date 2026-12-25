@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react'
 
 import { ExternalDirectionActions } from '../../platform/maps/public'
+import { PlaceAttributions } from '../../domains/place-attributions/public'
 
 import styles from './search-detail.module.css'
 import type {
@@ -63,6 +64,7 @@ export function SearchResultDetailPane({
             primaryTaxonomy: selected.primaryTaxonomy,
             evidenceStatus: selected.evidenceStatus,
             sourceLabel: '로컬 색인',
+            attributions: selected.source.attributions,
           },
         })
       ) : (
@@ -87,6 +89,7 @@ export function SearchResultDetailPane({
               <dd>{selected.location.latitude.toFixed(5)}, {selected.location.longitude.toFixed(5)}</dd>
             </div>
           </dl>
+          <PlaceAttributions items={selected.source.attributions} />
           <ExternalDirectionActions destination={selected} />
         </>
       )}

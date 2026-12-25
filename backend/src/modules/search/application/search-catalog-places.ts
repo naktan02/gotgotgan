@@ -57,7 +57,7 @@ function candidates(
 ): readonly Candidate[] {
   const areasByKey = new Map(areas.map((area) => [area.key, area]))
   const all = [
-    ...areas.flatMap((area) => area.names.map(({ name }) => ({
+    ...areas.flatMap((area) => [...area.names.map(({ name }) => name), ...(area.searchAliases ?? [])].map((name) => ({
       token: {
         tokenId: referenceToken('area', area.key, area.version),
         kind: 'area' as const,

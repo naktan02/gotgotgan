@@ -1,6 +1,6 @@
-# Place 계약
+# 곳곳간 계약
 
-이 패키지는 Place가 소유하는 HTTP, Connector, event, Tool, stable reference 계약의 기계 판독 배포
+이 패키지는 곳곳간의 내부 `place` 서비스가 소유하는 HTTP, Connector, event, Tool, stable reference 계약의 기계 판독 배포
 경계다. 첫 계약이 생기기 전까지 폴더는 문서에만 존재할 수 있다.
 
 `family-navigation` is a provisional consumer contract because the workspace composer owner is not

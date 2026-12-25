@@ -18,6 +18,7 @@ export type SearchCanonicalPlaceDetailRenderer = (input: Readonly<{
     primaryTaxonomy: Readonly<{ key: string; label: string }> | null
     evidenceStatus: 'verified' | 'unverified' | 'conflicted' | 'stale'
     sourceLabel: string
+    attributions: readonly Readonly<{ label: string; uri?: string }>[]
   }>
 }>) => ReactNode
 

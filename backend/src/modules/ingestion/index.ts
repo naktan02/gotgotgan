@@ -156,3 +156,18 @@ export {
   registerConnectorHttpRoutes,
   type ConnectorHttpDependencies,
 } from './transport/http/register-connector-http.js'
+export * from './adapters/public-catalog/index.js'
+
+export { PostgresPublicCatalogStore } from './adapters/persistence/postgres-public-catalog-store.js'
+export { stagePublicCatalog, processPublicCatalog } from './application/process-public-catalog.js'
+export type { PublicCatalogRun, PublicCatalogStore, PublicCatalogPublisher, PublicCatalogPublicationResult } from './application/ports/public-catalog-store.js'
+
+export { PostgresPublicCatalogAttributions } from './adapters/persistence/postgres-public-catalog-attributions.js'
+
+export { PostgresPublicCatalogCheckpoints } from './adapters/persistence/postgres-public-catalog-checkpoints.js'
+export { processPublicCatalogChanges } from './application/process-public-catalog-changes.js'
+export type { PublicCatalogCheckpoint, PublicCatalogCheckpointStore, PublicCatalogChangeRun } from './application/ports/public-catalog-checkpoints.js'
+
+export { publicCatalogUuid } from './application/public-catalog-identifiers.js'
+export { applySbizRegionEvidence, type SbizRegionApplicationPlan, type SbizRegionApplicationResult } from './application/apply-sbiz-region-evidence.js'
+export type { SbizRegionApplicationDependencies, SbizRegionCurrentProfile, SbizRegionProfileContent, SbizRegionAssertionBatch, SbizRegionProfileCommand } from './application/ports/sbiz-region-application.js'

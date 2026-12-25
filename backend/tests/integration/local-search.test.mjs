@@ -47,6 +47,23 @@ test('catalog name intent ranks public names and keeps map and exploration candi
     const explore = searchModule.createCatalogExploration({ source: local, vocabulary, destinations: () => [] })
     const exploration = await explore('ramenhouse')
     assert.deepEqual(exploration.places, result.items)
+    const literalNames = ['literal%inside', 'literal_inside', 'literal!inside', String.raw`literal\inside`, 'literalXinside', 'ＣＡＦＥ 国立館', '国立館']
+    for (const [index, name] of literalNames.entries()) {
+      await searchModule.projectLocalPlace(document(
+        `01992d20-0000-7000-8000-00000000031${index}`, name, 127.05, 'drink.coffee', '카페',
+      ), local)
+    }
+    for (const [query, expected] of [
+      ['%', ['literal%inside']],
+      ['_', ['literal_inside']],
+      ['!', ['literal!inside']],
+      ['\\', [String.raw`literal\inside`]],
+      ['  ＣＡＦＥ  ', ['ＣＡＦＥ 国立館']],
+      ['国立館', ['国立館', 'ＣＡＦＥ 国立館']],
+    ]) {
+      const literalResult = await local.searchCatalog({ intent: 'name', query, taxonomyReferences: [], limit: 20 })
+      assert.deepEqual(literalResult.items.map((item) => item.name), expected)
+    }
   } finally {
     await database.close()
   }

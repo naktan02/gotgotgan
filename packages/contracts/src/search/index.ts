@@ -268,6 +268,7 @@ export const catalogPlaceSearchRequestSchema = z.object({
 }).strict()
 
 export const catalogPlaceSummarySchema = z.object({
+  attributions: z.array(providerAttributionSchema).max(10).optional(),
   placeId: uuidSchema,
   name: z.string().min(1).max(300),
   area: z.object({

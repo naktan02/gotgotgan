@@ -92,3 +92,5 @@ export type {
   TaxonomyAssignmentRole,
   WebsiteFactValue,
 } from './domain/catalog-place-knowledge.js'
+
+export { PostgresCanonicalPlaceKnowledgeStore, type CanonicalPublicationPolicy, type CanonicalKnowledgeStoreOptions } from './adapters/persistence/postgres-canonical-place-knowledge.js'

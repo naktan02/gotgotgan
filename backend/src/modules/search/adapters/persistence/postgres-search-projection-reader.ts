@@ -1,4 +1,5 @@
 import type { Pool } from 'pg'
+import { readCatalogAttributions } from '../../domain/catalog-attributions.js'
 
 import type { CatalogPlaceSummary } from '../../domain/catalog-home-search.js'
 import type {
@@ -25,6 +26,7 @@ type PlaceDocumentRow = Readonly<{
 }>
 
 export type CatalogSearchRow = Readonly<{
+  attributions: unknown
   place_id: string
   display_name: string
   area_label: string | null
@@ -102,6 +104,7 @@ export function toCatalogPlaceSummary(row: CatalogSearchRow): CatalogPlaceSummar
       ? null
       : { key: row.primary_taxonomy_key, version: primaryVersion, label: row.primary_taxonomy_label },
     taxonomyReferences: references,
+    attributions: readCatalogAttributions(row.attributions),
     evidenceStatus: row.evidence_status,
     projectedAt: new Date(row.projected_at).toISOString(),
   }
@@ -122,7 +125,7 @@ export class PostgresSearchProjectionReader {
               primary_taxonomy_key, primary_taxonomy_label, taxonomy_keys,
               taxonomy_references, evidence_status, projected_at
        FROM search.place_documents
-       WHERE place_id = ANY($1::uuid[]) AND location IS NOT NULL`,
+       WHERE is_visible AND place_id = ANY($1::uuid[]) AND location IS NOT NULL`,
       [placeIds],
     )
     return result.rows.map(toPlaceDocument)
@@ -134,9 +137,9 @@ export class PostgresSearchProjectionReader {
       `SELECT place_id, display_name, area_label, area_key, area_version,
               ST_Y(location) AS latitude, ST_X(location) AS longitude,
               primary_taxonomy_key, primary_taxonomy_label, taxonomy_references,
-              evidence_status, projected_at, 0::double precision AS score
+              evidence_status, projected_at, attributions, 0::double precision AS score
        FROM search.place_documents
-       WHERE place_id = ANY($1::uuid[])`,
+       WHERE is_visible AND place_id = ANY($1::uuid[])`,
       [placeIds],
     )
     return result.rows.map(toCatalogPlaceSummary)
@@ -152,7 +155,7 @@ export class PostgresSearchProjectionReader {
                 primary_taxonomy_key, primary_taxonomy_label, taxonomy_keys,
                 taxonomy_references, evidence_status, projected_at
          FROM search.place_documents
-         WHERE place_id = ANY($1::uuid[])
+         WHERE is_visible AND place_id = ANY($1::uuid[])
            AND (
              ($2::double precision < $4::double precision AND location && ST_MakeEnvelope(
                $2::double precision, $3::double precision,
@@ -172,7 +175,7 @@ export class PostgresSearchProjectionReader {
       this.pool.query<ProjectedDocumentCountRow>(
         `SELECT count(*)::int AS projected_place_count
          FROM search.place_documents
-         WHERE place_id = ANY($1::uuid[]) AND location IS NOT NULL`,
+         WHERE is_visible AND place_id = ANY($1::uuid[]) AND location IS NOT NULL`,
         [requested],
       ),
     ])

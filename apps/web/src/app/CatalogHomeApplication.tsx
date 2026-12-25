@@ -23,6 +23,7 @@ const HomePlaceDetail: CatalogHomePlaceDetailRenderer = ({ place, navigationRef,
   <PersonalPlaceDetail placeId={place.placeId} navigationRef={navigationRef} onChanged={onChanged} summary={{
     name: place.name, areaLabel: place.areaLabel, location: place.location,
     primaryTaxonomy: place.taxonomyLabel ? { label: place.taxonomyLabel } : null,
+    attributions: place.attributions ?? [],
   }} />
 )
 

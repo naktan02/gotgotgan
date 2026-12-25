@@ -1,5 +1,6 @@
 export const acquisitionKinds = [
   'documented-api',
+  'dataset-file',
   'account-export',
   'structured-web',
   'browser-network',

@@ -1,5 +1,7 @@
 'use client'
 
+import type { PlaceAttribution } from '../../domains/place-attributions/public'
+
 import type { CatalogSearchInterpretationToken, CatalogSearchIntent, CatalogExplorationResponseV2 as CatalogExplorationResponse, SearchBounds } from '@place/contracts/search'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -18,6 +20,7 @@ import { catalogSearchNear } from './search-input/search-location'
 import { createCatalogQueryIntentResolver } from './search-input/catalog-query-intent'
 
 export type CatalogHomePlace = Readonly<{
+  attributions?: readonly PlaceAttribution[]
   placeId: string
   name: string
   areaLabel: string | null
@@ -245,6 +248,7 @@ export function CatalogHomeProvider({
         location: item.location,
         taxonomyLabel: item.primaryTaxonomy?.label ?? null,
         evidenceStatus: item.evidenceStatus,
+        attributions: item.attributions ?? [],
       }))
       setItems((current) => appending
         ? [...current, ...places.filter((place) => !current.some((item) => item.placeId === place.placeId))]
@@ -373,6 +377,7 @@ export function CatalogHomeProvider({
       const place: CatalogHomePlace = {
         placeId: candidate.placeId, name: candidate.name, areaLabel: candidate.area?.label ?? null,
         taxonomyLabel: candidate.primaryTaxonomy?.label ?? null, location: candidate.location,
+        attributions: candidate.attributions ?? [],
         evidenceStatus: candidate.evidenceStatus,
       }
       setDraftQuery(place.name); setSubmittedQuery(place.name); setSelectedQuickType(null)

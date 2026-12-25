@@ -122,8 +122,12 @@ export class PostgresCanonicalResolutionStore implements CanonicalResolutionStor
       return 'applied'
     }
     if (command.kind === 'merge-places') {
-      const source = await placeStatus(client, command.sourcePlaceId)
-      const target = await placeStatus(client, command.targetPlaceId)
+      const statuses = new Map((await client.query<{ id: string; status: string }>(
+        'SELECT id,status FROM places.canonical_places WHERE id=ANY($1::uuid[]) ORDER BY id FOR UPDATE',
+        [[command.sourcePlaceId, command.targetPlaceId]],
+      )).rows.map(row => [row.id.toLowerCase(), row.status]))
+      const source = statuses.get(command.sourcePlaceId.toLowerCase())
+      const target = statuses.get(command.targetPlaceId.toLowerCase())
       if (source === undefined || target === undefined) return 'not-found'
       if (source !== 'active' || target !== 'active') return 'not-active'
       await client.query(

@@ -87,3 +87,6 @@ export type { SuggestionHttpDependencies } from './transport/http/register-sugge
 export { PostgresCanonicalCatalogProjection, type CanonicalCatalogProjection } from './adapters/persistence/postgres-canonical-catalog-projection.js'
 export { createCatalogPlaceMapSearchV3 } from './application/search-catalog-map-v3.js'
 export { PostgresCatalogMapSearchV3 } from './adapters/persistence/postgres-catalog-map-v3.js'
+
+export { PostgresCatalogAttributionBackfill } from './adapters/persistence/postgres-catalog-attribution-backfill.js'
+export { selectedCatalogAssertionIds } from './domain/catalog-attributions.js'

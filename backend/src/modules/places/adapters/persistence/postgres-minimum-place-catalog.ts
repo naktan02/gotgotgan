@@ -1,11 +1,11 @@
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 import type { MinimumPlacePublication } from '../../domain/minimum-place-facts.js'
 import { readCurrentMinimumPlaces } from './minimum-catalog/current-profile.js'
 import { publishMinimumProfile } from './minimum-catalog/publish-minimum.js'
 
 /** The minimum-facts import seam reuses canonical assertions/profile history, not a second master. */
 export class PostgresMinimumPlaceCatalog {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Pool, private readonly afterPublication?: (placeId: string, database: PoolClient) => Promise<void>) {}
 
   async publish(input: MinimumPlacePublication) {
     if (input.facts.schemaVersion !== 'minimum-place-facts.v1' ||
@@ -22,6 +22,7 @@ export class PostgresMinimumPlaceCatalog {
       await client.query('BEGIN')
       const status = await publishMinimumProfile(client, input)
       const current = (await readCurrentMinimumPlaces(client, [input.placeId]))[0]!
+      await this.afterPublication?.(input.placeId, client)
       await client.query('COMMIT')
       return { status, current }
     } catch (error) {

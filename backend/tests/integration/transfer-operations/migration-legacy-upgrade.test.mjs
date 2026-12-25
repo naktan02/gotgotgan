@@ -3,6 +3,9 @@ import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 
 import { runner as runMigrations } from 'node-pg-migrate'
+import { escapeIdentifier, escapeLiteral } from 'pg'
+
+import databaseRuntime from '../../../../deploy/database-runtime.json' with { type: 'json' }
 
 import {
   startTransferOperationsPostgresDatabase,
@@ -12,32 +15,176 @@ import {
 } from './transfer-operations-postgres-fixture.mjs'
 
 async function verifyLegacyUpgrade(importSourceKind) {
+  const { at } = transferOperationEvidence
+  const legacyMemberId = transferOperationId(10)
+  const legacyConnectionId = transferOperationId(11)
+  const legacyCollectionId = transferOperationId(12)
+  const legacyPlaceId = transferOperationId(13)
+  const legacyTransferId = transferOperationId(14)
+  const secondLegacyPlaceId = transferOperationId(15)
+  const legacyReadyConnectionId = transferOperationId(16)
+  const legacyReadyObservationId = transferOperationId(17)
+  const legacySnapshotId = transferOperationId(18)
+  const legacyImportSourceId = importSourceKind === 'verified-connection'
+    ? legacyReadyConnectionId
+    : transferOperationId(19)
+  const expectedSourceConnectionId = importSourceKind === 'verified-connection'
+    ? legacyReadyConnectionId
+    : null
+  const legacySourceListId = 'legacy-source-list'
+  const legacySourceItemId = 'legacy-source-item'
+
+  const beforePrepare = async (administratorClient) => {
+    const migrationRole = escapeIdentifier(databaseRuntime.roles.migration)
+    const runtimeRole = escapeIdentifier(databaseRuntime.roles.runtime)
+    const databaseName = escapeIdentifier(databaseRuntime.database)
+    // Build the pre-cutover schema directly; later migrations may intentionally forbid down.
+    await administratorClient.query(`
+      CREATE ROLE ${migrationRole} NOLOGIN NOINHERIT;
+      COMMENT ON ROLE ${migrationRole} IS ${escapeLiteral('place.database-role.v1:migration')};
+      CREATE ROLE ${runtimeRole} NOLOGIN NOINHERIT;
+      COMMENT ON ROLE ${runtimeRole} IS ${escapeLiteral('place.database-role.v1:runtime')};
+      GRANT CREATE ON DATABASE ${databaseName} TO ${migrationRole};
+      CREATE EXTENSION IF NOT EXISTS postgis;
+      CREATE EXTENSION IF NOT EXISTS pg_trgm;
+    `)
+    await administratorClient.query(`SET ROLE ${migrationRole}`)
+    try {
+      await runMigrations({
+        dbClient: administratorClient,
+        dir: fileURLToPath(new URL('../../../migrations', import.meta.url)),
+        ignorePattern: 'README.md',
+        direction: 'up',
+        count: 41,
+        timestamp: true,
+        migrationsTable: 'applied_migrations',
+        migrationsSchema: 'place_migrations',
+        createMigrationsSchema: true,
+        checkOrder: true,
+        singleTransaction: true,
+        advisoryLockMode: 'fail',
+        logger: { info() {}, warn() {}, error() {} },
+      })
+      assert.equal((await administratorClient.query(
+        `SELECT EXISTS (
+           SELECT 1 FROM information_schema.columns
+           WHERE table_schema = 'transfers' AND table_name = 'outbound_transfer_items'
+             AND column_name = 'target_provider_place_id'
+         ) AS present`,
+      )).rows[0].present, false)
+
+      await administratorClient.query(
+        `INSERT INTO access.memberships (
+           id, issuer, subject, status, authority_role, product_tier, user_grade,
+           created_at, updated_at
+         ) VALUES ($1::uuid,'https://identity.example.test','stage10-upgrade','active','member',
+           'standard','unclassified',$2::timestamptz,$2::timestamptz)`,
+        [legacyMemberId, at],
+      )
+      await administratorClient.query(
+        'INSERT INTO places.canonical_places (id) VALUES ($1::uuid),($2::uuid)',
+        [legacyPlaceId, secondLegacyPlaceId],
+      )
+      await administratorClient.query(
+        `INSERT INTO library.collections (
+           id, owner_membership_id, name, visibility, created_at, updated_at
+         ) VALUES ($1::uuid,$2::uuid,'업그레이드 목록','private',$3::timestamptz,$3::timestamptz)`,
+        [legacyCollectionId, legacyMemberId, at],
+      )
+      await administratorClient.query(
+        `INSERT INTO library.collection_places (
+           collection_id, canonical_place_id, position, added_at
+         ) VALUES ($1::uuid,$2::uuid,0,$3::timestamptz)`,
+        [legacyCollectionId, legacyPlaceId, at],
+      )
+      await administratorClient.query(
+        `INSERT INTO transfers.provider_connections (
+           id, owner_membership_id, provider_key, label, auth_method, state,
+           action_required, created_at, updated_at
+         ) VALUES ($1::uuid,$2::uuid,'naver','기존 연결','browser-session','action-required',
+           'complete-authorization',$3::timestamptz,$3::timestamptz)`,
+        [legacyConnectionId, legacyMemberId, at],
+      )
+      await administratorClient.query(
+        `INSERT INTO transfers.provider_connections (
+           id, owner_membership_id, provider_key, label, auth_method, state,
+           action_required, last_verified_at, created_at, updated_at
+         ) VALUES ($1::uuid,$2::uuid,'naver','기존 검증 연결','browser-session','ready',
+           NULL,$3::timestamptz,$3::timestamptz,$3::timestamptz)`,
+        [legacyReadyConnectionId, legacyMemberId, at],
+      )
+      await administratorClient.query(
+        `INSERT INTO transfers.connection_observations (
+           observation_id, connection_id, expected_connection_revision, observed_state,
+           action_required, observed_at, observation_fingerprint
+         ) VALUES ($1::uuid,$2::uuid,1,'ready',NULL,$3::timestamptz,$4)`,
+        [legacyReadyObservationId, legacyReadyConnectionId, at,
+          transferOperationDigest('legacy-observation')],
+      )
+      await administratorClient.query(
+        `INSERT INTO transfers.source_snapshots (
+           id, owner_membership_id, connection_id, provider_key, source_revision,
+           content_digest, observed_at, captured_at
+         ) VALUES ($1::uuid,$2::uuid,$3::uuid,'naver','legacy-source-revision',$4,
+           $5::timestamptz,$5::timestamptz)`,
+        [legacySnapshotId, legacyMemberId, legacyReadyConnectionId,
+          transferOperationDigest('legacy-source-snapshot'), at],
+      )
+      await administratorClient.query(
+        `INSERT INTO library.collection_import_provenance (
+           collection_id, owner_membership_id, provider_key, source_connection_reference,
+           source_list_id, source_name_snapshot, source_position,
+           first_imported_at, last_imported_at
+         ) VALUES ($1::uuid,$2::uuid,'naver',$3::uuid,$4,'기존 원본 목록',0,
+           $5::timestamptz,$5::timestamptz)`,
+        [legacyCollectionId, legacyMemberId, legacyImportSourceId, legacySourceListId, at],
+      )
+      await administratorClient.query(
+        `INSERT INTO library.import_source_list_bindings (
+           provider_key, source_connection_reference, source_list_id, owner_membership_id,
+           collection_id, source_name_snapshot, source_position,
+           first_bound_at, last_materialized_at
+         ) VALUES ('naver',$1::uuid,$2,$3::uuid,$4::uuid,'기존 원본 목록',0,
+           $5::timestamptz,$5::timestamptz)`,
+        [legacyImportSourceId, legacySourceListId, legacyMemberId, legacyCollectionId, at],
+      )
+      await administratorClient.query(
+        `INSERT INTO library.collection_place_import_provenance (
+           collection_id, canonical_place_id, provider_key, source_connection_reference,
+           source_list_id, source_item_id, provider_place_id,
+           first_imported_at, last_imported_at
+         ) VALUES ($1::uuid,$2::uuid,'naver',$3::uuid,$4,$5,'legacy-provider-place',
+           $6::timestamptz,$6::timestamptz)`,
+        [legacyCollectionId, legacyPlaceId, legacyImportSourceId,
+          legacySourceListId, legacySourceItemId, at],
+      )
+      await administratorClient.query(
+        `INSERT INTO transfers.outbound_transfers (
+           id, owner_membership_id, connection_id, provider_key, collection_id,
+           collection_version, selection_kind, plan_digest, target_kind, target_name,
+           state, item_count, created_at, updated_at
+         ) VALUES ($1::uuid,$2::uuid,$3::uuid,'naver',$4::uuid,'legacy-revision','all',$5,
+           'new-list','기존 미리보기','draft',1,$6::timestamptz,$6::timestamptz)`,
+        [legacyTransferId, legacyMemberId, legacyConnectionId, legacyCollectionId,
+          transferOperationDigest('legacy-plan'), at],
+      )
+      await administratorClient.query(
+        `INSERT INTO transfers.outbound_transfer_items (
+           transfer_id, canonical_place_id, source_position, preview_status
+         ) VALUES ($1::uuid,$2::uuid,0,'add')`,
+        [legacyTransferId, legacyPlaceId],
+      )
+
+    } finally {
+      await administratorClient.query('RESET ROLE')
+    }
+  }
   const fixture = await startTransferOperationsPostgresDatabase(
-    'gotgotgan-transfer-operation-migration',
+    'gotgotgan-transfer-operation-migration', { beforePrepare },
   )
   const { database, transfersModule } = fixture
-  const { at } = transferOperationEvidence
 
   try {
-    const upgradeMigrationCount = (await database.administratorClient.query(
-      `SELECT count(*)::integer AS count
-       FROM place_migrations.applied_migrations
-       WHERE name >= '000042_cut_over_transfer_operations'`,
-    )).rows[0].count
-    const runCurrentUpgradeMigrations = async (direction) => runMigrations({
-      dbClient: database.administratorClient,
-      dir: fileURLToPath(new URL('../../../migrations', import.meta.url)),
-      ignorePattern: 'README.md',
-      direction,
-      count: upgradeMigrationCount,
-      migrationsTable: 'applied_migrations',
-      migrationsSchema: 'place_migrations',
-      checkOrder: true,
-      singleTransaction: true,
-      advisoryLockMode: 'fail',
-      logger: { info() {}, warn() {}, error() {} },
-    })
-
     const migration = await database.pool.query(
       `SELECT to_regclass('transfers.operations')::text AS operations,
               to_regclass('transfers.connector_capture_manifests')::text AS manifests,
@@ -57,135 +204,6 @@ async function verifyLegacyUpgrade(importSourceKind) {
 
     await database.administratorClient.query('SET ROLE place_owner')
     try {
-      await runCurrentUpgradeMigrations('down')
-      assert.equal((await database.administratorClient.query(
-        `SELECT EXISTS (
-           SELECT 1 FROM information_schema.columns
-           WHERE table_schema = 'transfers' AND table_name = 'outbound_transfer_items'
-             AND column_name = 'target_provider_place_id'
-         ) AS present`,
-      )).rows[0].present, false)
-
-      const legacyMemberId = transferOperationId(10)
-      const legacyConnectionId = transferOperationId(11)
-      const legacyCollectionId = transferOperationId(12)
-      const legacyPlaceId = transferOperationId(13)
-      const legacyTransferId = transferOperationId(14)
-      const secondLegacyPlaceId = transferOperationId(15)
-      const legacyReadyConnectionId = transferOperationId(16)
-      const legacyReadyObservationId = transferOperationId(17)
-      const legacySnapshotId = transferOperationId(18)
-      const legacyImportSourceId = importSourceKind === 'verified-connection'
-        ? legacyReadyConnectionId
-        : transferOperationId(19)
-      const expectedSourceConnectionId = importSourceKind === 'verified-connection'
-        ? legacyReadyConnectionId
-        : null
-      const legacySourceListId = 'legacy-source-list'
-      const legacySourceItemId = 'legacy-source-item'
-      await database.administratorClient.query(
-        `INSERT INTO access.memberships (
-           id, issuer, subject, status, authority_role, product_tier, user_grade,
-           created_at, updated_at
-         ) VALUES ($1::uuid,'https://identity.example.test','stage10-upgrade','active','member',
-           'standard','unclassified',$2::timestamptz,$2::timestamptz)`,
-        [legacyMemberId, at],
-      )
-      await database.administratorClient.query(
-        'INSERT INTO places.canonical_places (id) VALUES ($1::uuid),($2::uuid)',
-        [legacyPlaceId, secondLegacyPlaceId],
-      )
-      await database.administratorClient.query(
-        `INSERT INTO library.collections (
-           id, owner_membership_id, name, visibility, created_at, updated_at
-         ) VALUES ($1::uuid,$2::uuid,'업그레이드 목록','private',$3::timestamptz,$3::timestamptz)`,
-        [legacyCollectionId, legacyMemberId, at],
-      )
-      await database.administratorClient.query(
-        `INSERT INTO library.collection_places (
-           collection_id, canonical_place_id, position, added_at
-         ) VALUES ($1::uuid,$2::uuid,0,$3::timestamptz)`,
-        [legacyCollectionId, legacyPlaceId, at],
-      )
-      await database.administratorClient.query(
-        `INSERT INTO transfers.provider_connections (
-           id, owner_membership_id, provider_key, label, auth_method, state,
-           action_required, created_at, updated_at
-         ) VALUES ($1::uuid,$2::uuid,'naver','기존 연결','browser-session','action-required',
-           'complete-authorization',$3::timestamptz,$3::timestamptz)`,
-        [legacyConnectionId, legacyMemberId, at],
-      )
-      await database.administratorClient.query(
-        `INSERT INTO transfers.provider_connections (
-           id, owner_membership_id, provider_key, label, auth_method, state,
-           action_required, last_verified_at, created_at, updated_at
-         ) VALUES ($1::uuid,$2::uuid,'naver','기존 검증 연결','browser-session','ready',
-           NULL,$3::timestamptz,$3::timestamptz,$3::timestamptz)`,
-        [legacyReadyConnectionId, legacyMemberId, at],
-      )
-      await database.administratorClient.query(
-        `INSERT INTO transfers.connection_observations (
-           observation_id, connection_id, expected_connection_revision, observed_state,
-           action_required, observed_at, observation_fingerprint
-         ) VALUES ($1::uuid,$2::uuid,1,'ready',NULL,$3::timestamptz,$4)`,
-        [legacyReadyObservationId, legacyReadyConnectionId, at,
-          transferOperationDigest('legacy-observation')],
-      )
-      await database.administratorClient.query(
-        `INSERT INTO transfers.source_snapshots (
-           id, owner_membership_id, connection_id, provider_key, source_revision,
-           content_digest, observed_at, captured_at
-         ) VALUES ($1::uuid,$2::uuid,$3::uuid,'naver','legacy-source-revision',$4,
-           $5::timestamptz,$5::timestamptz)`,
-        [legacySnapshotId, legacyMemberId, legacyReadyConnectionId,
-          transferOperationDigest('legacy-source-snapshot'), at],
-      )
-      await database.administratorClient.query(
-        `INSERT INTO library.collection_import_provenance (
-           collection_id, owner_membership_id, provider_key, source_connection_reference,
-           source_list_id, source_name_snapshot, source_position,
-           first_imported_at, last_imported_at
-         ) VALUES ($1::uuid,$2::uuid,'naver',$3::uuid,$4,'기존 원본 목록',0,
-           $5::timestamptz,$5::timestamptz)`,
-        [legacyCollectionId, legacyMemberId, legacyImportSourceId, legacySourceListId, at],
-      )
-      await database.administratorClient.query(
-        `INSERT INTO library.import_source_list_bindings (
-           provider_key, source_connection_reference, source_list_id, owner_membership_id,
-           collection_id, source_name_snapshot, source_position,
-           first_bound_at, last_materialized_at
-         ) VALUES ('naver',$1::uuid,$2,$3::uuid,$4::uuid,'기존 원본 목록',0,
-           $5::timestamptz,$5::timestamptz)`,
-        [legacyImportSourceId, legacySourceListId, legacyMemberId, legacyCollectionId, at],
-      )
-      await database.administratorClient.query(
-        `INSERT INTO library.collection_place_import_provenance (
-           collection_id, canonical_place_id, provider_key, source_connection_reference,
-           source_list_id, source_item_id, provider_place_id,
-           first_imported_at, last_imported_at
-         ) VALUES ($1::uuid,$2::uuid,'naver',$3::uuid,$4,$5,'legacy-provider-place',
-           $6::timestamptz,$6::timestamptz)`,
-        [legacyCollectionId, legacyPlaceId, legacyImportSourceId,
-          legacySourceListId, legacySourceItemId, at],
-      )
-      await database.administratorClient.query(
-        `INSERT INTO transfers.outbound_transfers (
-           id, owner_membership_id, connection_id, provider_key, collection_id,
-           collection_version, selection_kind, plan_digest, target_kind, target_name,
-           state, item_count, created_at, updated_at
-         ) VALUES ($1::uuid,$2::uuid,$3::uuid,'naver',$4::uuid,'legacy-revision','all',$5,
-           'new-list','기존 미리보기','draft',1,$6::timestamptz,$6::timestamptz)`,
-        [legacyTransferId, legacyMemberId, legacyConnectionId, legacyCollectionId,
-          transferOperationDigest('legacy-plan'), at],
-      )
-      await database.administratorClient.query(
-        `INSERT INTO transfers.outbound_transfer_items (
-           transfer_id, canonical_place_id, source_position, preview_status
-         ) VALUES ($1::uuid,$2::uuid,0,'add')`,
-        [legacyTransferId, legacyPlaceId],
-      )
-
-      await runCurrentUpgradeMigrations('up')
       const upgradedLegacy = (await database.administratorClient.query(
         `SELECT item.preview_status, item.target_provider_place_id,
                 constraint_row.convalidated

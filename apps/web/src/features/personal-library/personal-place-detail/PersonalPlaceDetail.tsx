@@ -3,6 +3,7 @@
 import { SignInLink } from '../../../platform/auth/login-return/login-link'
 import { useCallback, useRef, useState, type Ref } from 'react'
 import { ExternalDirectionActions } from '../../../platform/maps/public'
+import { PlaceAttributions, type PlaceAttribution } from '../../../domains/place-attributions/public'
 
 import { PersonalNotes } from './notes/PersonalNotes'
 import { PersonalOrganizationEditor } from './organization/PersonalOrganizationEditor'
@@ -21,6 +22,7 @@ export type PersonalPlaceSummary = Readonly<{
   primaryTaxonomy: Readonly<{ key?: string; label: string }> | null
   evidenceStatus?: 'verified' | 'unverified' | 'conflicted' | 'stale' | 'unknown'
   sourceLabel?: string
+  attributions?: readonly PlaceAttribution[]
 }>
 
 const noChange = () => Promise.resolve()
@@ -106,6 +108,7 @@ export function PersonalPlaceDetail({
             {summary?.sourceLabel && <small>{summary.sourceLabel}</small>}
             {!publicDetail && source && <small>가져온 정보</small>}
           </div>
+          <PlaceAttributions items={summary?.attributions ?? []} />
           <div className={styles.detailActions}>
             <ExternalDirectionActions destination={selectedPlace} />
             {personalState !== undefined && <>

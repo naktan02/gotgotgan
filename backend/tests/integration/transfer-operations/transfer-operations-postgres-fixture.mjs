@@ -99,8 +99,8 @@ export function connectorCaptureManifest({
   }
 }
 
-export async function startTransferOperationsPostgresDatabase(prefix) {
-  const database = await startPreparedPlaceDatabase(prefix)
+export async function startTransferOperationsPostgresDatabase(prefix, options) {
+  const database = await startPreparedPlaceDatabase(prefix, options)
   try {
     const [library, transfersModule, connectorCapture] = await Promise.all([
       import('../../../dist/modules/library/index.js'),

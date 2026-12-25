@@ -1,3 +1,4 @@
+import type { CatalogAttribution } from './catalog-attributions.js'
 import type { SearchBounds } from './model.js'
 
 export class InvalidCatalogTaxonomyError extends Error {
@@ -10,6 +11,7 @@ export type CatalogAreaVocabularyNode = Readonly<{
   parentKey: string | null
   names: readonly Readonly<{ languageTag: string; name: string }>[]
   defaultLanguageTag: string
+  searchAliases?: readonly string[]
 }>
 
 export type CatalogTaxonomyVocabularyNode = Readonly<{
@@ -71,6 +73,7 @@ export type CatalogPlaceSearchInput = Readonly<{
 }>
 
 export type CatalogPlaceSummary = Readonly<{
+  attributions?: readonly CatalogAttribution[]
   placeId: string
   name: string
   area: Readonly<{

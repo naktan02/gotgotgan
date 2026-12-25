@@ -330,7 +330,7 @@ export class PostgresPlaceSuggestions implements PlaceSuggestionSource, PlaceSug
            search_text,
            2.0 + similarity(search_text, $1) AS score
          FROM search.place_documents
-         WHERE (search_text % $1 OR search_text LIKE '%' || $1 || '%')
+         WHERE is_visible AND (search_text % $1 OR search_text LIKE '%' || $1 || '%')
            AND ($3::double precision IS NULL OR location && ST_MakeEnvelope($3,$4,$5,$6,4326))
          UNION ALL
          SELECT

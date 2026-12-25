@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 
 import type { Pool } from 'pg'
 import { searchCatalogNames } from './postgres-catalog-name-search.js'
+import { readCatalogAttributions } from '../../domain/catalog-attributions.js'
 
 import type { LocalSearchProjectionStore } from '../../application/ports/local-search-projection-store.js'
 import type { LocalPlaceDocumentReader } from '../../application/ports/local-place-document-reader.js'
@@ -33,6 +34,7 @@ type CatalogCursor = LocalCursor & Readonly<{ version: 1; queryFingerprint: stri
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 type SearchRow = Readonly<{
+  attributions: unknown
   place_id: string
   display_name: string
   area_label: string | null
@@ -120,7 +122,7 @@ function rowToResult(row: SearchRow, viewerMemberId: string | undefined): PlaceS
       key: 'local',
       label: '내 장소',
       detailsAvailable: false,
-      attributions: [],
+      attributions: readCatalogAttributions(row.attributions),
     },
     freshness: { kind: 'indexed', observedAt: row.projected_at },
     name: row.display_name,
@@ -263,6 +265,7 @@ export class PostgresLocalSearch implements
             signal.visited,
             signal.personal_rating,
             document.projected_at,
+            document.attributions,
             CASE
               WHEN $1 = '' THEN 1.0
               ELSE GREATEST(
@@ -274,7 +277,7 @@ export class PostgresLocalSearch implements
           LEFT JOIN search.member_place_signals AS signal
             ON signal.place_id = document.place_id
            AND signal.membership_id = $3::uuid
-          WHERE ($1 = '' OR document.search_text % $1 OR document.search_text LIKE '%' || $1 || '%')
+          WHERE document.is_visible AND ($1 = '' OR document.search_text % $1 OR document.search_text LIKE '%' || $1 || '%')
             AND document.location IS NOT NULL
             AND ($4::double precision IS NULL OR document.location && ST_MakeEnvelope($4, $5, $6, $7, 4326))
             AND (cardinality($8::text[]) = 0 OR document.taxonomy_keys && $8::text[])
@@ -345,6 +348,7 @@ export class PostgresLocalSearch implements
             document.taxonomy_references,
             document.evidence_status,
             document.projected_at,
+            document.attributions,
             CASE
               WHEN $1 = '' THEN 1.0
               ELSE GREATEST(
@@ -353,7 +357,7 @@ export class PostgresLocalSearch implements
               )
             END::double precision AS score
           FROM search.place_documents AS document
-          WHERE ($1 = '' OR document.search_text % $1 OR document.search_text LIKE '%' || $1 || '%')
+          WHERE document.is_visible AND ($1 = '' OR document.search_text % $1 OR document.search_text LIKE '%' || $1 || '%')
             AND (
               $3::double precision IS NULL
               OR ($3::double precision < $5::double precision AND document.location && ST_MakeEnvelope(

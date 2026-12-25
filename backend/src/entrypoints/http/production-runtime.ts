@@ -67,7 +67,7 @@ import {
   PostgresPlaceSuggestions,
   projectLocalPlace,
 } from '../../modules/search/index.js'
-import { PostgresAreaCatalog, searchGeographicCatalog, searchLegacyGeographicCatalog } from '../../modules/areas/index.js'
+import { PostgresAreaCatalog, reviewedKoreanPublicSbizAreaVocabulary, searchGeographicCatalog, searchLegacyGeographicCatalog } from '../../modules/areas/index.js'
 import { PostgresTaxonomyStore } from '../../modules/taxonomy/index.js'
 import {
   PostgresConnectorCaptures,
@@ -318,7 +318,7 @@ export async function createProductionHttpRuntime(
     })
     const areaCatalog = new PostgresAreaCatalog(pool)
     const catalogVocabulary = {
-      listAreas: () => areaCatalog.listCurrent(),
+      listAreas: async () => reviewedKoreanPublicSbizAreaVocabulary(await areaCatalog.listCurrentVersions()),
       listTaxonomies: async () => (await taxonomyStore.listCurrent())
         .filter((node) => node.active)
         .map(({ key, version, parentKey, label, kind }) => ({

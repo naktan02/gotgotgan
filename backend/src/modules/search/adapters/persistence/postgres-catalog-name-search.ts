@@ -38,6 +38,7 @@ function decodeCursor(value: string | undefined, queryFingerprint: string): Name
 // This private name-only path does not change the frozen v1 text ranking or cursor.
 export async function searchCatalogNames(pool: Pool, query: CatalogPlaceSearchQuery) {
   const normalizedQuery = query.query.normalize('NFKC').trim().toLocaleLowerCase()
+  const containsPattern = '%' + normalizedQuery.replace(/[!%_]/g, (character) => '!' + character) + '%'
   const areaReferences = query.areaReferences ?? (query.areaReference === undefined ? [] : [query.areaReference])
   const taxonomyReferenceGroups = query.taxonomyReferenceGroups ??
     query.taxonomyReferences.map((reference) => [{ ...reference, kind: 'category' as const }])
@@ -57,13 +58,13 @@ export async function searchCatalogNames(pool: Pool, query: CatalogPlaceSearchQu
   const result = await pool.query<NameRow>(
     `WITH named AS (
        SELECT document.*, lower(normalize(document.display_name, NFKC)) AS normalized_name
-       FROM search.place_documents AS document
+       FROM search.place_documents AS document WHERE document.is_visible
      ), ranked AS (
        SELECT document.place_id, document.display_name, document.area_label,
               document.area_key, document.area_version,
               ST_Y(document.location) AS latitude, ST_X(document.location) AS longitude,
               document.primary_taxonomy_key, document.primary_taxonomy_label,
-              document.taxonomy_references, document.evidence_status, document.projected_at,
+              document.taxonomy_references, document.evidence_status, document.projected_at, document.attributions,
               (CASE
                 WHEN $1::text = '' THEN 1
                 WHEN normalized_name = $1::text THEN 4
@@ -76,7 +77,7 @@ export async function searchCatalogNames(pool: Pool, query: CatalogPlaceSearchQu
                   ST_SetSRID(ST_MakePoint($10::double precision, $9::double precision), 4326)::geography)
               END AS distance_m
        FROM named AS document
-       WHERE ($1::text = '' OR normalized_name % $1::text OR strpos(normalized_name, $1::text) > 0)
+       WHERE ($1::text = '' OR normalized_name % $1::text OR normalized_name LIKE $14::text ESCAPE '!')
          AND ($3::double precision IS NULL OR (
            ($3::double precision < $5::double precision AND document.location && ST_MakeEnvelope(
              $3::double precision, $4::double precision, $5::double precision, $6::double precision, 4326
@@ -111,7 +112,7 @@ export async function searchCatalogNames(pool: Pool, query: CatalogPlaceSearchQu
     [normalizedQuery, query.limit + 1, bounds?.west ?? null, bounds?.south ?? null,
       bounds?.east ?? null, bounds?.north ?? null, JSON.stringify(areaReferences),
       JSON.stringify(taxonomyReferenceGroups), query.near?.latitude ?? null, query.near?.longitude ?? null,
-      cursor?.score ?? null, cursor?.distance ?? null, cursor?.placeId ?? null],
+      cursor?.score ?? null, cursor?.distance ?? null, cursor?.placeId ?? null, containsPattern],
   )
   const rows = result.rows.slice(0, query.limit)
   const last = rows.at(-1)

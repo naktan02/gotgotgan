@@ -52,7 +52,7 @@ async function waitForConnection(connectionString) {
   throw lastError
 }
 
-export async function startPreparedPlaceDatabase(prefix) {
+export async function startPreparedPlaceDatabase(prefix, { beforePrepare } = {}) {
   const databaseTestHost = process.env.PLACE_DATABASE_TEST_HOST
   const npmExecutable = process.env.npm_execpath
   if (!/^[a-zA-Z0-9.-]+$/.test(databaseTestHost ?? '') || !npmExecutable) {
@@ -100,13 +100,14 @@ export async function startPreparedPlaceDatabase(prefix) {
       writeFile(files.PLACE_MIGRATION_DATABASE_PASSWORD_FILE, migrationPassword, { mode: 0o600 }),
       writeFile(files.PLACE_DATABASE_PASSWORD_FILE, runtimePassword, { mode: 0o600 }),
     ])
+    administratorClient = new Client({ connectionString: administratorUrl })
+    await administratorClient.connect()
+    await beforePrepare?.(administratorClient)
     await run(process.execPath, [npmExecutable, 'run', 'database:prepare', '--workspace', '@place/backend'], {
       env: { ...process.env, ...files },
     })
 
     pool = new Pool({ connectionString: runtimeUrl, max: 5 })
-    administratorClient = new Client({ connectionString: administratorUrl })
-    await administratorClient.connect()
     return {
       pool,
       administratorClient,
