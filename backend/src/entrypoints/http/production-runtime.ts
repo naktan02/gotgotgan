@@ -19,6 +19,7 @@ import {
   PostgresCollectionTransferReader,
   PostgresCollectionOrder,
   PostgresLibraryQueries,
+  PostgresPersonalPlaces,
   PostgresLibraryStore,
   PostgresPersonalLibraryWorkspace,
   PostgresPlaceFiling,
@@ -383,6 +384,7 @@ export async function createProductionHttpRuntime(
         mapV3: personalLibraryWorkspace,
         mapV4: personalLibraryWorkspace,
         store: libraryStore,
+        personalPlaces: new PostgresPersonalPlaces(pool),
         queries: libraryQueries,
         now,
         collectionFirst: {

@@ -94,6 +94,10 @@ import {
   publicCollectionDirectoryResponseV2Schema,
   publishedCollectionCopyCommandRequestV2Schema,
   publishedCollectionCopyCommandResultV2Schema,
+  personalPlaceQuerySchema,
+  personalPlacePageSchema,
+  personalPlaceCommandSchema,
+  personalPlaceCommandResultSchema,
 } from '../library/index.js'
 import {
   placeDetailResponseSchema,
@@ -242,6 +246,10 @@ const schemas: Readonly<Record<string, ZodType>> = {
   ConnectorGrant: connectorGrantSchema,
   ConnectorCaptureBatch: connectorCaptureBatchSchema,
   ConnectorCaptureReceipt: connectorCaptureReceiptSchema,
+  PersonalPlaceQuery: personalPlaceQuerySchema,
+  PersonalPlacePage: personalPlacePageSchema,
+  PersonalPlaceCommand: personalPlaceCommandSchema,
+  PersonalPlaceCommandResult: personalPlaceCommandResultSchema,
   LibraryCommandRequest: libraryCommandRequestSchema,
   BrowserLibraryCommandRequest: browserLibraryCommandRequestSchema,
   LibraryCommandResult: libraryCommandResultSchema,

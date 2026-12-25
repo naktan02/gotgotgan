@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import test from 'node:test'
+
+import { buildHttpApplication } from '../../../dist/entrypoints/http/app.js'
+import {
+  at, collectionA, collectionA2, collectionB, memberA, memberB,
+  startLibraryQueriesPostgresFixture,
+} from './library-queries-postgres-fixture.mjs'
+
+test('personal HTTP commands enforce member, revision, request identity and restoration scope', { timeout: 120_000 }, async () => {
+  const fixture = await startLibraryQueriesPostgresFixture('place-personal-http')
+  const { database: { pool }, library, libraryStore, queries } = fixture
+  const app = buildHttpApplication({
+    library: {
+      authorizer: async (auth, permission) => {
+        if (!auth) return { status: 'authentication-required' }
+        if (auth === 'reader' && permission !== 'library.read') return { status: 'access-denied' }
+        return { status: 'authorized', memberId: auth === 'b' ? memberB : memberA }
+      },
+      now: () => new Date(at), store: libraryStore, queries,
+      personalPlaces: new library.PostgresPersonalPlaces(pool),
+    },
+  })
+  async function post(path, payload, expected, auth) {
+    const response = await app.inject({
+      method: 'POST', url: '/v1/library/personal-places/' + path, payload,
+      headers: auth ? { authorization: auth } : {},
+    })
+    assert.equal(response.statusCode, expected, response.body.slice(0, 300))
+    assert.equal(response.headers['cache-control'], 'no-store')
+    return response.json()
+  }
+  const query = (body, status = 200, auth = 'a') =>
+    post('query', { schemaVersion: 'personal-place-query.v1', ...body }, status, auth)
+  const write = (body, status = 201, auth = 'a') => post('commands', {
+    schemaVersion: 'personal-place-command.v1', commandId: randomUUID(), collectionId: collectionA2, ...body,
+  }, status, auth)
+  const list = { scope: 'list', collectionId: collectionA2 }
+  try {
+    await fixture.seedCollections()
+    await query(list, 401, '')
+    await query(list, 404, 'b')
+    await query({ ...list, memberId: memberB }, 400)
+    const { collectionRevision } = await query(list, 200, 'reader')
+    const save = {
+      kind: 'save', commandId: randomUUID(), expectedCollectionRevision: collectionRevision,
+      items: ['하나', '둘', '셋'].map(name => ({ name, note: '비공개 기록' })),
+    }
+    await write(save, 403, 'reader')
+    await write({ ...save, items: [{ name: '위조', source: { provider: 'naver', placeId: '1' } }] }, 400)
+    await write({ ...save, collectionId: collectionB, commandId: randomUUID() }, 404)
+    const saved = await write(save)
+    assert.equal(saved.added.length, 3)
+    assert.equal((await write(save, 200)).receipt.status, 'replayed')
+    assert.equal((await write({ ...save, items: [{ name: '변경' }] }, 409)).rejection.code, 'operation-id-reused')
+    assert.equal((await write({ ...save, commandId: randomUUID() }, 409)).rejection.code, 'version-conflict')
+    const page = await query({ ...list, limit: 1 })
+    const next = await query({ ...list, cursor: page.nextCursor })
+    assert.deepEqual([...page.items, ...next.items].map(p => p.id), saved.added)
+    const remove = { kind: 'remove', expectedCollectionRevision: page.collectionRevision, placeIds: saved.added }
+    const canonical = (await query({ ...list, collectionId: collectionA })).items[0]
+    await write({ ...remove, kind: 'include', placeIds: [canonical.id] }, 422)
+    const removed = await write(remove)
+    await query({ ...list, cursor: page.nextCursor }, 400)
+    const search = { scope: 'history', query: '비공개' }
+    const history = await query({ ...search, limit: 2 })
+    assert.equal(history.items.length, 2)
+    assert.equal((await query({ ...search, cursor: history.nextCursor })).items.length, 1)
+    await query({ ...search, cursor: history.nextCursor }, 400, 'b')
+    assert.deepEqual((await query(search, 200, 'b')).items, [])
+    const active = { ...search, scope: 'recommendations' }
+    assert.deepEqual((await query(active)).items, [])
+    const pick = saved.added.slice(1)
+    const review = { ...list, scope: 'review', reviewIds: pick }
+    const candidates = await query({ ...review, limit: 1 })
+    assert.ok(candidates.nextCursor)
+    await query({ ...list, scope: 'review', cursor: candidates.nextCursor }, 400)
+    const restore = { kind: 'restore', expectedCollectionRevision: removed.collectionRevision, placeIds: pick }
+    await write({ ...restore, kind: 'include' }, 422)
+    await write({ ...restore, placeIds: [...pick, randomUUID()] }, 422)
+    assert.equal((await query(review)).items.length, 2)
+    assert.deepEqual((await write(restore)).added, pick)
+    assert.deepEqual((await query(active)).items.map(p => p.id).sort(), [...pick].sort())
+    assert.deepEqual((await query({ ...list, scope: 'review' })).items.map(p => p.id), saved.added.slice(0, 1))
+    const b = (await query({ ...list, collectionId: collectionB }, 200, 'b'))
+    await write({
+      kind: 'include', collectionId: collectionB, expectedCollectionRevision: b.collectionRevision, placeIds: pick,
+    }, 422, 'b')
+    const revision = (await query(list)).collectionRevision
+    const race = await Promise.all(pick.map(id => app.inject({
+      method: 'POST', url: '/v1/library/personal-places/commands', headers: { authorization: 'a' },
+      payload: { schemaVersion: 'personal-place-command.v1', collectionId: collectionA2,
+        commandId: randomUUID(), kind: 'remove', placeIds: [id], expectedCollectionRevision: revision },
+    })))
+    assert.deepEqual(race.map(r => r.statusCode).sort(), [201, 409])
+    assert.equal((await query(list)).items.length, 1)
+  } finally {
+    await app.close()
+    await fixture.close()
+  }
+})

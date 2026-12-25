@@ -15,7 +15,7 @@ import {
   placeFilingRequestV2Schema,
   placeFilingResponseV2Schema,
 } from '@place/contracts/library'
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
+import type { FastifyInstance } from 'fastify'
 
 import {
   asOpaqueVersion,
@@ -30,11 +30,7 @@ import type {
   PersonalLibraryWorkspace,
   PlaceFiling,
 } from '../../application/ports/collection-first.js'
-import {
-  InvalidCollectionFirstInputError,
-  type LibraryWriteRejection,
-} from '../../domain/collection-first.js'
-import { InvalidLibraryCursorError, InvalidLibraryQueryError } from '../../domain/queries.js'
+import { commandStatus, invalid, unavailable } from './library-http-results.js'
 import {
   requireProductMember,
   sendProductProblem,
@@ -49,44 +45,6 @@ export type CollectionFirstHttpDependencies = Readonly<{
   lifecycle: CollectionLifecycle
   now: () => Date
 }>
-
-function commandStatus(rejection: LibraryWriteRejection): 404 | 409 | 422 {
-  if (rejection.code === 'not-found') return 404
-  if (
-    rejection.code === 'version-conflict' ||
-    rejection.code === 'operation-id-reused' ||
-    rejection.code === 'binding-version-conflict' ||
-    rejection.code === 'publication-changed'
-  ) return 409
-  return 422
-}
-
-function invalid(
-  request: FastifyRequest,
-  reply: FastifyReply,
-  message: string,
-) {
-  return sendProductProblem(
-    request, reply, 400, 'PLACE_LIBRARY_V2_REQUEST_INVALID', message,
-  )
-}
-
-function unavailable(
-  request: FastifyRequest,
-  reply: FastifyReply,
-  error: unknown,
-) {
-  if (
-    error instanceof InvalidCollectionFirstInputError ||
-    error instanceof InvalidLibraryCursorError || error instanceof InvalidLibraryQueryError
-  ) {
-    return invalid(request, reply, 'Collection-first Library query is invalid')
-  }
-  return sendProductProblem(
-    request, reply, 503, 'PLACE_LIBRARY_V2_UNAVAILABLE',
-    'Collection-first Library is temporarily unavailable', true,
-  )
-}
 
 export function registerCollectionFirstHttpRoutes(
   application: FastifyInstance,

@@ -1,0 +1,65 @@
+import { z } from 'zod'
+
+import { uuidSchema } from '../primitives.js'
+import {
+  libraryCollectionRevisionV2Schema, libraryCursorSchema, libraryOperationReceiptV2Schema,
+  libraryOperationRejectionV2Schema, librarySearchTextSchema,
+} from './contract-primitives.js'
+
+const placeId = uuidSchema.toLowerCase()
+const selection = z.array(placeId).min(1).max(1000).refine(ids => new Set(ids).size === ids.length)
+const validText = (value: string) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ud800-\udfff]/u.test(value)
+const pageRequest = {
+  schemaVersion: z.literal('personal-place-query.v1'),
+  limit: z.number().int().min(1).max(50).optional(),
+  cursor: libraryCursorSchema.optional(),
+}
+const searchScopes = z.enum(['history', 'recommendations'])
+export const personalPlaceQuerySchema = z.discriminatedUnion('scope', [
+  z.object({ ...pageRequest, scope: z.literal('list'), collectionId: placeId }).strict(),
+  z.object({
+    ...pageRequest, scope: z.literal('review'), collectionId: placeId, reviewIds: selection.optional(),
+  }).strict(),
+  z.object({ ...pageRequest, scope: searchScopes, query: librarySearchTextSchema.refine(validText).optional() }).strict(),
+])
+
+const page = {
+  schemaVersion: z.literal('personal-place-page.v1'),
+  items: z.array(z.object({
+    id: uuidSchema, name: z.string().nullable(), note: z.string().nullable(), canonicalPlaceId: uuidSchema.nullable(),
+  }).strict()).max(50),
+  nextCursor: libraryCursorSchema.optional(),
+}
+export const personalPlacePageSchema = z.discriminatedUnion('scope', [
+  z.object({ ...page, scope: z.enum(['list', 'review']), collectionRevision: libraryCollectionRevisionV2Schema }).strict(),
+  z.object({ ...page, scope: searchScopes }).strict(),
+])
+
+const command = {
+  schemaVersion: z.literal('personal-place-command.v1'),
+  commandId: placeId,
+  collectionId: placeId,
+  expectedCollectionRevision: libraryCollectionRevisionV2Schema,
+}
+export const personalPlaceCommandSchema = z.discriminatedUnion('kind', [
+  z.object({
+    ...command, kind: z.literal('save'),
+    items: z.array(z.object({
+      name: z.string().trim().min(1).max(200).refine(validText),
+      note: z.string().trim().max(4000).refine(validText).optional(),
+    }).strict()).min(1).max(1000),
+  }).strict(),
+  z.object({ ...command, kind: z.enum(['include', 'remove', 'restore']), placeIds: selection }).strict(),
+])
+const resultVersion = z.literal('personal-place-command-result.v1')
+const ids = z.array(uuidSchema).max(1000)
+export const personalPlaceCommandResultSchema = z.discriminatedUnion('outcome', [
+  z.object({
+    schemaVersion: resultVersion, outcome: z.literal('accepted'), receipt: libraryOperationReceiptV2Schema,
+    added: ids, removed: ids, review: ids, collectionRevision: libraryCollectionRevisionV2Schema,
+  }).strict(),
+  z.object({
+    schemaVersion: resultVersion, outcome: z.literal('rejected'), commandId: uuidSchema,
+    rejection: libraryOperationRejectionV2Schema,
+  }).strict(),
+])

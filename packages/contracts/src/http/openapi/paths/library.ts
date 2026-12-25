@@ -23,7 +23,31 @@ import {
   publishedCollectionLimitParameter,
 } from '../parameters.js'
 
+const personalPlaceErrors = {
+  '400': ref('responses', 'ProductRequestInvalid'),
+  '401': ref('responses', 'AuthenticationRequired'),
+  '403': ref('responses', 'AccessDenied'),
+  '503': ref('responses', 'LibraryQueryUnavailable'),
+}
+
 export const libraryPaths = {
+  '/v1/library/personal-places/query': {
+    post: operation('queryPersonalPlaces', {
+      ...personalPlaceErrors,
+      '200': described('Read a private list, restoration candidates, history or active places', 'PersonalPlacePage'),
+      '404': ref('responses', 'ProductNotFound'),
+    }, { security: bearer, requestSchema: 'PersonalPlaceQuery' }),
+  },
+  '/v1/library/personal-places/commands': {
+    post: operation('changePersonalPlaces', {
+      ...personalPlaceErrors,
+      '201': described('Apply one atomic personal place command', 'PersonalPlaceCommandResult'),
+      '200': described('Replay the original receipt', 'PersonalPlaceCommandResult'),
+      '404': described('Collection unavailable to this member', 'PersonalPlaceCommandResult'),
+      '409': described('Collection revision or operation conflict', 'PersonalPlaceCommandResult'),
+      '422': described('Invalid selection for this list', 'PersonalPlaceCommandResult'),
+    }, { security: bearer, requestSchema: 'PersonalPlaceCommand' }),
+  },
   ...Object.fromEntries([
     ['/v4/library/workspace/map', 'getPersonalLibraryMapV4', bearer, 'LibraryQueryUnavailable'],
     ['/api/v4/library/workspace/map', 'getPersonalLibraryMapForBrowserV4', browserSession, 'BrowserBackendUnavailable'],

@@ -78,7 +78,47 @@ sequenceDiagram
 
 ## 개인 보관함과 기록
 
-[공용 ID 없이 저장하는 명령](../data/personal-places.md)은 서버 내부 기능이다. 아래 공개 계약에서 [선택 복원](../plans/personal-library.md)을 제공한다고 가정하지 않는다.
+### 개인 장소를 저장하고 다시 선택하는 순서
+
+```mermaid
+sequenceDiagram
+    actor U as 회원
+    participant H as 개인 저장 API
+    participant L as 내 목록
+    U->>H: query · list
+    H->>L: 회원과 목록 소유자 대조
+    L-->>H: 항목과 목록 버전
+    H-->>U: 첫 페이지와 목록 버전
+    U->>H: commands · save 또는 remove
+    H->>L: 명령 ID와 버전 확인
+    alt 버전 충돌
+        H-->>U: 409 · 목록을 다시 읽고 선택
+    else 성공
+        L-->>H: 변경 결과
+        H-->>U: 변경한 개인 ID와 새 버전
+        U->>H: query · review
+        H-->>U: 이 목록에서 제외한 곳과 현재 버전
+        U->>H: commands · restore로 선택한 ID만 전송
+        H-->>U: 복원한 ID와 새 버전
+    end
+```
+
+[서버 계약](../../packages/contracts/src/library/personal-places.ts)에는 회원 인증이 필요하다.
+두 경로 모두 `POST /v1/library/personal-places/` 뒤에 붙인다. [웹과 가져오기 연결](../plans/personal-library.md)은 별도 단계다.
+
+| 경로와 권한 | 본문에서 선택할 값 | 결과 |
+|---|---|---|
+| `query` · `library.read` | `scope`가 `list` 또는 `review`면 `collectionId`를 보낸다. `reviewIds`는 복원 후보를 좁힐 때만 쓴다 | 활성 목록 또는 제외한 곳과 `collectionRevision`을 받는다 |
+| `query` · `library.read` | `history` 또는 `recommendations`에서 `query`로 이름과 메모를 찾는다 | 기록은 마지막 목록에서 뺀 곳도 포함한다. 추천 후보는 활성 소속이 있는 곳만 포함한다 |
+| `commands` · `library.write` | `kind`가 `save`면 `items`에 이름과 선택 메모만 담는다. `include`는 다른 목록에 있는 내 개인 ID를 추가한다 | 같은 이름도 각각 저장한다. 출처 ID나 회원 ID를 직접 지정하면 거절한다 |
+| `commands` · `library.write` | `remove`와 `restore`, `include`는 `placeIds`로 개인 ID를 보낸다 | 하나라도 선택할 수 없으면 전부 거절한다. 제외한 곳은 `restore`로만 복원한다 |
+
+- 조회의 `schemaVersion`은 `personal-place-query.v1`이다. 기본 20건, 최대 50건이다. 같은 조건에서 `nextCursor`를 다음 `cursor`로 보낸다. 토큰이 잘못됐거나 목록이 바뀌면 400을 받고 첫 페이지부터 읽는다.
+- 변경의 `schemaVersion`은 `personal-place-command.v1`이다. `collectionId`와 `expectedCollectionRevision`, 새 `commandId`를 보낸다. 한 번에 1~1,000건이며 본문은 최대 1 MiB다.
+- 처음 적용하면 201, 같은 명령의 재전송은 원래 결과와 200을 받는다. 다른 회원의 목록은 404, 버전 충돌과 명령 ID 재사용은 409, 선택 오류는 422다.
+- [개인 장소](../data/personal-places.md)의 이름과 메모는 소유자에게만 준다. 공용 ID가 있는 항목도 목록에서 읽을 수 있다. 공용 항목 변경은 기존 목록 명령을 쓴다.
+
+### 목록과 방문 및 글
 
 | 경로 | 처리 |
 |---|---|

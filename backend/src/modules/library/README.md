@@ -4,6 +4,7 @@
 
 | 확인할 내용 | 시작 위치 |
 |---|---|
+| 개인 저장과 조회를 어디서 받는가 | [요청과 응답](../../../../docs/api/public-http-v1.md#개인-장소를-저장하고-다시-선택하는-순서) · [HTTP 등록](transport/http/register-personal-places-http.ts) |
 | 목록에서 뺐다가 다시 가져오면 어떻게 되는가 | [개인 보관함 규칙](../../../../docs/domain/personal-library.md) · [개인 명령](application/personal-places/commands.ts) |
 | 같은 요청을 재시도하거나 동시에 수정하는 경우 | [명령 결과](adapters/persistence/postgres-library-operation-receipts.ts) · [버전 대조](application/collection-version.ts) |
 | 공용 ID가 있는 항목만 공개·전송하는 방법 | [조회 범위](adapters/persistence/canonical-items.ts) · [DB 제약](../../../../docs/data/personal-places.md) |

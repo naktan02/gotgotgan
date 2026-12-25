@@ -36,12 +36,15 @@ import {
   registerPublicCollectionHttpRoutes,
   type PublicCollectionHttpDependencies,
 } from './register-public-collection-http.js'
+import type { PersonalPlaces } from '../../application/personal-places/commands.js'
+import { registerPersonalPlacesHttpRoutes } from './register-personal-places-http.js'
 
 export type LibraryHttpDependencies = Readonly<{
   authorizer: ProductAuthorizer
   store: LibraryStore
   queries: LibraryQueries
   now: () => Date
+  personalPlaces?: PersonalPlaces
   mapV3?: PersonalLibraryMapV3 | undefined
   mapV4?: PersonalLibraryMapV4 | undefined
   collectionFirst?: Omit<CollectionFirstHttpDependencies, 'authorizer' | 'now'> | undefined
@@ -49,6 +52,11 @@ export type LibraryHttpDependencies = Readonly<{
 }>
 
 export function registerLibraryHttpRoutes(application: FastifyInstance, dependencies: LibraryHttpDependencies): void {
+  if (dependencies.personalPlaces) {
+    registerPersonalPlacesHttpRoutes(application, {
+      authorizer: dependencies.authorizer, now: dependencies.now, places: dependencies.personalPlaces,
+    })
+  }
   if (dependencies.mapV3 !== undefined) registerLibraryMapV3HttpRoutes(application, { authorizer: dependencies.authorizer, map: dependencies.mapV3 })
   if (dependencies.mapV4 !== undefined) registerLibraryMapV4HttpRoutes(application, { authorizer: dependencies.authorizer, map: dependencies.mapV4 })
   registerLibraryQueryHttpRoutes(application, {

@@ -15,7 +15,7 @@ export async function changeSelection(
          SELECT p.id, s.ordinal
          FROM unnest($3::uuid[]) WITH ORDINALITY AS s(id, ordinal)
          JOIN library.personal_places p ON p.id = s.id AND p.membership_id = $1::uuid
-         WHERE NOT EXISTS (
+         WHERE p.canonical_place_id IS NULL AND NOT EXISTS (
            SELECT 1 FROM library.collection_items i
            WHERE i.collection_id = $2::uuid AND i.personal_place_id = p.id
          )

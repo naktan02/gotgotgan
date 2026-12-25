@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -573,6 +573,29 @@ test('database preparation confines runtime authority and persists Place access 
       membershipResponse.json().membershipId,
       '01991e65-19ca-738a-8652-6e4bb4a63a79',
     )
+
+    // Exercise the production authorizer and least-privileged runtime DB connection.
+    const postLibrary = (path, payload) => httpRuntime.application.inject({
+      method: 'POST', url: '/v1/library/' + path, headers: { authorization: 'Bearer production-http-token' }, payload,
+    })
+    const personalList = randomUUID()
+    assert.equal((await postLibrary('commands', {
+      commandId: randomUUID(), command: { kind: 'create-collection', collectionId: personalList, name: '직접 저장' },
+    })).statusCode, 201)
+    const personalPage = () => postLibrary('personal-places/query', {
+      schemaVersion: 'personal-place-query.v1', scope: 'list', collectionId: personalList,
+    })
+    const firstPage = await personalPage()
+    assert.equal(firstPage.statusCode, 200)
+    const directSave = await postLibrary('personal-places/commands', {
+      schemaVersion: 'personal-place-command.v1', kind: 'save', commandId: randomUUID(),
+      collectionId: personalList, expectedCollectionRevision: firstPage.json().collectionRevision,
+      items: [{ name: '골목 카페', note: '조용한 2층' }],
+    })
+    assert.equal(directSave.statusCode, 201)
+    assert.deepEqual((await personalPage()).json().items, [{
+      id: directSave.json().added[0], name: '골목 카페', note: '조용한 2층', canonicalPlaceId: null,
+    }])
 
     const { createOidcProcessRuntime } = await import(
       '../../../apps/web/src/platform/auth/oidc-process-runtime.ts'
