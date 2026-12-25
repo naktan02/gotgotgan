@@ -8,9 +8,7 @@ import type {
   LibraryWriteResult,
 } from '../../../domain/collection-first.js'
 import {
-  libraryOperationFingerprint,
-  lockLibraryOperation,
-  readPriorLibraryOperation,
+  runLibraryOperation,
   recordAppliedLibraryOperation,
   recordRejectedLibraryOperation,
 } from '../postgres-library-operation-receipts.js'
@@ -21,18 +19,7 @@ export class PostgresCollectionOrder implements CollectionOrder {
   async move(input: CollectionOrderMove): Promise<LibraryWriteResult<CollectionOrderReceipt>> {
     const kind = 'collection-order'
     const { context, ...payload } = input
-    const fingerprint = libraryOperationFingerprint(kind, context.memberId, payload)
-    const client = await this.pool.connect()
-    try {
-      await client.query('BEGIN')
-      await lockLibraryOperation(client, context.operationId)
-      const prior = await readPriorLibraryOperation<CollectionOrderReceipt>(client, {
-        operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
-      })
-      if (prior !== undefined) {
-        await client.query('COMMIT')
-        return prior
-      }
+    return runLibraryOperation<CollectionOrderReceipt>(this.pool, context, kind, payload, async (client, fingerprint) => {
       const collection = await client.query<{ revision: string }>(
         `SELECT revision::text FROM library.collections
          WHERE id = $1::uuid AND owner_membership_id = $2::uuid FOR UPDATE`,
@@ -44,7 +31,6 @@ export class PostgresCollectionOrder implements CollectionOrder {
           operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
           occurredAt: context.occurredAt, rejection: { code: 'not-found' },
         })
-        await client.query('COMMIT')
         return result
       }
       if (readCollectionRevision(input.expectedVersion, input.collectionId) !== currentRevision) {
@@ -52,7 +38,6 @@ export class PostgresCollectionOrder implements CollectionOrder {
           operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
           occurredAt: context.occurredAt, rejection: { code: 'version-conflict' },
         })
-        await client.query('COMMIT')
         return result
       }
       const current = await client.query<{ position: number }>(
@@ -65,7 +50,6 @@ export class PostgresCollectionOrder implements CollectionOrder {
           operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
           occurredAt: context.occurredAt, rejection: { code: 'source-membership-missing' },
         })
-        await client.query('COMMIT')
         return result
       }
       let targetPosition: number
@@ -87,7 +71,6 @@ export class PostgresCollectionOrder implements CollectionOrder {
             operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
             occurredAt: context.occurredAt, rejection: { code: 'anchor-not-found' },
           })
-          await client.query('COMMIT')
           return result
         }
         const anchorPosition = anchor.rows[0].position
@@ -125,13 +108,7 @@ export class PostgresCollectionOrder implements CollectionOrder {
         operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
         occurredAt: context.occurredAt, value,
       })
-      await client.query('COMMIT')
       return result
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    })
   }
 }

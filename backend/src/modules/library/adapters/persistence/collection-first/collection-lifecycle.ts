@@ -9,9 +9,7 @@ import type {
   LibraryWriteResult,
 } from '../../../domain/collection-first.js'
 import {
-  libraryOperationFingerprint,
-  lockLibraryOperation,
-  readPriorLibraryOperation,
+  runLibraryOperation,
   recordAppliedLibraryOperation,
   recordRejectedLibraryOperation,
 } from '../postgres-library-operation-receipts.js'
@@ -25,18 +23,7 @@ export class PostgresCollectionLifecycle implements CollectionLifecycle {
   ): Promise<LibraryWriteResult<CollectionLifecycleReceipt>> {
     const kind = `collection-${input.kind}`
     const { context, ...payload } = input
-    const fingerprint = libraryOperationFingerprint(kind, context.memberId, payload)
-    const client = await this.pool.connect()
-    try {
-      await client.query('BEGIN')
-      await lockLibraryOperation(client, context.operationId)
-      const prior = await readPriorLibraryOperation<CollectionLifecycleReceipt>(client, {
-        operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
-      })
-      if (prior !== undefined) {
-        await client.query('COMMIT')
-        return prior
-      }
+    return runLibraryOperation<CollectionLifecycleReceipt>(this.pool, context, kind, payload, async (client, fingerprint) => {
       let value: CollectionLifecycleReceipt
       if (input.kind === 'create') {
         const created = await client.query<CollectionRow>(
@@ -55,7 +42,6 @@ export class PostgresCollectionLifecycle implements CollectionLifecycle {
             operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
             occurredAt: context.occurredAt, rejection: { code: 'not-found' },
           })
-          await client.query('COMMIT')
           return result
         }
         value = { collection: toCollectionWorkspaceSummary(created.rows[0]) }
@@ -76,7 +62,6 @@ export class PostgresCollectionLifecycle implements CollectionLifecycle {
             operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
             occurredAt: context.occurredAt, rejection: { code: 'not-found' },
           })
-          await client.query('COMMIT')
           return result
         }
         if (readCollectionRevision(input.expectedVersion, input.collectionId) !== row.revision) {
@@ -84,7 +69,6 @@ export class PostgresCollectionLifecycle implements CollectionLifecycle {
             operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
             occurredAt: context.occurredAt, rejection: { code: 'version-conflict' },
           })
-          await client.query('COMMIT')
           return result
         }
         if (input.kind === 'delete') {
@@ -137,13 +121,7 @@ export class PostgresCollectionLifecycle implements CollectionLifecycle {
         operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
         occurredAt: context.occurredAt, value,
       })
-      await client.query('COMMIT')
       return result
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    })
   }
 }

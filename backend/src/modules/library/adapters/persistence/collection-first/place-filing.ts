@@ -10,9 +10,7 @@ import type {
   PlaceFilingReceipt,
 } from '../../../domain/collection-first.js'
 import {
-  libraryOperationFingerprint,
-  lockLibraryOperation,
-  readPriorLibraryOperation,
+  runLibraryOperation,
   recordAppliedLibraryOperation,
   recordRejectedLibraryOperation,
 } from '../postgres-library-operation-receipts.js'
@@ -105,18 +103,7 @@ export class PostgresPlaceFiling implements PlaceFiling {
   async apply(mutation: PlaceFilingMutation): Promise<LibraryWriteResult<PlaceFilingReceipt>> {
     const kind = 'place-filing'
     const { context, ...payload } = mutation
-    const fingerprint = libraryOperationFingerprint(kind, context.memberId, payload)
-    const client = await this.pool.connect()
-    try {
-      await client.query('BEGIN')
-      await lockLibraryOperation(client, context.operationId)
-      const prior = await readPriorLibraryOperation<PlaceFilingReceipt>(client, {
-        operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
-      })
-      if (prior !== undefined) {
-        await client.query('COMMIT')
-        return prior
-      }
+    return runLibraryOperation<PlaceFilingReceipt>(this.pool, context, kind, payload, async (client, fingerprint) => {
       const place = await client.query(
         `SELECT id FROM places.canonical_places WHERE id = $1::uuid AND status = 'active'`,
         [mutation.placeId],
@@ -136,7 +123,6 @@ export class PostgresPlaceFiling implements PlaceFiling {
           operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
           occurredAt: context.occurredAt, rejection: { code: 'not-found' },
         })
-        await client.query('COMMIT')
         return result
       }
       const revisions = new Map(locked.rows.map((row) => [row.id, row.revision]))
@@ -146,7 +132,6 @@ export class PostgresPlaceFiling implements PlaceFiling {
           operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
           occurredAt: context.occurredAt, rejection: { code: 'version-conflict' },
         })
-        await client.query('COMMIT')
         return result
       }
       const responseCollections: Array<{
@@ -205,13 +190,7 @@ export class PostgresPlaceFiling implements PlaceFiling {
         operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
         occurredAt: context.occurredAt, value,
       })
-      await client.query('COMMIT')
       return result
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    })
   }
 }

@@ -10,9 +10,7 @@ import {
   type OpaqueVersion,
 } from '../../domain/collection-first.js'
 import {
-  libraryOperationFingerprint,
-  lockLibraryOperation,
-  readPriorLibraryOperation,
+  runLibraryOperation,
   recordAppliedLibraryOperation,
   recordRejectedLibraryOperation,
 } from './postgres-library-operation-receipts.js'
@@ -81,21 +79,7 @@ export class PostgresImportedCollectionMaterializer implements ImportedCollectio
   ): Promise<LibraryWriteResult<ImportedCollectionReceipt>> {
     const kind = 'imported-collection-materialization'
     const { context, ...payload } = input
-    const fingerprint = libraryOperationFingerprint(kind, context.memberId, payload)
-    const client = await this.pool.connect()
-    try {
-      await client.query('BEGIN')
-      await lockLibraryOperation(client, context.operationId)
-      const prior = await readPriorLibraryOperation<ImportedCollectionReceipt>(client, {
-        operationId: context.operationId,
-        memberId: context.memberId,
-        kind,
-        fingerprint,
-      })
-      if (prior !== undefined) {
-        await client.query('COMMIT')
-        return prior
-      }
+    return runLibraryOperation<ImportedCollectionReceipt>(this.pool, context, kind, payload, async (client, fingerprint) => {
 
       const binding = (await client.query<BindingRow>(
         `SELECT collection_id, binding_revision::text
@@ -113,7 +97,6 @@ export class PostgresImportedCollectionMaterializer implements ImportedCollectio
           operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
           occurredAt: context.occurredAt, rejection: { code: 'binding-version-conflict' },
         })
-        await client.query('COMMIT')
         return rejected
       }
       if (input.expectedBindingVersion !== undefined && (
@@ -128,7 +111,6 @@ export class PostgresImportedCollectionMaterializer implements ImportedCollectio
           operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
           occurredAt: context.occurredAt, rejection: { code: 'binding-version-conflict' },
         })
-        await client.query('COMMIT')
         return rejected
       }
 
@@ -150,7 +132,6 @@ export class PostgresImportedCollectionMaterializer implements ImportedCollectio
             operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
             occurredAt: context.occurredAt, rejection: { code: 'not-found' },
           })
-          await client.query('COMMIT')
           return rejected
         }
         collectionRevision = inserted.rows[0].revision
@@ -167,7 +148,6 @@ export class PostgresImportedCollectionMaterializer implements ImportedCollectio
             operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
             occurredAt: context.occurredAt, rejection: { code: 'not-found' },
           })
-          await client.query('COMMIT')
           return rejected
         }
         if (
@@ -178,7 +158,6 @@ export class PostgresImportedCollectionMaterializer implements ImportedCollectio
             operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
             occurredAt: context.occurredAt, rejection: { code: 'version-conflict' },
           })
-          await client.query('COMMIT')
           return rejected
         }
         collectionRevision = row.revision
@@ -194,7 +173,6 @@ export class PostgresImportedCollectionMaterializer implements ImportedCollectio
           operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
           occurredAt: context.occurredAt, rejection: { code: 'invalid-selection' },
         })
-        await client.query('COMMIT')
         return rejected
       }
 
@@ -291,13 +269,7 @@ export class PostgresImportedCollectionMaterializer implements ImportedCollectio
         operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
         occurredAt: context.occurredAt, value,
       })
-      await client.query('COMMIT')
       return result
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    })
   }
 }

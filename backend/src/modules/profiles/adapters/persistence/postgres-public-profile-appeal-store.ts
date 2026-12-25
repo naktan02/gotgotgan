@@ -1,5 +1,7 @@
 import type { Pool, PoolClient } from 'pg'
 
+import { inTransaction } from '../../../../platform/database/transaction.js'
+
 import type {
   PublicProfileAppealStore,
 } from '../../application/public-profile-appeals.js'
@@ -74,21 +76,6 @@ function nextTimestamp(occurredAt: string, ...current: Date[]): string {
   )
   if (latest === undefined || proposed > latest) return proposed.toISOString()
   return new Date(latest.getTime() + 1).toISOString()
-}
-
-async function transaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect()
-  try {
-    await client.query('BEGIN')
-    const result = await work(client)
-    await client.query('COMMIT')
-    return result
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined)
-    throw error
-  } finally {
-    client.release()
-  }
 }
 
 async function submitAppealInTransaction(
@@ -410,7 +397,7 @@ export class PostgresPublicProfileAppealStore implements PublicProfileAppealStor
   }
 
   submitAppeal(attempt: PublicProfileAppealAttempt) {
-    return transaction(this.pool, (client) => submitAppealInTransaction(client, attempt))
+    return inTransaction(this.pool, (client) => submitAppealInTransaction(client, attempt))
   }
 
   async listPendingAppeals(input: Readonly<{
@@ -449,6 +436,6 @@ export class PostgresPublicProfileAppealStore implements PublicProfileAppealStor
   }
 
   resolveAppeal(attempt: PublicProfileAppealResolutionAttempt) {
-    return transaction(this.pool, (client) => resolveAppealInTransaction(client, attempt))
+    return inTransaction(this.pool, (client) => resolveAppealInTransaction(client, attempt))
   }
 }

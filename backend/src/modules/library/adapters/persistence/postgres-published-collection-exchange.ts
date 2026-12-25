@@ -11,9 +11,7 @@ import type {
   PublishedCollectionCopyReceipt,
 } from '../../domain/collection-first.js'
 import {
-  libraryOperationFingerprint,
-  lockLibraryOperation,
-  readPriorLibraryOperation,
+  runLibraryOperation,
   recordAppliedLibraryOperation,
   recordRejectedLibraryOperation,
 } from './postgres-library-operation-receipts.js'
@@ -65,18 +63,7 @@ export class PostgresPublishedCollectionExchange implements PublishedCollectionE
         ? input.selection
         : { kind: input.selection.kind, placeIds: [...input.selection.placeIds].sort() },
     }
-    const fingerprint = libraryOperationFingerprint(kind, context.memberId, payload)
-    const client = await this.pool.connect()
-    try {
-      await client.query('BEGIN')
-      await lockLibraryOperation(client, context.operationId)
-      const prior = await readPriorLibraryOperation<PublishedCollectionCopyReceipt>(client, {
-        operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
-      })
-      if (prior !== undefined) {
-        await client.query('COMMIT')
-        return prior
-      }
+    return runLibraryOperation<PublishedCollectionCopyReceipt>(this.pool, context, kind, payload, async (client, fingerprint) => {
 
       const source = await client.query<SourceRow>(
         `SELECT collection.id, collection.revision::text
@@ -197,14 +184,8 @@ export class PostgresPublishedCollectionExchange implements PublishedCollectionE
          ) VALUES ($1::uuid,$2::uuid,$3::timestamptz)`,
         [input.targetCollectionId, input.publicationId, context.occurredAt],
       )
-      await client.query('COMMIT')
       return result
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    })
   }
 
   async setPublication(
@@ -217,18 +198,7 @@ export class PostgresPublishedCollectionExchange implements PublishedCollectionE
       expectedVersion: input.expectedVersion,
       visibility: input.visibility,
     }
-    const fingerprint = libraryOperationFingerprint(kind, context.memberId, payload)
-    const client = await this.pool.connect()
-    try {
-      await client.query('BEGIN')
-      await lockLibraryOperation(client, context.operationId)
-      const prior = await readPriorLibraryOperation<CollectionPublicationReceipt>(client, {
-        operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
-      })
-      if (prior !== undefined) {
-        await client.query('COMMIT')
-        return prior
-      }
+    return runLibraryOperation<CollectionPublicationReceipt>(this.pool, context, kind, payload, async (client, fingerprint) => {
       const current = await client.query<{
         revision: string
         visibility: 'private' | 'unlisted' | 'public'
@@ -279,13 +249,7 @@ export class PostgresPublishedCollectionExchange implements PublishedCollectionE
         operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
         occurredAt: context.occurredAt, value,
       })
-      await client.query('COMMIT')
       return result
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    })
   }
 }

@@ -1,4 +1,6 @@
-import type { PoolClient } from 'pg'
+import type { Pool, PoolClient } from 'pg'
+
+import { inTransaction } from '../../../../platform/database/transaction.js'
 
 import { fingerprintLibraryCommand } from '../../application/fingerprint.js'
 import type {
@@ -16,7 +18,25 @@ type OperationReceiptRow = Readonly<{
 
 const operationNamespace = 'gotgotgan.library.v2'
 
-export function libraryOperationFingerprint(
+export function runLibraryOperation<Value>(
+  pool: Pool,
+  context: Readonly<{ memberId: string; operationId: string }>,
+  kind: string,
+  payload: Record<string, unknown>,
+  apply: (client: PoolClient, fingerprint: string) => Promise<LibraryWriteResult<Value>>,
+): Promise<LibraryWriteResult<Value>> {
+  const { memberId, operationId } = context
+  const fingerprint = libraryOperationFingerprint(kind, memberId, payload)
+  return inTransaction(pool, async (client) => {
+    await lockLibraryOperation(client, operationId)
+    const prior = await readPriorLibraryOperation<Value>(client, {
+      operationId, memberId, kind, fingerprint,
+    })
+    return prior ?? apply(client, fingerprint)
+  })
+}
+
+function libraryOperationFingerprint(
   kind: string,
   memberId: string,
   input: Record<string, unknown>,
@@ -24,14 +44,14 @@ export function libraryOperationFingerprint(
   return fingerprintLibraryCommand({ namespace: operationNamespace, kind, memberId, input })
 }
 
-export async function lockLibraryOperation(client: PoolClient, operationId: string): Promise<void> {
+async function lockLibraryOperation(client: PoolClient, operationId: string): Promise<void> {
   await client.query(
     "SELECT pg_advisory_xact_lock(hashtextextended('gotgotgan.library.v2:' || $1, 0))",
     [operationId],
   )
 }
 
-export async function readPriorLibraryOperation<Value>(
+async function readPriorLibraryOperation<Value>(
   client: PoolClient,
   input: Readonly<{
     operationId: string

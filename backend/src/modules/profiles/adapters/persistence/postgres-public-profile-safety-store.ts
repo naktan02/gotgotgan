@@ -1,5 +1,7 @@
 import type { Pool, PoolClient } from 'pg'
 
+import { inTransaction } from '../../../../platform/database/transaction.js'
+
 import type { PublicProfileSafetyStore } from '../../application/public-profile-safety.js'
 import type {
   PendingPublicProfileReport,
@@ -232,30 +234,15 @@ async function moderateInTransaction(client: PoolClient, attempt: PublicProfileM
   return { status: 'applied' as const }
 }
 
-async function transaction<T>(pool: Pool, work: (client: PoolClient) => Promise<T>): Promise<T> {
-  const client = await pool.connect()
-  try {
-    await client.query('BEGIN')
-    const result = await work(client)
-    await client.query('COMMIT')
-    return result
-  } catch (error) {
-    await client.query('ROLLBACK').catch(() => undefined)
-    throw error
-  } finally {
-    client.release()
-  }
-}
-
 export class PostgresPublicProfileSafetyStore implements PublicProfileSafetyStore {
   constructor(private readonly pool: Pool) {}
 
   report(attempt: PublicProfileReportAttempt) {
-    return transaction(this.pool, (client) => reportInTransaction(client, attempt))
+    return inTransaction(this.pool, (client) => reportInTransaction(client, attempt))
   }
 
   moderate(attempt: PublicProfileModerationAttempt) {
-    return transaction(this.pool, (client) => moderateInTransaction(client, attempt))
+    return inTransaction(this.pool, (client) => moderateInTransaction(client, attempt))
   }
 
   async getModeration(handle: string) {
