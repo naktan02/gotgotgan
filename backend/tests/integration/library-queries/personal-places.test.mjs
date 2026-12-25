@@ -5,7 +5,7 @@ import test from 'node:test'
 import { startPreparedPlaceDatabase } from '../support/prepared-place-database.mjs'
 
 import {
-  at, collectionA, collectionA2, collectionB, memberA, memberB,
+  at, collectionA, collectionA2, collectionB, memberA, memberB, places,
   startLibraryQueriesPostgresFixture,
 } from './library-queries-postgres-fixture.mjs'
 
@@ -25,13 +25,34 @@ function measuredCommands(library, pool) {
     },
   })
   return async (input) => {
-    calls = 0
     const result = await store.change(input)
     return { calls, result }
   }
 }
 
-test('private places survive removal and only selected items rejoin a list', { timeout: 120_000 }, async () => {
+async function seedRelatedContent(fixture) {
+  const { database: { pool }, library } = fixture
+  const tagId = randomUUID()
+  const documentId = randomUUID()
+  await fixture.command(randomUUID(), memberA, { kind: 'create-tag', tagId, name: '기존 태그' })
+  await fixture.command(randomUUID(), memberA, { kind: 'tag-place', tagId, placeId: places[0] })
+  const writing = await import('../../../dist/modules/writing/index.js')
+  const writingQueries = new writing.PostgresWritingQueries(pool)
+  await writing.applyWritingCommand({
+    commandId: randomUUID(), memberId: memberA, occurredAt: at, store: new writing.PostgresWritingStore(pool),
+    command: { kind: 'create-entry', documentId, title: '기존 글', body: '기존 본문',
+      placeIds: [places[0]], visibility: 'private' },
+  })
+  const transfer = new library.PostgresCollectionTransferReader(pool)
+  return async () => ({
+    tags: (await fixture.queries.listTags({ memberId: memberA, limit: 20 })).items,
+    preferences: await fixture.libraryStore.getPlacePreferences(memberA, places[0]),
+    document: (await writingQueries.get({ memberId: memberA, documentId })).document,
+    exported: (await transfer.read({ memberId: memberA, collectionId: collectionA })).items,
+  })
+}
+
+test('private places survive removal and only selected items rejoin a list', { timeout: 120_000 }, async (t) => {
   const fixture = await startLibraryQueriesPostgresFixture('place-personal-places')
   try {
     const { database: { pool }, library, seedCollections } = fixture
@@ -56,6 +77,12 @@ test('private places survive removal and only selected items rejoin a list', { t
     for (const changes of [{ collectionId: collectionA2 }, { reviewIds: 'all' }, { memberId: memberB }]) {
       await assert.rejects(store.list({ ...pageInput, cursor: page.nextCursor, ...changes }), library.InvalidLibraryCursorError)
     }
+    const related = await seedRelatedContent(fixture)
+    const before = await related()
+    assert.equal(before.tags[0].placeCount, 1)
+    assert.equal(before.preferences.personalRating, 4.4)
+    assert.equal(before.document.body, '기존 본문')
+    assert.equal(before.exported.length, 3)
     const manual = { name: '우리 집 앞', note: '일요일 아침' }
     const original = { context: context(), kind: 'save', items: [manual],
       expectedVersion: (await list()).version, collectionId: collectionA }
@@ -79,11 +106,7 @@ test('private places survive removal and only selected items rejoin a list', { t
     assert.deepEqual((await fixture.queries.getCollection({
       memberId: memberA, collectionId: collectionA, limit: 20,
     })).places.map((item) => item.placeId), positions.rows.slice(0, 3).map((row) => row.canonical_place_id))
-    const snapshot = await new library.PostgresCollectionTransferReader(pool).read({
-      memberId: memberA, collectionId: collectionA,
-    })
-    assert.deepEqual(snapshot.items.map((item) => item.placeId),
-      positions.rows.slice(0, 3).map((row) => row.canonical_place_id))
+    assert.deepEqual(await related(), before)
     const input = ['가', '나', '다'].map((name) => ({ name, source: { provider: 'naver', placeId: name } }))
     const saved = await save(input)
     const ids = saved.value.added
@@ -152,19 +175,28 @@ test('private places survive removal and only selected items rejoin a list', { t
     const batch = Array.from({ length: 1000 }, (_, i) => ({
       name: '일괄 ' + i, source: { provider: 'naver', placeId: 'bulk-' + i },
     }))
-    const measured = measuredCommands(library, pool)
-    const insert = async (items) => measured({
-      context: context(), collectionId: collectionA, expectedVersion: (await list()).version,
-      kind: 'save', items,
-    })
+    const insert = async (items, memberId = memberA, collectionId = collectionA) =>
+      measuredCommands(library, pool)({
+        context: context(memberId), collectionId, expectedVersion: (await list(collectionId, memberId)).version,
+        kind: 'save', items,
+      })
     const single = await insert([{ name: '단일', source: { provider: 'naver', placeId: 'single' } }])
-    const bulk = await insert(batch)
-    const repeat = await insert(batch)
+    const runBoth = () => Promise.all([insert(batch), insert(batch, memberB, collectionB)])
+    const [bulk, other] = await runBoth()
+    const [repeat, otherRepeat] = await runBoth()
     assert.equal(single.result.value.added.length, 1)
-    assert.equal(bulk.result.value.added.length, 1000)
-    assert.equal(repeat.result.value.added.length, 0)
-    assert.equal(bulk.calls, single.calls)
-    assert.ok(repeat.calls <= bulk.calls)
+    for (const saved of [bulk, other]) {
+      assert.equal(saved.result.value.added.length, 1000)
+      assert.equal(saved.calls, single.calls)
+    }
+    assert.equal(new Set([...bulk.result.value.added, ...other.result.value.added]).size, 2000)
+    for (const replay of [repeat, otherRepeat]) {
+      assert.equal(replay.result.value.added.length, 0)
+      assert.ok(replay.calls <= bulk.calls)
+    }
+    t.diagnostic('SQL calls (single, concurrent batches, repeated batches): ' +
+      [single, bulk, other, repeat, otherRepeat].map(run => run.calls).join(', '))
+    assert.deepEqual(await related(), before)
     const allIds = async (readPage) => {
       const ids = []
       let cursor
@@ -179,6 +211,8 @@ test('private places survive removal and only selected items rejoin a list', { t
     }
     assert.deepEqual((await allIds((input) => store.list({ ...pageInput, ...input }))).slice(-1000),
       bulk.result.value.added)
+    assert.deepEqual((await allIds(input => store.list({ memberId: memberB, collectionId: collectionB, ...input })))
+      .slice(-1000), other.result.value.added)
     const historyInput = { memberId: memberA, scope: 'history', query: '일괄' }
     const hits = await allIds((input) => store.search({ ...historyInput, ...input }))
     assert.deepEqual(hits, [...bulk.result.value.added].sort().reverse())

@@ -5,37 +5,39 @@
 
 ```mermaid
 flowchart TD
-  subgraph B["서버 · 계획"]
-    A["1 · DB 공통 처리"] -->|"✅ 연결과 오류 처리 검증"| J["2 · 작업자 실행"]
-    J -->|"✅ 중단과 종료 검증"| T["3 · SQL 분리"]
-    T -->|"✅ 의존 검사"| D["4 · 개인 장소 DB"]
-    D -->|"✅ 소유권과 복원 검증"| K["5 · 저장 API"]
-    K -->|"✅ 선택한 항목만 저장"| I["6 · 통합 저장"]
-    I -->|"✅ 내 목록에서 후보 선택"| R["7 · 검색과 추천"]
-    I -->|"✅ 허용한 ID만 전달"| V["8 · 공용 확인"]
-    V -.->|"❌ 권한 없음"| P["개인 기록 유지"]
-    R -->|"✅ 추천 효과 검증"| C["9 · 참여자 추천"]
-    V -->|"✅ 발행 근거 확보"| C
+  subgraph verified["서버와 일회용 DB에서 확인"]
+    A["1 · DB 공통 처리"] --> J["2 · 작업자 실행"]
+    J --> T["3 · SQL 분리"]
+    T --> D["4 · 개인 장소 DB"]
+    D --> K["5 · 개인 저장 API"]
   end
-  K -->|"✅ 응답 규칙 확정"| F["화면 설계"]
-  F -->|"✅ 실제 API로 대조"| R
+  K -->|"승인한 항목만 저장"| I["6 · 가져오기 연결"]
+  I -->|"내 목록에서 후보 선택"| R["7 · 검색과 추천"]
+  I -->|"허용한 ID만 전달"| V["8 · 공용 확인"]
+  V -.->|"권한 없음"| P["개인 기록 유지"]
+  R -->|"추천 효과 검증"| C["9 · 참여자 추천"]
+  V -->|"발행 근거 확보"| C
+  K -.->|"재개 시 실제 API와 대조"| F["화면 작업 보류"]
+  style verified fill:#e1f4ec,stroke:#79bba4,color:#124f43
+  style I fill:#e7effc,stroke:#355da5,color:#1d4475,stroke-width:2px
+  style F fill:#fff2ee,stroke:#da8975,color:#82341f
 ```
 
-## 다음은 5단계 저장 API다
+## 다음은 6단계 가져오기 연결이다
 
-1~4단계는 서버 코드와 일회용 DB에서 검증했다(`source-only`).
-[서비스 전체 흐름](../product/vision-and-scope.md) 중 HTTP와 네이버 가져오기는 아직 [공용 ID를 먼저 찾는 경로](../domain/ingestion-and-resolution.md)를 쓴다.
+1~5단계는 서버 코드와 일회용 DB에서 검증했다(`source-only`).
+[서비스 전체 흐름](../product/vision-and-scope.md) 중 직접 등록과 선택 복원은 [회원 API](../api/public-http-v1.md#개인-장소를-저장하고-다시-선택하는-순서)에서 가능하다. 네이버 가져오기는 아직 [공용 ID를 먼저 찾는 경로](../domain/ingestion-and-resolution.md)를 쓴다.
 
 ### 확인한 범위
 
 - [x] 1~2. [DB 연결 반환](../../backend/tests/database-transaction.test.ts)과 [작업자 종료](../../backend/tests/run-jobs.test.ts)를 공통 처리한다.
 - [x] 3. [전송 업무와 SQL](../architecture/module-layout.md)을 분리하고 [임대 회수·취소](../../backend/tests/integration/transfer-operations/import-lease-cancel.test.mjs)를 검사한다.
 - [x] 4. [개인 저장·선택 복원·목록 순서](../../backend/tests/integration/library-queries/personal-places.test.mjs)와 [공개 복사 범위](../../backend/tests/integration/public-collection-discovery.test.mjs)를 검증한다.
+- [x] 5. [개인 저장 API](../../backend/tests/integration/library-queries/personal-places-http.test.mjs)에서 회원 권한, 동시 수정, 페이지 경계, 제외와 선택 복원을 검증했다.
+- [x] 5. [두 회원 동시 저장](../data/2026-12-25-database-review.md#새-개인-장소-db에서-확인한-범위)에서 태그·평가·글·공개 복사·내보내기를 대조했다. [검색과 전송 설정](../architecture/module-layout.md)을 분리하고 [서버 시작과 종료](../../backend/tests/integration/database-migrations.test.mjs)를 확인했다.
 
-### 5~6단계에서 개인 저장을 연결한다
+### 6단계에서 가져오기를 개인 저장에 연결한다
 
-- [ ] 5. [목록·기록·일괄 복원](../domain/personal-library.md) API에서 소유권, 버전 충돌, 페이지 경계를 실제 응답으로 검증한다.
-- [ ] 5. [일괄 저장 실측](../data/2026-12-25-database-review.md#새-개인-장소-db에서-확인한-범위)을 여러 회원으로 넓히고 태그·평가·글과 공개 복사·내보내기를 대조한다.
 - [ ] 6. [승인한 항목만 개인 저장](../domain/ingestion-and-resolution.md)하고 미승인·취소·변조 시 확인 예약과 공용 변경이 모두 0건인지 확인한다.
 - [ ] 6. [전송 모듈](../../backend/src/modules/transfers/README.md)이 일회성 입력도 같은 회원의 원본 목록과 항목으로 식별하고 출처·순서·스냅샷 버전을 보존한다.
 
@@ -51,7 +53,7 @@ flowchart TD
 
 | 시점 | 판단 |
 |---|---|
-| 5단계 통과 전 | 화면 변경을 보류한다. 계약이 정해지면 복원·기록 검색·추천 제외를 모의 응답과 실제 API에서 대조한다 |
+| 화면 작업 | 보류한다. 재개할 때 회원 API로 선택 복원·기록 검색·추천 제외를 대조한다 |
 | 6단계 | [허용 범위](../integrations/saved-place-web-import-feasibility.md)에 따라 네이버부터 연결한다. Google은 파일을 우선 검토한다. 외부 자동 쓰기는 보류한다 |
 | 원본 키 부족 | 이름만으로 합치지 않는다. 미리보기에서 회원이 중복을 확인한다 |
 | 부분 실패 | 확정된 묶음은 보존한다. 실패한 묶음만 같은 키로 재시도한다. 공용 조회나 추천이 개인 저장을 막으면 해당 연동을 끈다 |
@@ -61,8 +63,6 @@ flowchart TD
 
 | 단계 | 변경할 경계 | 통과 기준 |
 |---|---|---|
-| 5 | [HTTP 조립](../../backend/src/entrypoints/http/production-runtime.ts)에서 검색과 전송 설정·종료를 분리한다 | 연결별 해제 주체와 실패 시 종료 순서를 보존한다 |
-| 5 | [개인 명령](../../backend/src/modules/library/application/personal-places/)과 공개 복사를 구분한다 | 개인 조회 권한이 공개 응답으로 확대되지 않는다 |
 | 7 | [검색 갱신](../../backend/src/modules/search/adapters/persistence/postgres-canonical-catalog-projection.ts)의 장소·지역·분류 직접 조회를 소유 모듈로 옮긴다 | 같은 버전 재생 결과가 같다. 다른 스키마 직접 조회를 검사로 막는다 |
 | 7 | 회원·목록·순서·개인 ID와 회원·태그·개인 ID 순의 [인덱스](../data/postgresql-postgis.md)를 시험한다 | 페이지 토큰을 회원과 조건에 묶고 마지막 키에서 이어 읽는다 |
 | 8 | [수집 업무와 계약](../../backend/src/modules/ingestion/application/)을 수집·확인·재처리 단위로 검토한다 | 작업별 임대와 복구 담당자가 하나다. 확인 시각과 유효 기한, 다음 시도와 실패 사유를 구분한다 |

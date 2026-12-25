@@ -151,18 +151,25 @@ CREATE INDEX job_history ON ingestion.provider_place_detail_jobs
 
 ## 새 개인 장소 DB에서 확인한 범위
 
-[000063](../../backend/migrations/000063_personal_places.ts)을 적용한 일회용 DB에 한 회원과 목록 하나를 만들었다.
-아래 수치는 [목록 순서 통합](../../backend/migrations/000064_unify_collection_items.ts) 전의 측정값이다.
-공용 장소는 비웠다. 아래는 [새 내부 저장소](../../backend/src/modules/library/adapters/persistence/personal-places/)에 합성 자료를 넣은 별도 실험이다.
+### 두 회원이 같은 출처의 장소를 동시에 저장한 결과
 
-| 외부 ID가 있는 입력 | 추가 소속 | 트랜잭션당 SQL 호출 |
+[000066](../../backend/migrations/000066_personal_place_paging.ts)까지 적용한 일회용 DB에서 [저장소 검사](../../backend/tests/integration/library-queries/personal-places.test.mjs)를 실행했다.
+두 회원이 같은 외부 ID 1,000개를 각자 저장했다. 회원별 개인 ID 2,000개가 서로 겹치지 않았다.
+
+| 외부 ID가 있는 입력 | 추가 소속 | 명령당 SQL 호출 |
 |---|---:|---:|
-| 신규 1건 | 1 | 9 |
-| 신규 1,000건 | 1,000 | 9 |
-| 같은 1,000건을 새 명령으로 재입력 | 0 | 8 |
+| 회원 한 명이 1건 저장 | 1 | 9 |
+| 두 회원이 각 1,000건 동시 저장 | 각 1,000 | 각각 9 |
+| 같은 묶음을 새 명령으로 동시 재입력 | 각 0 | 각각 8 |
 
-[회귀 검사](../../backend/tests/integration/library-queries/personal-places.test.mjs)는 연결 하나에서 `BEGIN`부터 `COMMIT`까지 센다.
-사전에 목록 버전을 읽는 호출은 제외한다. 기존 네이버 가져오기와 HTTP 응답 속도는 이 수치로 판단하지 않는다.
+- 명령의 `BEGIN`부터 `COMMIT`까지 센다. 사전 버전 조회와 HTTP 인증은 제외했다. 실제 외부 서비스는 호출하지 않았다.
+- 회원별로 50건씩 목록을 끝까지 읽고 입력 순서와 대조했다. 같은 시각에 등록한 장소는 개인 ID 순으로 구분했다.
+- 개인 저장 전후 태그·별점·글과 내보내기 항목이 같았다. [공개 복사](../../backend/tests/integration/public-collection-discovery.test.mjs)에도 개인 전용 항목이 들어가지 않았다.
+
+### 목록 통합 전의 단일 회원 측정
+
+아래 표는 [000063](../../backend/migrations/000063_personal_places.ts) 시점에 공용 장소 없이 한 회원과 목록 하나로 측정했다.
+[목록 통합](../../backend/migrations/000064_unify_collection_items.ts)과 페이지 조회 도입 전의 수치다.
 
 | 한 목록의 소속 수 | 전체 목록 조회 | 이름·메모에서 ‘식당 999’ 검색 | 일치한 장소 |
 |---|---:|---:|---:|
