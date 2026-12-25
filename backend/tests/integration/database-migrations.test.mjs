@@ -597,6 +597,10 @@ test('database preparation confines runtime authority and persists Place access 
       id: directSave.json().added[0], name: '골목 카페', note: '조용한 2층', canonicalPlaceId: null,
     }])
 
+    const closing = httpRuntime.close()
+    assert.equal(httpRuntime.close(), closing)
+    await closing
+
     const { createOidcProcessRuntime } = await import(
       '../../../apps/web/src/platform/auth/oidc-process-runtime.ts'
     )

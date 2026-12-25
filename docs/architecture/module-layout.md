@@ -8,15 +8,28 @@
 flowchart TD
   subgraph backend["backend"]
     E["entrypoints"] -->|"✅ 대기·중단"| J["platform/jobs"]
+    E -->|"✅ 요청 기록"| H["platform/http"]
+    E -->|"✅ 경로 등록"| L["library/transport/http"]
+    L -->|"✅ 회원과 명령 전달"| A["library/application"]
+    E -->|"✅ 개인 저장 구현"| S["library/adapters/persistence"]
+    S -->|"✅ 저장 계약 구현"| A
+    S -->|"✅ 트랜잭션 종료"| D
     T["transfers/application"]
     E -->|"✅ DB 구현 선택"| P["transfers/adapters/persistence"]
     P -->|"✅ 저장·임대 계약 구현"| T
     P -->|"✅ 트랜잭션 종료"| D["platform/database"]
   end
+  classDef shared fill:#e7effc,stroke:#85a6dd,color:#1d4475
+  classDef owner fill:#e1f4ec,stroke:#79bba4,color:#124f43
+  class J,H,D shared
+  class A,T owner
+  style backend fill:#f8fafc,stroke:#cbd5e1
 ```
 
 | 구현 | 책임과 검사 |
 |---|---|
+| [HTTP 조립](../../backend/src/entrypoints/http/production-runtime.ts) | [검색](../../backend/src/entrypoints/http/search.ts)과 [전송](../../backend/src/entrypoints/http/transfers.ts)이 각자 설정을 묶는다. 인증과 연결 풀은 [한 곳에서 관리](lifecycle-and-failure-model.md)한다 |
+| [개인 저장](../../backend/src/modules/library/transport/http/register-personal-places-http.ts) | 회원 권한과 요청 형식을 확인하고 [보관함 계약](../../backend/src/modules/library/application/personal-places/commands.ts)을 호출한다. 페이지 경계는 보관함이, SQL은 저장 구현이 맡는다 |
 | [가져오기 업무](../../backend/src/modules/transfers/application/import-materialization/) | 중단과 재시도, 장소 확인과 목록 버전 적용 순서를 정한다. [검사](../../tests/architecture/backend-boundaries.test.mjs)가 업무 계층의 PostgreSQL 의존을 막는다 |
 | [가져오기 저장](../../backend/src/modules/transfers/adapters/persistence/import-materialization/) | 같은 임대를 공유하며 중간 결과와 완료를 기록한다. [취소와 임대 회수](../../backend/tests/integration/transfer-operations/import-lease-cancel.test.mjs)를 검증한다 |
 | [공통 DB 처리](../../backend/src/platform/database/transaction.ts) | 쓰기 연결의 확정과 반환을 맡는다. 명령 재사용 판단은 보관함이 맡는다 |

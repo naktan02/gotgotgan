@@ -11,9 +11,12 @@ import {
 test('personal HTTP commands enforce member, revision, request identity and restoration scope', { timeout: 120_000 }, async () => {
   const fixture = await startLibraryQueriesPostgresFixture('place-personal-http')
   const { database: { pool }, library, libraryStore, queries } = fixture
+  const events = []
   const app = buildHttpApplication({
+    onRequestCompleted: event => events.push(event),
     library: {
       authorizer: async (auth, permission) => {
+        if (auth === 'unavailable') throw new Error('private authorization failure')
         if (!auth) return { status: 'authentication-required' }
         if (auth === 'reader' && permission !== 'library.read') return { status: 'access-denied' }
         return { status: 'authorized', memberId: auth === 'b' ? memberB : memberA }
@@ -29,6 +32,11 @@ test('personal HTTP commands enforce member, revision, request identity and rest
     })
     assert.equal(response.statusCode, expected, response.body.slice(0, 300))
     assert.equal(response.headers['cache-control'], 'no-store')
+    const event = events.at(-1)
+    assert.equal(event.route, '/v1/library/personal-places/' + path)
+    assert.equal(event.http_status, expected)
+    assert.equal(event.request_id, response.headers['x-request-id'])
+    if (response.json().correlationRef) assert.equal(response.json().correlationRef, event.request_id)
     return response.json()
   }
   const query = (body, status = 200, auth = 'a') =>
@@ -40,6 +48,7 @@ test('personal HTTP commands enforce member, revision, request identity and rest
   try {
     await fixture.seedCollections()
     await query(list, 401, '')
+    assert.equal((await query(list, 503, 'unavailable')).retryable, true)
     await query(list, 404, 'b')
     await query({ ...list, memberId: memberB }, 400)
     const { collectionRevision } = await query(list, 200, 'reader')
@@ -95,6 +104,18 @@ test('personal HTTP commands enforce member, revision, request identity and rest
     })))
     assert.deepEqual(race.map(r => r.statusCode).sort(), [201, 409])
     assert.equal((await query(list)).items.length, 1)
+    const otherList = await query({ ...list, collectionId: collectionA })
+    const included = await write({
+      kind: 'include', collectionId: collectionA,
+      expectedCollectionRevision: otherList.collectionRevision, placeIds: saved.added,
+    })
+    assert.deepEqual(included.added, saved.added)
+    assert.equal((await query(active)).items.length, 3)
+    assert.equal((await query(list)).items.length, 1)
+    const logged = JSON.stringify(events)
+    for (const marker of [memberA, memberB, collectionA, ...saved.added, '비공개', 'private authorization failure']) {
+      assert.equal(logged.includes(marker), false)
+    }
   } finally {
     await app.close()
     await fixture.close()

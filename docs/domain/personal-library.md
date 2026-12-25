@@ -30,6 +30,7 @@ stateDiagram-v2
 
 | 공개 계약 | 역할 |
 |---|---|
+| [`PersonalPlaces`](../api/public-http-v1.md#개인-장소를-저장하고-다시-선택하는-순서) | 직접 저장·다른 목록에 추가·제외·선택 복원과 본인 기록·추천 후보 조회를 처리한다 |
 | `PersonalLibraryWorkspace` | 목록과 그 안의 장소를 페이지로 읽는다. 공용 이름과 위치는 조립 계층이 제공한다 |
 | `PlaceFiling` | 선택한 여러 목록 소속을 한 번에 바꾼다. 아직 읽지 않은 소속은 보존한다 |
 | `CollectionOrder` | `first`·`last` 또는 `before`·`after`로 순서를 지정한다. DB의 `position`을 노출하지 않는다 |

@@ -16,7 +16,6 @@ import {
 import {
   InvalidLibraryCursorError,
   PostgresCollectionLifecycle,
-  PostgresCollectionTransferReader,
   PostgresCollectionOrder,
   PostgresLibraryQueries,
   PostgresPersonalPlaces,
@@ -28,15 +27,12 @@ import {
   saveImportedPlace,
 } from '../../modules/library/index.js'
 import {
-  materializeSuggestedPlace,
-  EncryptedFileCaptureArtifactStore,
   PostgresConnectorImports,
   PostgresImportManagement,
   PostgresImportQueries,
   PostgresImportQueue,
   PostgresImportReview,
   PostgresIngestionStore,
-  recordSuggestionObservation,
   type CanonicalPlaceMaterializationPort,
 } from '../../modules/ingestion/index.js'
 import {
@@ -52,36 +48,15 @@ import {
   PostgresPublicProfileSafetyStore,
   PostgresPublicProfileStore,
 } from '../../modules/profiles/index.js'
-import {
-  createCatalogPlaceMapSearch,
-  createCatalogPlaceMapSearchV3,
-  createCatalogExploration,
-  createCatalogExplorationV2,
-  createCatalogPlaceSearch,
-  createPlaceSearch,
-  createPlaceSuggestionMaterialization,
-  createPlaceSuggestionSelection,
-  createPlaceSuggestions,
-  PostgresCatalogMapSearch,
-  PostgresCatalogMapSearchV3,
-  PostgresLocalSearch,
-  PostgresPlaceSuggestions,
-  projectLocalPlace,
-} from '../../modules/search/index.js'
-import { PostgresAreaCatalog, reviewedKoreanPublicSbizAreaVocabulary, searchGeographicCatalog, searchLegacyGeographicCatalog } from '../../modules/areas/index.js'
+import { PostgresLocalSearch } from '../../modules/search/index.js'
 import { PostgresTaxonomyStore } from '../../modules/taxonomy/index.js'
-import {
-  PostgresConnectorCaptures,
-  PostgresMemberImportedPlaces,
-  PostgresOutboundExecutions,
-  PostgresProviderTransfers,
-  PostgresTransferOperations,
-  PostgresWebImportAcquisitions,
-  WebImportAcquisitions,
-} from '../../modules/transfers/index.js'
+import { PostgresMemberImportedPlaces } from '../../modules/transfers/index.js'
 import { PostgresVisitQueries, PostgresVisitStore } from '../../modules/visits/index.js'
 import { PostgresWritingQueries, PostgresWritingStore } from '../../modules/writing/index.js'
 import type { ProductAuthorizer } from '../../platform/http/product-authorization.js'
+import { createHttpCompletionSink } from '../../platform/http/request-log.js'
+import { createSearchHttp } from './search.js'
+import { createTransferHttp } from './transfers.js'
 import { buildHttpApplication } from './app.js'
 import type { ProductionHttpConfig } from './config.js'
 import { createCanonicalLibrarySummaryReader } from '../catalog/library-place-summaries.js'
@@ -108,6 +83,19 @@ export async function createProductionHttpRuntime(
   })
   let closePromise: Promise<void> | undefined
   let profileReportCleanupTimer: NodeJS.Timeout | undefined
+  let initialized: ReturnType<typeof buildHttpApplication> | undefined
+
+  const close = (): Promise<void> => {
+    closePromise ??= (async () => {
+      if (profileReportCleanupTimer !== undefined) clearInterval(profileReportCleanupTimer)
+      try {
+        await initialized?.close()
+      } finally {
+        await pool.end()
+      }
+    })()
+    return closePromise
+  }
 
   try {
     await pool.query('SELECT 1')
@@ -230,7 +218,6 @@ export async function createProductionHttpRuntime(
     const publicProfileStore = new PostgresPublicProfileStore(pool)
     const publicProfileSafetyStore = new PostgresPublicProfileSafetyStore(pool)
     const publicProfileAppealStore = new PostgresPublicProfileAppealStore(pool)
-    const placeSuggestions = new PostgresPlaceSuggestions(pool)
     const ingestionStore = new PostgresIngestionStore(pool)
     const connectorImports = new PostgresConnectorImports(pool)
     const importQueue = new PostgresImportQueue(pool)
@@ -278,92 +265,8 @@ export async function createProductionHttpRuntime(
       resolveProviderIdentity: (identity) => canonicalStore.resolveProviderIdentity(identity),
       apply: (attempt) => applyCanonicalResolution({ ...attempt, store: canonicalStore }),
     }
-    const suggest = createPlaceSuggestions({
-      sources: [placeSuggestions],
-      store: placeSuggestions,
-      nextId: randomUUID,
-      now,
-    })
-    const selectSuggestion = createPlaceSuggestionSelection({
-      store: placeSuggestions,
-      now,
-      recordObservation: async (input) => (
-        await recordSuggestionObservation(input, ingestionStore)
-      ).status,
-    })
-    const materializeSuggestion = createPlaceSuggestionMaterialization({
-      store: placeSuggestions,
-      now,
-      materialize: async (input) => {
-        const result = await materializeSuggestedPlace({
-          input,
-          ingestionStore,
-          canonical: canonicalMaterialization,
-        })
-        if (input.location !== null) {
-          await projectLocalPlace({
-            placeId: result.canonicalPlaceId,
-            sourceVersion: 1,
-            name: input.name,
-            areaLabel: input.areaLabel,
-            latitude: input.location.latitude,
-            longitude: input.location.longitude,
-            primaryTaxonomy: null,
-            taxonomyKeys: [],
-            evidenceStatus: 'unverified',
-            projectedAt: input.acquiredAt,
-          }, localSearch)
-        }
-        return result
-      },
-    })
-    const areaCatalog = new PostgresAreaCatalog(pool)
-    const catalogVocabulary = {
-      listAreas: async () => reviewedKoreanPublicSbizAreaVocabulary(await areaCatalog.listCurrentVersions()),
-      listTaxonomies: async () => (await taxonomyStore.listCurrent())
-        .filter((node) => node.active)
-        .map(({ key, version, parentKey, label, kind }) => ({
-          key, version, parentKey, label, kind,
-        })),
-    }
-    const providerTransfers = new PostgresProviderTransfers({
-      pool,
-      collections: new PostgresCollectionTransferReader(pool),
-      // Provider-specific transfer adapters are configured independently. An empty map keeps
-      // production capability responses truthful until an approved integration is composed.
-      enabledConnectionAuthMethods: {},
-      sources: [],
-      targets: [],
-      now,
-    })
-    const importAcquisitions = config.importAcquisitions === undefined
-      ? undefined
-      : new WebImportAcquisitions({
-          store: new PostgresWebImportAcquisitions(pool, now),
-          artifacts: new EncryptedFileCaptureArtifactStore({
-            ...config.importAcquisitions.artifacts,
-            now,
-          }),
-          artifactRetentionMilliseconds:
-            config.importAcquisitions.artifactRetentionMilliseconds,
-          remoteBrowserEnabled: config.importAcquisitions.remoteBrowserEnabled,
-          now,
-        })
-    const transferOperations = new PostgresTransferOperations(pool, now)
-    const connectorTransfers = new PostgresConnectorCaptures(pool, {
-      grantTtlMilliseconds: 5 * 60 * 1_000,
-      maximumChunkBytes: 4 * 1_024 * 1_024,
-      now,
-    })
-    const outboundExecution = new PostgresOutboundExecutions(pool, transferOperations, {
-      grantTtlMilliseconds: 5 * 60 * 1_000,
-      receiptTtlMilliseconds: 60 * 60 * 1_000,
-      reconciliationTtlMilliseconds: 24 * 60 * 60 * 1_000,
-      maximumBytes: 128 * 1_024 * 1_024,
-      maximumBatches: 1_000,
-      now,
-    })
     const application = buildHttpApplication({
+      onRequestCompleted: createHttpCompletionSink(process.env),
       access: {
         principalVerifier,
         membershipDirectory: store,
@@ -438,52 +341,11 @@ export async function createProductionHttpRuntime(
         },
         now,
       },
-      search: {
-        authorizer: productAuthorizer,
-        explore: createCatalogExploration({ source: localSearch, vocabulary: catalogVocabulary, destinations: searchLegacyGeographicCatalog }),
-        exploreV2: createCatalogExplorationV2({ source: localSearch, vocabulary: catalogVocabulary, destinations: searchGeographicCatalog }),
-        search: createPlaceSearch({ sources: [localSearch] }),
-        catalog: createCatalogPlaceSearch({
-          source: localSearch,
-          vocabulary: catalogVocabulary,
-        }),
-        catalogMap: createCatalogPlaceMapSearch({
-          source: new PostgresCatalogMapSearch(pool),
-          vocabulary: catalogVocabulary,
-        }),
-        catalogMapV3: createCatalogPlaceMapSearchV3({
-          source: new PostgresCatalogMapSearchV3(pool), vocabulary: catalogVocabulary,
-          readTaxonomy: async () => (await taxonomyStore.listCurrent()).filter((node) => node.active),
-        }),
-        suggestions: {
-          suggest,
-          select: selectSuggestion,
-          materialize: materializeSuggestion,
-        },
-      },
+      search: createSearchHttp({
+        pool, productAuthorizer, now, localSearch, taxonomyStore, ingestionStore, canonicalMaterialization,
+      }),
+      ...createTransferHttp({ pool, productAuthorizer, now, config }),
       taxonomy: { store: taxonomyStore },
-      transfers: {
-        authorizer: productAuthorizer,
-        transfers: providerTransfers,
-      },
-      importAcquisitions: {
-        authorizer: productAuthorizer,
-        ...(importAcquisitions === undefined ? {} : { acquisitions: importAcquisitions }),
-        remoteBrowserEnabled: config.importAcquisitions?.remoteBrowserEnabled ?? false,
-      },
-      transferOperations: {
-        authorizer: productAuthorizer,
-        operations: transferOperations,
-      },
-      connectorTransfers: {
-        authorizer: productAuthorizer,
-        receiver: connectorTransfers,
-        maximumCaptureRequestBytes: 4 * 1_024 * 1_024 + 65_536,
-      },
-      outboundExecution: {
-        authorizer: productAuthorizer,
-        control: outboundExecution,
-      },
       visits: {
         authorizer: productAuthorizer,
         store: visitStore,
@@ -502,6 +364,7 @@ export async function createProductionHttpRuntime(
       },
     })
 
+    initialized = application
     const cleanupExpiredProfileReports = async () => {
       await publicProfileSafetyStore.deleteExpiredReports({
         now: now().toISOString(),
@@ -514,26 +377,13 @@ export async function createProductionHttpRuntime(
     }, 60 * 60 * 1_000)
     profileReportCleanupTimer.unref()
 
-    const close = (): Promise<void> => {
-      closePromise ??= (async () => {
-        if (profileReportCleanupTimer !== undefined) {
-          clearInterval(profileReportCleanupTimer)
-          profileReportCleanupTimer = undefined
-        }
-        await application.close()
-        await pool.end()
-      })()
-      return closePromise
-    }
-
     return {
       application,
       listen: () => application.listen(config.listener),
       close,
     }
   } catch (error) {
-    if (profileReportCleanupTimer !== undefined) clearInterval(profileReportCleanupTimer)
-    await pool.end().catch(() => undefined)
+    await close().catch(() => undefined)
     throw error
   }
 }

@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+
 import Fastify, { type FastifyInstance } from 'fastify'
 import { processStatusSchema, type ProcessStatus } from '@place/contracts/http'
 
@@ -31,8 +33,10 @@ import {
 } from '../../modules/transfers/index.js'
 import { registerVisitsHttpRoutes, type VisitsHttpDependencies } from '../../modules/visits/index.js'
 import { registerWritingHttpRoutes, type WritingHttpDependencies } from '../../modules/writing/index.js'
+import { registerRequestLog, type HttpCompletionSink } from '../../platform/http/request-log.js'
 
 export type HttpApplicationOptions = Readonly<{
+  onRequestCompleted?: HttpCompletionSink
   access?: AccessHttpDependencies
   connector?: ConnectorHttpDependencies
   library?: LibraryHttpDependencies
@@ -53,7 +57,8 @@ export type HttpApplicationOptions = Readonly<{
 }>
 
 export function buildHttpApplication(options: HttpApplicationOptions = {}): FastifyInstance {
-  const application = Fastify({ logger: false })
+  const application = Fastify({ logger: false, requestIdHeader: false, genReqId: () => randomUUID() })
+  registerRequestLog(application, options.onRequestCompleted)
 
   application.get('/healthz', async (): Promise<ProcessStatus> => processStatusSchema.parse({
     schemaVersion: 'place-process-status.v1', service: 'place', state: 'ok',
