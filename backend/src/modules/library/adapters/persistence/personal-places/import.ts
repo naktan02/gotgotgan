@@ -39,6 +39,9 @@ export async function writePersonalImport(client: PoolClient, input: PersonalImp
   }
   const changes = await savePlaces(client, context, collectionId, items.map(item => ({
     name: Array.from(item.name.trim()).slice(0, 200).join(''),
+    ...(item.address?.trim() ? { address: item.address.trim() } : {}),
+    ...(item.category?.trim() ? { category: item.category.trim() } : {}),
+    ...(item.location ? { location: item.location } : {}),
     source: { provider: source.providerKey, placeId: item.providerPlaceId },
   })))
   const recorded = await client.query(

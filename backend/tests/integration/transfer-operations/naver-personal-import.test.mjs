@@ -16,7 +16,7 @@ const list = (ids) => ({
   items: ids.map((id, sourcePosition) => ({
     sourceItemId: 'bookmark-' + sourcePosition, sourcePosition,
     providerPlaceId: 'naver-' + id, observedName: '별칭 ' + id,
-    observedAddress: null, observedCategory: null, observedLocation: null,
+    observedAddress: '서울 중구', observedCategory: '음식점', observedLocation: { latitude: 37.5, longitude: 127 },
     match: id === 'known' ? { status: 'matched', placeId } : { status: 'unresolved', reason: 'missing-identity' },
   })),
 })
@@ -116,6 +116,9 @@ test('V4 Naver approval and the real worker preserve a list across captures and 
     await approve(initial, 409)
     await approve(selected)
     assert.equal(await run(), 'completed')
+    const filtered = await query({ scope: 'find', filters: { region: '중구', category: '음식점',
+      near: { latitude: 37.5, longitude: 127, meters: 100 } }, collectionIds: [collectionId] })
+    assert.equal(filtered.items.length, 3)
     assert.equal(await run(), 'idle')
     const first = await places.list(scope)
     assert.deepEqual(first.items.map(item => item.name), ['별칭 a', '별칭 known', '별칭 c'])

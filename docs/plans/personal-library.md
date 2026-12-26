@@ -69,7 +69,8 @@ flowchart TD
 - [x] 7. [개인 메뉴](../integrations/menu-search.md)는 회원 확인만 기록하고, 메뉴 검색의 중복·메모 오탐·다른 회원 노출을 검사한다.
 - [x] 7. [실제 식당 100곳](../data/2026-12-26-menu-coverage.md)의 과거 메뉴 후보를 PostgreSQL에서 집계했다.
 - [ ] 7. [외부 메뉴](../integrations/menu-search.md#어떤-출처부터-쓰는가)는 허용된 지점별 자료로 별칭·현재 판매·유효 기한을 대조한다.
-- [ ] 7. [개인 검색](../data/personal-places.md)에서 목록·태그·지역·분류·별칭을 조합하고 중복 없이 이어 읽는다.
+- [x] 7. [개인 검색](../data/personal-places.md)에서 목록·태그·지역·분류·메뉴·방문·평점을 조합하고 중복 없이 이어 읽는다.
+- [ ] 메뉴 상세 수집과 다국어 별칭은 첫 출시 이후로 미룬다.
 - [ ] 8. [확인 작업](../domain/ingestion-and-resolution.md#저장-후-확인-작업을-선별하는-목표-흐름)을 출처·장소 ID별 하나로 제한하고 임대 중단·권리 만료를 재현한다.
 - [ ] 8. [공용 연결](../domain/canonical-place.md)을 식별자별 하나로 제한하고 이전·폐업·ID 재사용과 [변경 순서](../data/2026-12-25-database-review.md)를 대량 재생한다.
 

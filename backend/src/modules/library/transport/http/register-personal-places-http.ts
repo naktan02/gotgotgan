@@ -34,7 +34,10 @@ export function registerPersonalPlacesHttpRoutes(application: FastifyInstance, d
               ...(input.importPlanId ? { importPlanId: input.importPlanId } : {}),
             } : {}),
           })
-        : input.scope === 'menu'
+        : input.scope === 'find'
+          ? await deps.places.search({ ...page, scope: input.scope, filters: input.filters,
+              collectionIds: input.collectionIds, matchLists: input.matchLists, order: input.order })
+          : input.scope === 'menu'
           ? await deps.places.search({ ...page, scope: 'menu', query: input.query,
               ...(input.inCollectionId ? { inCollectionId: input.inCollectionId } : {}) })
           : await deps.places.search({ ...page, scope: input.scope, query: input.query ?? '' })
@@ -61,7 +64,12 @@ export function registerPersonalPlacesHttpRoutes(application: FastifyInstance, d
         context: { memberId, operationId: input.commandId, occurredAt: deps.now().toISOString() },
         collectionId: input.collectionId, expectedVersion: asOpaqueVersion(input.expectedCollectionRevision),
         ...(input.kind === 'save'
-          ? { kind: input.kind, items: input.items.map(({ name, note }) => note === undefined ? { name } : { name, note }) }
+          ? { kind: input.kind, items: input.items.map(({ name, note, address, category, location }) => ({
+              name, ...(note === undefined ? {} : { note }), ...(address ? { address } : {}),
+              ...(category ? { category } : {}), ...(location ? { location } : {}),
+            })) }
+          : input.kind === 'classify'
+            ? { kind: input.kind, placeId: input.placeId, tagIds: input.tagIds, rating: input.rating }
           : 'placeIds' in input ? { kind: input.kind, placeIds: input.placeIds }
             : { kind: input.kind, placeId: input.placeId, label: input.label }),
       })

@@ -22,6 +22,8 @@ export async function savePlaces(
   const rows = uniqueItems(items).map((item, ordinal) => ({
     ordinal, name: item.name.trim(), note: item.note?.trim() || null,
     provider: item.source?.provider, external_id: item.source?.placeId,
+    address: item.address, category: item.category,
+    lat: item.location?.latitude, lon: item.location?.longitude,
   }))
   // A source ID is shared across this member's lists. Resolve it after acquiring the lock
   // so a concurrent insertion into another list is visible to this statement.
@@ -33,14 +35,16 @@ export async function savePlaces(
        SELECT item.*, src.personal_place_id AS existing_id,
               coalesce(src.personal_place_id, gen_random_uuid()) AS id
        FROM jsonb_to_recordset($3::jsonb) AS item(
-         ordinal int, name text, note text, provider text, external_id text
+         ordinal int, name text, note text, provider text, external_id text,
+         address text, category text, lat float8, lon float8
        )
        LEFT JOIN library.personal_place_sources src
          ON src.membership_id = $1::uuid AND src.provider_key = item.provider
         AND src.provider_place_id = item.external_id
      ), created AS (
-       INSERT INTO library.personal_places (membership_id, id, display_name, note, created_at)
-       SELECT $1::uuid, id, name, note, $4::timestamptz FROM resolved
+       INSERT INTO library.personal_places (membership_id, id, display_name, note, created_at, address, category, location)
+       SELECT $1::uuid, id, name, note, $4::timestamptz, address, category,
+         ST_SetSRID(ST_MakePoint(lon, lat), 4326) FROM resolved
        WHERE existing_id IS NULL
        RETURNING id
      ), sources AS (

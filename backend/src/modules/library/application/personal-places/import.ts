@@ -12,6 +12,8 @@ export type PersonalImport = Readonly<{
   expectedBindingVersion?: string
   items: readonly {
     sourceItemId: string; providerPlaceId: string; name: string
+    address?: string | null; category?: string | null
+    location?: { latitude: number; longitude: number } | null
     privateNotes?: Record<string, string> | null
     choices?: Partial<Record<'name' | 'note' | 'comment', {
       before: string | null; choice: 'ignore' | 'overwrite'

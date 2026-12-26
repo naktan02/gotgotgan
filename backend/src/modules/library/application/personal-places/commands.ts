@@ -1,6 +1,21 @@
 import type { LibraryWriteResult, OpaqueVersion, WriteContext } from '../../domain/collection-first.js'
 
-export type PersonalPlaceInput = Readonly<{
+export type PlaceDetails = Readonly<{
+  address?: string
+  category?: string
+  location?: { latitude: number; longitude: number }
+}>
+export type SearchFilters = Readonly<{
+  text?: string | undefined; region?: string | undefined; category?: string | undefined
+  menu?: string | undefined; tagIds?: readonly string[] | undefined; visited?: boolean | undefined
+  minVisits?: number | undefined; minRating?: number | undefined
+  near?: { latitude: number; longitude: number; meters: number } | undefined
+}>
+export type FindRequest = Readonly<{
+  scope: 'find'; filters: SearchFilters; collectionIds?: readonly string[] | undefined
+  matchLists?: 'any' | 'all' | undefined; order?: 'newest' | 'oldest' | undefined
+}>
+export type PersonalPlaceInput = PlaceDetails & Readonly<{
   name: string
   note?: string
   source?: Readonly<{ provider: 'naver' | 'google' | 'kakao'; placeId: string }>
@@ -14,6 +29,7 @@ export type PersonalPlaceChange = Readonly<{
   | Readonly<{ kind: 'save'; items: readonly PersonalPlaceInput[] }>
   | PersonalPlaceSelection
   | PersonalMenuChange
+  | Readonly<{ kind: 'classify'; placeId: string; tagIds: readonly string[]; rating: number | null }>
 )
 export type PersonalPlaceSelection = Readonly<{ kind: 'include' | 'remove' | 'restore'; placeIds: readonly string[] }>
 export type PersonalMenuChange = Readonly<{ kind: 'confirm-menu' | 'remove-menu'; placeId: string; label: string }>
@@ -25,12 +41,14 @@ export type PersonalPlaceReceipt = Readonly<{
   version: OpaqueVersion
 }>
 
-export type PersonalPlace = Readonly<{
+export type PersonalPlace = PlaceDetails & Readonly<{
   id: string
   name: string | null
   canonicalPlaceId: string | null
   note: string | null
   importedNotes?: readonly { provider: 'google' | 'naver'; kind: 'note' | 'comment'; text: string }[]
+  privateRating?: number | null
+  privateTagIds?: readonly string[]
   matchedMenu?: Readonly<{ label: string; confirmedAt: string }>
 }>
 
@@ -52,7 +70,7 @@ export interface PersonalPlaces {
     importPlanId?: string
     reviewIds?: 'all' | readonly string[]
   }>): Promise<(PersonalPage & Readonly<{ version: OpaqueVersion }>) | undefined>
-  search(input: PageRequest & (
+  search(input: PageRequest & (FindRequest |
     Readonly<{ scope: 'recommendations' | 'history'; query: string }> |
     Readonly<{ scope: 'menu'; query: string; inCollectionId?: string }>
   )): Promise<PersonalPage>

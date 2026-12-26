@@ -5,7 +5,7 @@ import type {
   PersonalMenuChange, PersonalPlace, PersonalPlaceChange, PersonalPlaces,
 } from '../../../application/personal-places/commands.js'
 
-function menuKey(label: string) {
+export function menuKey(label: string) {
   return label.normalize('NFKC').toLowerCase().replace(/\s+/gu, '')
 }
 

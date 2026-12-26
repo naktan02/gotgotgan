@@ -60,7 +60,9 @@ export async function listPersonalPlaces(pool: Pool, input: Parameters<PersonalP
   }
 }
 
-export async function searchPersonalPlaces(pool: Pool, input: Parameters<PersonalPlaces['search']>[0]) {
+export async function searchPersonalPlaces(
+  pool: Pool, input: Extract<Parameters<PersonalPlaces['search']>[0], { scope: 'history' | 'recommendations' }>,
+) {
   const { memberId, scope } = input
   const query = input.query.trim()
   const page = personalPlacePage(input, { memberId, scope, query })

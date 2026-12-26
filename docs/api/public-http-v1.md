@@ -153,6 +153,12 @@ sequenceDiagram
 | `commands` · `library.write` | `kind`가 `save`면 `items`에 이름과 선택 메모만 담는다. `include`는 다른 목록에 있는 내 개인 ID를 추가한다 | 같은 이름도 각각 저장한다. 출처 ID나 회원 ID를 직접 지정하면 거절한다 |
 | `commands` · `library.write` | `remove`와 `restore`, `include`는 `placeIds`로 개인 ID를 보낸다 | 하나라도 선택할 수 없으면 전부 거절한다. 제외한 곳은 `restore`로만 복원한다 |
 | `commands` · `library.write` | `confirm-menu`와 `remove-menu`는 현재 내 목록에 있는 `placeId`와 `label`을 보낸다 | 한 메뉴를 기록하거나 지우고 명령 영수증을 반환한다. 확인일은 서버가 기록한다 |
+| `commands` · `library.write` | `save` 항목에 주소 `address`·분류 `category`·좌표 `location`을 추가할 수 있다 | 본인의 장소에만 저장한다 |
+| `commands` · `library.write` | `classify`는 공용 미연결 장소의 `placeId`, 보유한 `tagIds` 전체와 `rating`을 받는다 | 빈 배열과 null로 해제한다. 다른 회원의 태그는 거절한다 |
+| `query` · `library.read` | `scope=find`와 `filters`에 선택 조건을 담는다. `collectionIds`의 `matchLists`는 합집합 `any` 또는 교집합 `all`이다 | [검색 근거](../data/personal-places.md#여러-조건을-함께-검색할-때)를 조합한다. 등록 순서는 `newest` 또는 `oldest`다 |
+
+검색 조건은 `text`, `region`, `category`, `menu`, `tagIds` 전체, `visited`, `minVisits`, `minRating`을 함께 적용한다.
+반경은 `near`에 `latitude`, `longitude`, `meters`를 보낸다. 좌표가 없으면 반경 검색에서 빠진다.
 
 - 조회의 `schemaVersion`은 `personal-place-query.v1`이다. 기본 20건, 최대 50건이다. 같은 조건에서 `nextCursor`를 다음 `cursor`로 보낸다. 토큰이 잘못됐거나 목록이 바뀌면 400을 받고 첫 페이지부터 읽는다.
 - 변경의 `schemaVersion`은 `personal-place-command.v1`이다. `collectionId`와 `expectedCollectionRevision`, 새 `commandId`를 보낸다. 한 번에 1~1,000건이며 본문은 최대 1 MiB다.
