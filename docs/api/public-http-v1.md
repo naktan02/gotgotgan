@@ -165,11 +165,16 @@ sequenceDiagram
 | `commands` · `library.write` | `remove`와 `restore`, `include`는 `placeIds`로 개인 ID를 보낸다 | 하나라도 선택할 수 없으면 전부 거절한다. 제외한 곳은 `restore`로만 복원한다 |
 | `commands` · `library.write` | `confirm-menu`와 `remove-menu`는 현재 내 목록에 있는 `placeId`와 `label`을 보낸다 | 한 메뉴를 기록하거나 지우고 명령 영수증을 반환한다. 확인일은 서버가 기록한다 |
 | `commands` · `library.write` | `save` 항목에 주소 `address`·분류 `category`·좌표 `location`을 추가할 수 있다 | 본인의 장소에만 저장한다 |
+| `commands` · `library.write` | `edit`는 개인 장소의 이름·메모·주소·분류·좌표를 한 번에 교체한다 | 이름 외에 비울 값은 null로 명시한다. 가져온 원문과 공유용 이름은 유지한다 |
 | `commands` · `library.write` | `classify`는 공용 미연결 장소의 `placeId`, 보유한 `tagIds` 전체와 `rating`을 받는다 | 빈 배열과 null로 해제한다. 다른 회원의 태그는 거절한다 |
 | `query` · `library.read` | `scope=find`와 `filters`에 선택 조건을 담는다. `collectionIds`의 `matchLists`는 합집합 `any` 또는 교집합 `all`이다 | [검색 근거](../data/personal-places.md#여러-조건을-함께-검색할-때)를 조합한다. 등록 순서는 `newest` 또는 `oldest`다 |
 
 검색 조건은 `text`, `region`, `category`, `menu`, `tagIds` 전체, `visited`, `minVisits`, `minRating`을 함께 적용한다.
 반경은 `near`에 `latitude`, `longitude`, `meters`를 보낸다. 좌표가 없으면 반경 검색에서 빠진다.
+
+공용 ID가 없는 장소를 `edit`나 `classify`로 바꾸려면 `placeId`와 `expectedCollectionRevision`을 보낸다.
+`expectedPlaceRevision`에는 `list` 또는 `find`에서 읽은 `privateRevision`을 넣는다.
+다른 목록에서 먼저 수정한 경우 409를 받고 다시 읽는다.
 
 [합치기와 분리](../domain/personal-library.md#내-목록-합치기와-분리)는 `commands`에서 `kind=compose`로 처리한다.
 새 `collectionId`와 `name`을 정하고 `sources`에 각 원본의 `collectionId`와 `expectedCollectionRevision`을 보낸다.

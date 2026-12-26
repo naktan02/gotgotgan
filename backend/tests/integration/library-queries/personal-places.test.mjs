@@ -259,7 +259,10 @@ test('a new member saves with a completely empty public catalog', { timeout: 120
       collectionId: collectionA, expectedVersion: empty.version, kind: 'save',
       items: [{ name: '골목 카페' }],
     })
-    assert.deepEqual((await store.list(owner)).items, [{
+    const { items } = await store.list(owner)
+    assert.match(items[0].privateRevision, /^[0-9a-f-]{36}$/)
+    assert.deepEqual(items, [{
+      privateRevision: items[0].privateRevision, privateRating: null, privateTagIds: [],
       id: saved.value.added[0], name: '골목 카페', note: null, canonicalPlaceId: null,
     }])
     assert.equal((await database.pool.query('SELECT count(*)::int AS n FROM places.canonical_places')).rows[0].n, 0)

@@ -14,7 +14,7 @@ import { listPersonalPlaces, searchPersonalPlaces } from './queries.js'
 import { changePersonalMenu, searchPersonalMenus } from './menus.js'
 import { savePlaces } from './save.js'
 import { findPlaces } from './find.js'
-import { classifyPlace } from './classify.js'
+import { changePrivateDetails } from './classify.js'
 import { composeLists } from './compose.js'
 import { readSharedList, replaceSharedLabels } from './shared.js'
 import { changeSelection } from './selection.js'
@@ -46,11 +46,12 @@ export class PostgresPersonalPlaces implements PersonalPlaces {
       const changes = input.kind === 'save'
         ? await savePlaces(client, context, collectionId, input.items)
         : input.kind === 'share-labels' ? await replaceSharedLabels(client, input)
-        : input.kind === 'classify' ? await classifyPlace(client, input)
+        : input.kind === 'classify' || input.kind === 'edit' ? await changePrivateDetails(client, input)
         : 'placeIds' in input ? await changeSelection(client, input) : await changePersonalMenu(client, input)
+      if (changes === 'stale') return reject({ code: 'version-conflict' })
       if (!changes) return reject({ code: 'invalid-selection' })
       let version = expectedVersion
-      if (changes.added.length || changes.removed.length || input.kind === 'classify' || input.kind === 'share-labels') {
+      if (changes.added.length || changes.removed.length || ['edit', 'classify', 'share-labels'].includes(input.kind)) {
         const updated = await client.query<{ revision: string }>(
           `UPDATE library.collections SET revision = revision + 1,
                updated_at = greatest(updated_at + interval '1 millisecond', $2::timestamptz)

@@ -4,12 +4,13 @@ import { collectionVersion } from '../../../application/collection-version.js'
 import { personalPlacePage } from '../../../application/library-cursor.js'
 import type { PersonalPlace, PersonalPlaces } from '../../../application/personal-places/commands.js'
 import { InvalidLibraryCursorError } from '../../../domain/queries.js'
+import { detailsJoin, ownerFields, ownerPlace } from './details.js'
 
 const ownNotes = `FROM library.personal_import_notes n
   WHERE n.membership_id = p.membership_id AND n.personal_place_id = p.id`
 
 const baseFields = `p.id, p.display_name AS name, p.note, p.canonical_place_id AS "canonicalPlaceId"`
-const fields = `${baseFields},
+const notesField = `
   (SELECT json_agg(json_build_object('provider', n.provider_key, 'kind', n.kind, 'text', n.body)
     ORDER BY n.recorded_at, n.kind, n.body_hash) ${ownNotes}) AS "importedNotes"`
 
@@ -34,7 +35,7 @@ export async function listPersonalPlaces(pool: Pool, input: Parameters<PersonalP
     : 'i.excluded_at IS NULL AND i.position > coalesce($3::int, -1)'
   // Read the revision and a bounded page from one snapshot, including for an empty list.
   const result = await pool.query<PersonalPlace & { revision: string; key: string | number }>(
-    `SELECT c.revision::text, page.key, ${fields}
+    `SELECT c.revision::text, page.key, ${ownerFields}, ${notesField}
      FROM library.collections c
      LEFT JOIN LATERAL (
        SELECT i.personal_place_id, ${key} AS key
@@ -44,6 +45,7 @@ export async function listPersonalPlaces(pool: Pool, input: Parameters<PersonalP
      ) page ON true
      LEFT JOIN library.personal_places p
        ON p.membership_id = c.owner_membership_id AND p.id = page.personal_place_id
+     ${detailsJoin}
      WHERE c.id = $1::uuid AND c.owner_membership_id = $2::uuid
      ORDER BY page.key`,
     [collectionId, memberId, page.after, page.limit + 1, ...(review ? [ids, importPlanId ?? null] : [])],
@@ -55,7 +57,8 @@ export async function listPersonalPlaces(pool: Pool, input: Parameters<PersonalP
   }
   return {
     version: collectionVersion(collectionId, revision),
-    items: result.rows.slice(0, page.limit).flatMap(({ key, revision, ...item }) => item.id === null ? [] : [optionalNotes(item)]),
+    items: result.rows.slice(0, page.limit).flatMap(({ key, revision, ...item }) =>
+      item.id === null ? [] : [ownerPlace(optionalNotes(item))]),
     ...(result.rows.length > page.limit ? { nextCursor: page.next(result.rows[page.limit - 1]!.key, revision) } : {}),
   }
 }
@@ -84,7 +87,7 @@ export async function searchPersonalPlaces(
     WHERE membership_id = $1::uuid AND id = $${values.push(page.after)}::uuid
   )`)
   const result = await pool.query<PersonalPlace>(
-    `SELECT ${scope === 'history' ? fields : baseFields} FROM library.personal_places p
+    `SELECT ${baseFields}${scope === 'history' ? ', ' + notesField : ''} FROM library.personal_places p
      WHERE ${filters.join(' AND ')}
      ORDER BY p.created_at DESC, p.id DESC LIMIT $2`,
     values,

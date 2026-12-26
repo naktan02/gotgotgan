@@ -81,8 +81,12 @@ export function registerPersonalPlacesHttpRoutes(application: FastifyInstance, d
             })) }
           : input.kind === 'share-labels'
             ? { kind: input.kind, publicationId: input.publicationId, labels: input.labels }
+          : input.kind === 'edit'
+            ? { kind: input.kind, placeId: input.placeId, expectedPlaceRevision: input.expectedPlaceRevision,
+                name: input.name, note: input.note, address: input.address, category: input.category, location: input.location }
           : input.kind === 'classify'
-            ? { kind: input.kind, placeId: input.placeId, tagIds: input.tagIds, rating: input.rating }
+            ? { kind: input.kind, placeId: input.placeId, expectedPlaceRevision: input.expectedPlaceRevision,
+                tagIds: input.tagIds, rating: input.rating }
           : 'placeIds' in input ? { kind: input.kind, placeIds: input.placeIds }
             : { kind: input.kind, placeId: input.placeId, label: input.label }),
       })

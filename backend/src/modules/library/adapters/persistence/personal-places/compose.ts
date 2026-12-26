@@ -7,7 +7,8 @@ import type { LibraryWriteRejection } from '../../../domain/collection-first.js'
 import {
   recordAppliedLibraryOperation, recordRejectedLibraryOperation, runLibraryOperation,
 } from '../postgres-library-operation-receipts.js'
-import { detailsJoin, placeConditions } from './find.js'
+import { detailsJoin } from './details.js'
+import { placeConditions } from './find.js'
 
 const limit = 10_000
 

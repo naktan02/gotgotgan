@@ -46,7 +46,7 @@ export const personalPlaceQuerySchema = z.discriminatedUnion('scope', [
 const tagSet = z.array(placeId).max(100).refine(ids => new Set(ids).size === ids.length)
 const rating = z.number().min(0.1).max(5).multipleOf(0.1).nullable()
 const personalPlace = z.object({
-  privateRating: rating.optional(), privateTagIds: tagSet.optional(),
+  privateRevision: uuidSchema.optional(), privateRating: rating.optional(), privateTagIds: tagSet.optional(),
   ...placeDetails,
   importedNotes: z.array(z.object({
     provider: z.enum(['google', 'naver']), kind: z.enum(['note', 'comment']), text: z.string().max(4000),
@@ -106,7 +106,12 @@ export const personalPlaceCommandSchema = z.discriminatedUnion('kind', [
     }).strict()).min(1).max(1000),
   }).strict(),
   z.object({ ...command, kind: z.enum(['include', 'remove', 'restore']), placeIds: selection }).strict(),
-  z.object({ ...command, kind: z.literal('classify'), placeId, tagIds: tagSet, rating }).strict(),
+  z.object({
+    ...command, kind: z.literal('edit'), placeId, expectedPlaceRevision: placeId,
+    name: detail(200), note: detail(4000).nullable(), address: detail(500).nullable(),
+    category: detail(300).nullable(), location: location.nullable(),
+  }).strict(),
+  z.object({ ...command, kind: z.literal('classify'), placeId, expectedPlaceRevision: placeId, tagIds: tagSet, rating }).strict(),
   z.object({ ...command, kind: z.enum(['confirm-menu', 'remove-menu']), placeId, label: menuLabel }).strict(),
 ])
 const resultVersion = z.literal('personal-place-command-result.v1')

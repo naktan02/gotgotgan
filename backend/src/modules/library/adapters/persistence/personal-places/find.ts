@@ -2,10 +2,11 @@ import type { Pool } from 'pg'
 
 import { personalPlacePage } from '../../../application/library-cursor.js'
 import type { FindRequest, PersonalPlace, PersonalPlaces, SearchFilters } from '../../../application/personal-places/commands.js'
+import { detailsJoin, ownerFields, ownerPlace } from './details.js'
 import { menuKey } from './menus.js'
 
 type Find = Extract<Parameters<PersonalPlaces['search']>[0], FindRequest>
-export const detailsJoin = 'LEFT JOIN search.library_places_v1 d ON d.place_id = p.canonical_place_id'
+
 
 // The same predicate is used to preview a selection and to compose a private list.
 // Only placeholder positions and fixed SQL fragments enter the statement.
@@ -71,22 +72,13 @@ export async function findPlaces(pool: Pool, input: Find) {
     SELECT created_at, id FROM library.personal_places WHERE membership_id = $1 AND id = $${values.push(page.after)}
   )`)
   const { rows } = await pool.query<PersonalPlace>(
-    `SELECT p.id, coalesce(p.display_name, d.display_name) AS name, p.note,
-            p.canonical_place_id AS "canonicalPlaceId", p.private_rating::float8 AS "privateRating",
-            ARRAY(SELECT t.tag_id FROM library.personal_place_tags t
-              WHERE t.membership_id = p.membership_id AND t.personal_place_id = p.id ORDER BY t.tag_id) AS "privateTagIds",
-            coalesce(p.address, d.area_label) AS address, coalesce(p.category, d.primary_taxonomy_label) AS category,
-            CASE WHEN coalesce(p.location,d.location) IS NOT NULL THEN jsonb_build_object(
-              'latitude', ST_Y(coalesce(p.location,d.location)), 'longitude', ST_X(coalesce(p.location,d.location))
-            ) END AS location
+    `SELECT ${ownerFields}
      FROM library.personal_places p ${detailsJoin}
      WHERE ${terms.join(' AND ')}
      ORDER BY p.created_at ${direction}, p.id ${direction} LIMIT $2`, values,
   )
   return {
-    items: rows.slice(0, page.limit).map(({ address, category, location, ...item }) => ({
-      ...item, ...(address ? { address } : {}), ...(category ? { category } : {}), ...(location ? { location } : {}),
-    })),
+    items: rows.slice(0, page.limit).map(ownerPlace),
     ...(rows.length > page.limit ? { nextCursor: page.next(rows[page.limit - 1]!.id) } : {}),
   }
 }

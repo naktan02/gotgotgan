@@ -41,7 +41,11 @@ export type PersonalPlaceChange = Readonly<{
   | PersonalPlaceSelection
   | PersonalMenuChange
   | Readonly<{ kind: 'share-labels'; publicationId: string; labels: readonly { placeId: string; label: string }[] }>
-  | Readonly<{ kind: 'classify'; placeId: string; tagIds: readonly string[]; rating: number | null }>
+  | Readonly<{ kind: 'classify'; placeId: string; expectedPlaceRevision: string; tagIds: readonly string[]; rating: number | null }>
+  | Readonly<{
+      kind: 'edit'; placeId: string; expectedPlaceRevision: string; name: string; note: string | null
+      address: string | null; category: string | null; location: NonNullable<PlaceDetails['location']> | null
+    }>
 )
 export type PersonalPlaceSelection = Readonly<{ kind: 'include' | 'remove' | 'restore'; placeIds: readonly string[] }>
 export type PersonalMenuChange = Readonly<{ kind: 'confirm-menu' | 'remove-menu'; placeId: string; label: string }>
@@ -59,6 +63,7 @@ export type PersonalPlace = PlaceDetails & Readonly<{
   canonicalPlaceId: string | null
   note: string | null
   importedNotes?: readonly { provider: 'google' | 'naver'; kind: 'note' | 'comment'; text: string }[]
+  privateRevision?: string
   privateRating?: number | null
   privateTagIds?: readonly string[]
   matchedMenu?: Readonly<{ label: string; confirmedAt: string }>

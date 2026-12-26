@@ -1,6 +1,6 @@
 import type { Pool } from 'pg'
 
-import { detailsJoin } from './personal-places/find.js'
+import { detailsJoin } from './personal-places/details.js'
 import { readPersonalImportState } from './personal-places/import-review.js'
 import { importBindingSql, personalImportTargetsSql, type BindingRow } from './import-target.js'
 import { canonicalItemsSql } from './canonical-items.js'

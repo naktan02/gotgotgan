@@ -593,7 +593,10 @@ test('database preparation confines runtime authority and persists Place access 
       items: [{ name: '골목 카페', note: '조용한 2층' }],
     })
     assert.equal(directSave.statusCode, 201)
+    const [stored] = (await personalPage()).json().items
+    assert.match(stored.privateRevision, /^[0-9a-f-]{36}$/)
     assert.deepEqual((await personalPage()).json().items, [{
+      privateRevision: stored.privateRevision, privateRating: null, privateTagIds: [],
       id: directSave.json().added[0], name: '골목 카페', note: '조용한 2층', canonicalPlaceId: null,
     }])
 

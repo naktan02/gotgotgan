@@ -48,9 +48,11 @@ test('private search combines lists, metadata, menu, tags, distance, visits and 
     const tagId = randomUUID()
     await fixture.command(randomUUID(), memberA, { kind: 'create-tag', tagId, name: '가고싶다' })
     const classify = { kind: 'classify', placeId: one, rating: 4.5, tagIds: [tagId],
+      expectedPlaceRevision: (await list()).items.find(item => item.id === one).privateRevision,
       expectedCollectionRevision: saved.collectionRevision }
     await write({ ...classify, tagIds: [randomUUID()] }, 422)
     const classified = await write(classify)
+    await write({ ...classify, collectionId: collectionA, expectedCollectionRevision: include.collectionRevision }, 409)
     await write({ kind: 'confirm-menu', placeId: one, label: '시오 라멘',
       expectedCollectionRevision: classified.collectionRevision })
     const filters = { menu: '시오라멘', text: '개인라멘', region: '서울성동', category: '일식',
@@ -183,6 +185,29 @@ test('private search combines lists, metadata, menu, tags, distance, visits and 
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM library.shared_place_labels WHERE collection_id=$1',
       [merge.collectionId])).rows[0].n, 0)
     assert.equal((await find({ text: '공유용' }, {}, 200, 'b')).items.length, 1)
+
+    const editing = await list(merge.collectionId)
+    const original = editing.items.find(item => item.id === one)
+    assert.deepEqual(original.location, location)
+    const edit = { kind: 'edit', commandId: randomUUID(), collectionId: merge.collectionId,
+      expectedCollectionRevision: editing.collectionRevision, expectedPlaceRevision: original.privateRevision,
+      placeId: one, name: '내가 고른 곳', note: '주말만', category: null, address: '서울 종로구', location: null }
+    await write({ ...edit, commandId: randomUUID() }, 404, 'b')
+    await write(edit)
+    await write(edit, 200)
+    const otherList = await list(move.collectionId)
+    const changed = otherList.items.find(item => item.id === one)
+    assert.equal(changed.note, edit.note)
+    assert.equal(changed.name, edit.name)
+    assert.equal(changed.address, edit.address)
+    assert.equal(changed.location, undefined)
+    assert.equal(changed.category, undefined)
+    assert.equal(changed.privateRating, 4.5)
+    assert.notEqual(changed.privateRevision, original.privateRevision)
+    await write({ ...edit, commandId: randomUUID(), collectionId: move.collectionId,
+      expectedCollectionRevision: otherList.collectionRevision }, 409)
+    assert.equal((await find({ text: '주말만', region: '종로', menu: '시오라멘' })).items.length, 1)
+    assert.equal((await find({ text: '주말만' }, {}, 200, 'b')).items.length, 0)
   } finally {
     await app.close()
     await fixture.close()
