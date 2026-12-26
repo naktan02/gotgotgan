@@ -8,9 +8,9 @@ const source = { label: '한국문화정보원', uri: 'https://www.data.go.kr/da
 
 describe('selected source attribution projection', () => {
   it('uses actual selected scalar, taxonomy, and area assertions, omitting supporting evidence', async () => {
-    const query = vi.fn(async (text: string, _values: unknown[]) => ({ rows: text.includes('JOIN taxonomy.node_versions')
+    const query = vi.fn(async (text: string, _values: unknown[]) => ({ rows: text.includes('JOIN taxonomy.search_nodes_v1')
       ? [{ key: 'category', version: 1, role: 'primary', kind: 'category', label: '문화시설' }]
-      : text.includes('FROM areas.area_node_versions') ? [{ label: '서울' }] : [], rowCount: 1 }))
+      : text.includes('FROM areas.search_labels_v1') ? [{ label: '서울' }] : [], rowCount: 1 }))
     const database = { query } as unknown as Pool
     const readAttributions = vi.fn(async (_ids: readonly string[], _database: unknown) => [source])
     const projection = new PostgresCanonicalCatalogProjection({ query: vi.fn() } as unknown as Pool, readAttributions)

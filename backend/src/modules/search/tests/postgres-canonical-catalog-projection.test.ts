@@ -56,7 +56,7 @@ describe('bounded canonical catalog projection', () => {
 
   it('projects all 32 supported taxonomy assignments with their source notices', async () => {
     const query = vi.fn(async (sql: string, values: unknown[] = []) => ({
-      rows: sql.includes('JOIN taxonomy.node_versions') ? taxonomyRows(values) : [], rowCount: 1,
+      rows: sql.includes('JOIN taxonomy.search_nodes_v1') ? taxonomyRows(values) : [], rowCount: 1,
     }))
     const database = { query } as unknown as Pool
     const readAttributions = vi.fn(async () => [sourceNotice])
@@ -65,6 +65,11 @@ describe('bounded canonical catalog projection', () => {
 
     expect(await projection.projectProfile(profile)).toBe('projected')
     expect(readAttributions).toHaveBeenCalledOnce()
+    const sourceReads = query.mock.calls.flatMap(([sql]) =>
+      [...sql.matchAll(/(?:FROM|JOIN)\s+((?:places|areas|taxonomy)\.\w+)/gi)].map(match => match[1]))
+    expect(sourceReads).toContain('places.search_names_v1')
+    expect(sourceReads).toContain('taxonomy.search_nodes_v1')
+    expect(sourceReads.every(name => name?.endsWith('_v1'))).toBe(true)
     const insert = query.mock.calls.find(([sql]) => sql.includes('INSERT INTO search.place_documents'))!
     expect(insert[1]![0]).toBe(profile.placeId)
     expect(insert[1]![2]).toBe(profile.profile.displayName.value.text)
@@ -99,7 +104,7 @@ describe('bounded canonical catalog projection', () => {
       else if (sql.startsWith('RELEASE ')) {
         expect(feedFenceHeld).toBe(false)
         fenceSavepoint = false
-      } else if (sql.includes('JOIN taxonomy.node_versions')) rows = taxonomyRows(values)
+      } else if (sql.includes('JOIN taxonomy.search_nodes_v1')) rows = taxonomyRows(values)
       else if (sql.includes('INSERT INTO search.place_documents')) {
         expect(feedFenceHeld).toBe(false)
         written.set(values[0] as string, values[2] as string)

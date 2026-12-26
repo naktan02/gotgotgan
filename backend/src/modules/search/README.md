@@ -1,5 +1,7 @@
 # Search 모듈
 
+[검색 문서 갱신](adapters/persistence/postgres-canonical-catalog-projection.ts)은 [출처별 읽기 전용 뷰](../../../migrations/000076_search_source_views.ts)에서 변경 순서, 공개 가능한 이름, 분류와 지역을 읽는다. 각 출처가 공개 범위와 열을 관리한다.
+
 [공개 검색과 개인 검색의 구분](../../../../docs/adr/0027-personal-place-first.md) · [변경 이력 정렬과 이름 검색 실측](../../../../docs/data/2026-12-25-database-review.md)
 
 Search는 provider-neutral 제출 검색, 입력 중 자동완성 조정, Local/Discovery Search Projection을

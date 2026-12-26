@@ -79,7 +79,7 @@ export class PostgresCanonicalCatalogProjection {
         await client.query('SAVEPOINT catalog_feed_fence')
         await client.query('SELECT search.lock_catalog_change_feed()')
         const changes = (await client.query<{ sequence: string; canonical_place_id: string }>(
-          `SELECT sequence::text,canonical_place_id FROM places.canonical_place_catalog_changes AS c
+          `SELECT sequence::text,canonical_place_id FROM places.search_changes_v1 AS c
            WHERE c.sequence > $1::bigint ORDER BY c.sequence LIMIT 250`, [afterSequence],
         )).rows
         await client.query('ROLLBACK TO SAVEPOINT catalog_feed_fence')
@@ -127,22 +127,18 @@ export class PostgresCanonicalCatalogProjection {
     if (!Number.isSafeInteger(input.revision) || input.revision < 1 || input.name.trim().length === 0 || input.name.length > 300 ||
       input.taxonomy.length > 32) throw new Error('Invalid catalog projection')
     const eligibleNames = (await database.query<{ name: string }>(
-      `SELECT DISTINCT assertion.text_value AS name FROM places.canonical_place_fact_assertion_batches AS batch
-       JOIN places.canonical_place_fact_assertions AS assertion ON assertion.batch_id=batch.id
-       JOIN places.provider_place_identities AS identity ON identity.provider_key=batch.provider_key AND identity.external_place_id=batch.external_place_id
-       WHERE batch.subject_kind='provider-identity' AND batch.rights_profile_key='basic-place-disclosure.v1'
-         AND identity.canonical_place_id=$1::uuid AND assertion.fact_kind='name' AND assertion.text_value IS NOT NULL ORDER BY assertion.text_value`, [input.placeId],
+      `SELECT DISTINCT name FROM places.search_names_v1 WHERE canonical_place_id=$1::uuid ORDER BY name`, [input.placeId],
     )).rows.map((row) => row.name)
     const taxonomy = input.taxonomy.length === 0 ? [] : (await database.query<{ key: string; version: number; kind: string; label: string; role: string }>(
       `SELECT assignment.key,assignment.version,assignment.role,node.kind,node.label
        FROM jsonb_to_recordset($1::jsonb) AS assignment(key text,version integer,role text)
-       JOIN taxonomy.node_versions AS node ON node.node_key=assignment.key AND node.version=assignment.version`, [JSON.stringify(input.taxonomy)],
+       JOIN taxonomy.search_nodes_v1 AS node ON node.node_key=assignment.key AND node.version=assignment.version`, [JSON.stringify(input.taxonomy)],
     )).rows
     if (taxonomy.length !== input.taxonomy.length) throw new Error('Canonical taxonomy version unavailable')
     const primaryTaxonomy = taxonomy.find((item) => item.role === 'primary')
     const primaryArea = input.areas.find((item) => item.role === 'primary')
     const areaLabel = primaryArea === undefined ? null : (await database.query<{ label: string }>(
-      `SELECT localized_names->>default_language_tag AS label FROM areas.area_node_versions WHERE area_key=$1 AND version=$2`, [primaryArea.key, primaryArea.version],
+      `SELECT label FROM areas.search_labels_v1 WHERE area_key=$1 AND version=$2`, [primaryArea.key, primaryArea.version],
     )).rows[0]?.label
     if (primaryArea !== undefined && areaLabel === undefined) throw new Error('Canonical area version unavailable')
     const searchText = [...new Set([input.name, input.address, areaLabel, ...taxonomy.map((item) => item.label), ...eligibleNames]
