@@ -337,11 +337,15 @@ test('One-time member capture saves private lists, duplicate memberships and pin
     })) }
   await command(create, 404, 'b')
   const plan = await command(create)
+  const signals = async () => (await pool.query(
+    'SELECT provider_key,provider_place_id FROM library.place_check_requests_v1')).rows
+  assert.deepEqual(await signals(), [])
   assert.equal((await pool.query('SELECT count(*)::int n FROM library.personal_places WHERE canonical_place_id IS NULL')).rows[0].n, 0)
   await approve(plan)
   assert.equal(await run(), 'completed')
   const lists = await Promise.all(create.mappings.map(m => places.list({ memberId, collectionId: m.target.collectionId })))
   assert.deepEqual(lists.map(l => l.items.map(row => row.name)), [['라멘', '여기'], ['라멘'], []])
+  assert.deepEqual(await signals(), [{ provider_key: 'naver', provider_place_id: '1234' }])
   assert.equal(lists[0].items[0].id, lists[1].items[0].id)
   const exportPath = '/v1/transfers/google-exports'
   const request = { schemaVersion: 'google-export.v1', collectionId: create.mappings[0].target.collectionId,

@@ -45,6 +45,7 @@ erDiagram
 | [공용 지점 공개와 전송 조회](../../backend/src/modules/library/adapters/persistence/canonical-items.ts) | 공용 ID가 있는 활성 소속만 읽는다. 개인 이름과 메모는 전달하지 않는다 |
 | [회원 간 공유와 복사](../../backend/migrations/000074_explicit_shared_labels.ts) | 공개한 지점과 별도로 지정한 이름만 읽는다. 수신자와 공유 항목 ID가 같으면 받은 개인 장소를 재사용한다 |
 | [개인 장소 수정](../../backend/migrations/000075_personal_edits.ts) | 목록 버전과 개인 장소 버전을 함께 확인한다. 태그·평점과 개인 정보는 소유자 조회에서만 제공한다 |
+| [장소 확인 요청](../../backend/migrations/000077_personal_verification.ts) | 활성 소속의 출처와 장소 ID를 한 쌍으로 보관한다. 목록이 여러 개여도 한 건이며 회원 번호·이름·메모·좌표를 담지 않는다 |
 
 ## 같은 목록을 다시 가져오면 어떻게 되는가
 
