@@ -6,6 +6,7 @@ import type {
 } from '../../application/ports/provider-place-detail.js'
 import { ImportLeaseLostError } from '../../domain/imports.js'
 import { iso } from './postgres-import-common.js'
+import { allowedJob, schedulePersonalChecks } from './personal-verification.js'
 
 type DetailClaimRow = Readonly<{
   job_id: string
@@ -21,9 +22,9 @@ type DetailClaimRow = Readonly<{
 
 async function lockLiveLease(client: PoolClient, claim: ProviderPlaceDetailClaim, at: string) {
   const owned = await client.query(
-    `SELECT 1 FROM ingestion.provider_place_detail_jobs
+    `SELECT 1 FROM ingestion.provider_place_detail_jobs job
      WHERE id = $1::uuid AND state = 'leased' AND lease_owner = $2
-       AND lease_generation = $3 AND lease_expires_at > $4::timestamptz
+       AND lease_generation = $3 AND lease_expires_at > $4::timestamptz AND ${allowedJob('$4')}
        AND provider_key = $5 AND provider_place_id = $6 AND observation_id = $7 AND candidate_id = $8
      FOR UPDATE`,
     [claim.jobId, claim.lease.owner, claim.lease.generation, at,
@@ -41,12 +42,14 @@ export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore
     scheduledAt: string
     limit: number
   }>): Promise<number> {
+    const personal = await schedulePersonalChecks(this.pool, input)
+    if (personal >= input.limit) return personal
     const scheduled = await this.pool.query(
       `WITH stale AS (
          SELECT status.provider_key, status.provider_place_id
          FROM ingestion.provider_place_detail_statuses AS status
          JOIN LATERAL (
-           SELECT job.state, job.failure_code, job.updated_at
+           SELECT job.state, job.failure_code, job.updated_at, job.personal_request
            FROM ingestion.provider_place_detail_jobs AS job
            WHERE job.provider_key = status.provider_key
              AND job.provider_place_id = status.provider_place_id
@@ -54,7 +57,11 @@ export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore
            LIMIT 1
          ) AS latest ON true
          WHERE status.provider_key = ANY($1::text[])
-           AND status.status = 'available'
+           AND status.status = 'available' AND NOT latest.personal_request
+           AND NOT EXISTS (
+             SELECT 1 FROM places.provider_checks_v1 p WHERE p.provider_key=status.provider_key
+               AND p.provider_place_id=status.provider_place_id AND (p.status <> 'active' OR p.linked_at > $2::timestamptz)
+           )
            AND greatest(status.updated_at, latest.updated_at) <= $2::timestamptz
            AND (
              latest.state = 'completed'
@@ -88,9 +95,9 @@ export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore
          WHERE state IN ('queued', 'waiting', 'leased')
        DO NOTHING
        RETURNING id`,
-      [input.providerKeys, input.staleBefore, input.scheduledAt, input.limit],
+      [input.providerKeys, input.staleBefore, input.scheduledAt, input.limit - personal],
     )
-    return scheduled.rowCount ?? 0
+    return personal + (scheduled.rowCount ?? 0)
   }
 
   async claimNext(input: Readonly<{
@@ -111,7 +118,7 @@ export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore
             AND status.provider_place_id = job.provider_place_id
            WHERE job.provider_key = ANY($1::text[])
              AND status.status IN ('pending', 'available')
-             AND job.available_at <= $3::timestamptz
+             AND job.available_at <= $3::timestamptz AND ${allowedJob('$3')}
              AND (
                job.state IN ('queued', 'waiting')
                OR (job.state = 'leased' AND job.lease_expires_at <= $3::timestamptz)
@@ -182,10 +189,10 @@ export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore
     leaseUntil: string
   }>): Promise<boolean> {
     const result = await this.pool.query(
-      `UPDATE ingestion.provider_place_detail_jobs
+      `UPDATE ingestion.provider_place_detail_jobs job
        SET lease_expires_at = $4::timestamptz, updated_at = $3::timestamptz
        WHERE id = $1::uuid AND state = 'leased' AND lease_owner = $2
-         AND lease_generation = $5 AND lease_expires_at > $3::timestamptz`,
+         AND lease_generation = $5 AND lease_expires_at > $3::timestamptz AND ${allowedJob('$3')}`,
       [input.claim.jobId, input.claim.lease.owner, input.renewedAt,
         input.leaseUntil, input.claim.lease.generation],
     )

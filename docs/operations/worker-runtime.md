@@ -104,6 +104,19 @@ node backend/dist/entrypoints/worker/main.js --run-import-materialization
 node backend/dist/entrypoints/worker/main.js --materialize-imported-places
 ```
 
+## 개인 저장 뒤 어떤 장소를 확인하는가
+
+[예약 조건](../../backend/src/modules/ingestion/adapters/persistence/personal-verification.ts)은 출처와 장소 ID를 기준으로 판단한다.
+[권한과 철회 검사](../../backend/tests/integration/personal-verification.test.mjs)는 격리 DB에서 실행한다.
+
+| 조건 | 작업자 동작 |
+|---|---|
+| 운영 권한 없음 | `ingestion.personal_check_grants`에 해당 출처의 유효한 기간이 없으면 개인 저장에서 나온 작업은 실행하지 않는다 |
+| 신규 또는 기한 경과 | 현재 목록에 남은 요청만 기존 상세 확인 큐에 넣는다. 활성 작업은 출처·장소 ID별 하나다 |
+| 최근 공용 연결 또는 상세 확인 | 기존 근거의 확인 기한까지 미룬다. 개인 목록에 다시 담은 시각은 쓰지 않는다 |
+| 마지막 소속 해제·권한 만료 | 대기 작업과 진행 중인 작업은 다음 예약 때 취소한다. 임대 갱신과 결과 확정 시에도 다시 검사한다 |
+| 폐기·이전한 공용 ID 또는 응답 구조 변경 | 공용 장소를 자동 변경하지 않는다. 원인과 출처를 대조한 후 운영자가 재개 여부를 결정한다 |
+
 ## 네이버 장소 상세 확인
 
 [동시 예약과 재획득 검사](../../backend/tests/integration/provider-place-details.test.mjs)에서 같은 출처·장소 ID에는 한 작업만 활성화된다.
