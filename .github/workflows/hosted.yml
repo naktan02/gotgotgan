@@ -1,0 +1,40 @@
+name: Hosted quality
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hosted-quality-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  linux:
+    name: hosted-quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version-file: .python-version
+      - run: python -m unittest discover -s ci -p 'test_*.py' -v
+      - run: node --test ci/database-resources.test.mjs scripts/run-e2e.test.mjs
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: node node_modules/playwright/cli.js install --with-deps chromium
+      - run: npm run check
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+          PLACE_WEB_E2E_BASE_URL: http://127.0.0.1:4177
+          PLACE_E2E_DISPOSABLE_WORKSPACE: 'true'
