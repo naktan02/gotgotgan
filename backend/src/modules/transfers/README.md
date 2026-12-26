@@ -35,7 +35,8 @@ sequenceDiagram
 
 [저장 작업자](application/import-materialization/)가 승인한 목록을 하나씩 처리한다.
 네이버와 Google은 [개인 저장](../library/adapters/persistence/personal-places/import.ts)으로 보낸다.
-[확인 예약](adapters/persistence/source-snapshot-details/schedule-initial-details.ts)과 공용 장소 생성은 건너뛴다.
+[미리보기 단계의 상세 예약](adapters/persistence/source-snapshot-details/schedule-initial-details.ts)과 공용 장소 생성은 건너뛴다.
+개인 목록을 저장하면 [별도 작업자](../../../../docs/operations/worker-runtime.md#개인-저장-뒤-어떤-장소를-확인하는가)가 출처와 장소 ID를 대조한다.
 
 - [승인](adapters/persistence/provider-transfers/import-plan-approval.ts)과 [적용](adapters/persistence/import-materialization/approved-items.ts)에서 같은 원본과 대상을 대조한다. 재실행하면 이미 확정한 목록은 유지한다.
 - 같은 원본 목록을 다시 가져오면 이전 목적지를 초안에 표시한다. 직접 뺀 항목은 [회원이 선택해 복원](../../../../docs/api/public-http-v1.md#개인-장소를-저장하고-다시-선택하는-순서)한다.

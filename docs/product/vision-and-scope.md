@@ -21,6 +21,9 @@ flowchart TD
     S -->|"✅ 조건별 복사 · 선택 이동"| M
     S -->|"✅ 장소 선택"| H["메모 · 방문 기록"]
     H -->|"✅ 목록에서 뺀 뒤에도 조회"| K["기록 검색"]
+    L -->|"✅ 저장 확정 · 장소 ID만"| V["공용 확인 작업자"]
+    V -->|"✅ 허용된 신규 · 기한 경과"| Y["출처별 확인 기록"]
+    V -.->|"❌ 권한 없음"| Z["개인 저장 유지"]
     L -->|"✅ 지정한 공개 항목"| T["공유 링크"]
     L -->|"✅ 선택한 목록"| O["Google 링크 · CSV"]
   end
@@ -30,7 +33,7 @@ flowchart TD
   classDef stop fill:#fff2ee,stroke:#da8975,color:#82341f
   class L focus
   class S,M,K,H personal
-  class X stop
+  class X,Z stop
   style svc fill:#f8fafc,stroke:#cbd5e1
 ```
 
@@ -40,7 +43,7 @@ flowchart TD
 | [개인 보관함](../domain/personal-library.md) | 마지막 목록에서 빼도 기록은 검색할 수 있다. 기본 추천에서는 제외한다 |
 | [목록 편집](../domain/personal-library.md#내-목록-합치기와-분리) | 예를 들어 여행 목록 둘을 합친 뒤 시오라멘을 확인한 곳만 새 목록으로 나눌 수 있다 |
 | [공유 사본](../domain/personal-library.md#공용-id가-없는-장소도-공유할-수-있는가) | 링크를 철회하면 새 복사를 막는다. 이미 받은 목록은 받는 회원에게 남는다 |
-| 후속 [공용 장소 확인](../adr/0027-personal-place-first.md) | 확인이 막혀도 개인 저장은 유지한다. 메모와 로그인 정보는 작업자에게 넘기지 않는다 |
+| [공용 장소 확인](../domain/ingestion-and-resolution.md#저장-후-확인-작업을-선별하는-목표-흐름) | 확인 시각을 재사용한다. 메모와 로그인 정보는 넘기지 않는다. 확인 결과를 공용 장소로 발행하려면 별도 근거가 필요하다 |
 | 보류한 [내 목록 밖 추천](../domain/sharing-and-recommendation.md) | 별도로 참여에 동의한 경우에만 집계한다. 소수 집단과 조작이 의심되는 결과는 노출하지 않는다 |
 
 ## 첫 출시에서 확인할 가치

@@ -21,7 +21,8 @@
 ## 가져오기에서 어디까지 확인하는가
 
 [네이버와 Google 전송 검사](../../backend/tests/integration/transfer-operations/naver-personal-import.test.mjs)는 서버의 승인 API와 실제 저장 작업자를 실행한다.
-미승인·취소·변조와 정상 저장에서 상세 확인 작업과 공용 변경은 모두 0건이어야 한다. 같은 회원의 다른 수집과 다른 회원의 같은 목록도 구분한다.
+미승인·취소·변조 때 공용 변경은 없다. 정상 저장도 외부 호출을 기다리지 않는다.
+[개인 저장 후 확인 검사](../../backend/tests/integration/personal-verification.test.mjs)에서는 동일 ID를 두 회원이 저장한 뒤 모의 출처의 요청 횟수와 DB 결과를 대조한다.
 
 | 회원 PC에서 가져오기 | 성공 조건 |
 |---|---|

@@ -11,18 +11,19 @@ flowchart TD
     C -->|"✅ 개인 ID와 원본 소속 유지"| D["7 · 개인 검색<br/>목록 편집"]
     D -->|"✅ 공개 항목 선택"| E["공유와 비공개 복사"]
     D -->|"✅ 이름과 좌표 별도 선택"| F["Google 반출"]
+    C -->|"✅ 신규 · 기한 경과 ID"| Q["8 · 공용 확인"]
   end
   C -->|"✅ 배포 전에 재점검"| G["운영 권한 확인"]
-  C -.->|"❌ 수집 권한과 근거 미확정"| Q["8 · 공용 확인 보류"]
+  Q -.->|"❌ 허용 기간 밖"| P["개인 저장만 유지"]
   D -.->|"❌ 재개 결정 전"| H["화면 · 추천 보류<br/>메뉴 상세 보류"]
   style verified fill:#e1f4ec,stroke:#79bba4,color:#124f43
-  style Q fill:#fff2ee,stroke:#da8975
+  style P fill:#fff2ee,stroke:#da8975
   style H fill:#fff2ee,stroke:#da8975
 ```
 
 ## 첫 출시 서버에서 어디까지 동작하는가
 
-1~7단계는 서버 코드와 일회용 DB에서 확인했다(`source-only`).
+1~8단계는 서버 코드와 일회용 DB에서 확인했다(`source-only`).
 [서비스 흐름](../product/vision-and-scope.md)에서 네이버는 공유 링크와 회원 PC의 일회성 로그인 모두 [승인 후 개인 저장](../domain/ingestion-and-resolution.md)으로 이어진다.
 [실계정 자료의 저장](../testing/integration.md#네이버-실계정에서-개인-저장까지)은 격리 DB에서 확인했다. 운영 배포와 화면·추천·메뉴 상세 수집은 보류한다.
 
@@ -33,7 +34,7 @@ flowchart TD
 - [x] 4. [개인 저장·선택 복원·목록 순서](../../backend/tests/integration/library-queries/personal-places.test.mjs)와 [공개 복사 범위](../../backend/tests/integration/public-collection-discovery.test.mjs)를 검증한다.
 - [x] 5. [개인 저장 API](../../backend/tests/integration/library-queries/personal-places-http.test.mjs)에서 회원 권한, 동시 수정, 페이지 경계, 제외와 선택 복원을 검증했다.
 - [x] 5. [두 회원 동시 저장](../data/2026-12-25-database-review.md#새-개인-장소-db에서-확인한-범위)에서 태그·평가·글·공개 복사·내보내기를 대조했다. [검색과 전송 설정](../architecture/module-layout.md)을 분리하고 [서버 시작과 종료](../../backend/tests/integration/database-migrations.test.mjs)를 확인했다.
-- [x] 6. [네이버 승인과 저장](../../backend/tests/integration/transfer-operations/naver-personal-import.test.mjs)에서 미승인·취소·변조를 차단하고 공용 변경과 확인 예약이 0건임을 확인했다.
+- [x] 6. [네이버 승인과 저장](../../backend/tests/integration/transfer-operations/naver-personal-import.test.mjs)에서 미승인·취소·변조를 차단하고 저장 전에는 확인 요청이 생기지 않는지 확인했다.
 - [x] 6. [여러 목록과 원본 ID](../../backend/tests/integration/transfer-operations/one-shot-import-materialization.test.mjs)를 구분하고 [2,000건 순서와 SQL 호출 수](../data/2026-12-25-database-review.md#네이버-목록을-미리-보는-데-필요한-sql)를 대조했다.
 - [x] 6. [공유 링크 수집](../testing/integration.md#가져오기에서-어디까지-확인하는가)에서 짧은 페이지와 목록 ID 불일치, 2,000건의 복구·승인·저장 순서를 검증했다.
 
@@ -74,10 +75,12 @@ flowchart TD
 [검색 갱신](../../backend/src/modules/search/README.md)은 출처별 읽기 뷰를 사용한다.
 [조회 계획](../../backend/tests/integration/library-queries/library-query-plans.test.mjs)에서는 기존 회원·태그·장소 인덱스를 재사용한다.
 
-### 8단계와 메뉴 상세는 외부 자료를 쓰기 전에 결정한다
+### 8단계에서 확인한 처리와 운영 전 점검
 
 - [x] [기존 상세 확인 작업](../../backend/tests/integration/provider-place-details.test.mjs)에서 같은 출처·지점의 동시 예약, 임대 만료, 재획득과 이전 작업자의 쓰기 거절을 검사했다.
-- [ ] [개인 저장 후 공용 확인](../domain/ingestion-and-resolution.md#저장-후-확인-작업을-선별하는-목표-흐름)은 `not-integrated`다. 허용된 출처·권리 만료·철회와 중복 요청 처리부터 검증한다.
+- [x] [개인 저장 후 공용 확인](../../backend/tests/integration/personal-verification.test.mjs)에서 두 회원의 중복 저장, 재확인 경계, 마지막 소속 제외·복원과 권한 만료를 대조했다.
+- [x] Google의 모의 응답에서 Place ID 일치와 불일치를 구분했다. [출처별 결과](../domain/ingestion-and-resolution.md#저장-후-확인-작업을-선별하는-목표-흐름)를 공용 발행과 분리했다.
+- [ ] [운영 권한](../operations/worker-runtime.md#개인-저장-뒤-어떤-장소를-확인하는가)이 확보되면 실제 지도와 실행기에서 응답·차단·사용량을 대조한다.
 - [ ] [공용 연결](../domain/canonical-place.md)에서 이전·폐업·ID 재사용과 [변경 순서](../data/2026-12-25-database-review.md)를 대량 재생한다.
 - [ ] [메뉴 상세](../integrations/menu-search.md)는 지점별 출처와 현재 판매 여부가 확인되면 재개한다. [식당 100곳의 과거 후보](../data/2026-12-26-menu-coverage.md)는 검색에 넣지 않는다.
 

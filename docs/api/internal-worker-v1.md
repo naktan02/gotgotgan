@@ -9,7 +9,7 @@ HTTP는 작업 종류·권한 판정 참조·재시도 키와 크기를 제한�
 |---|---|
 | `ingestion.import_jobs` | 진행 위치·실행 가능 시각·시도 횟수를 기록한다. 임대 소유자와 세대·만료 시각을 확인한다 |
 | 승인한 목록 저장 | [전송 작업자](../operations/worker-runtime.md)가 고정된 승인 항목을 처리한다 |
-| 외부 장소 상세 확인 | 실행기에 `provider_key`와 `provider_place_id`만 넘긴다. 검증한 결과에 체크섬과 변환기 버전을 붙여 관측으로 남긴다 |
+| 외부 장소 상세 확인 | 실행기에 `provider_key`와 `provider_place_id`만 넘긴다. 네이버 상세는 관측과 후보로, Google ID 일치는 확인 시각으로 남긴다 |
 | [파일 만료 정리](../data/captures-and-retention.md) | 브라우저와 수집 임대 없이 실행한다. 원본을 지운 다음 `deleted_at`을 기록하고 실패 건수만 보고한다 |
 
 가져오기 작업자는 `FOR UPDATE SKIP LOCKED`로 작업 하나를 가져온다. 임대 세대가 일치할 때만 갱신·페이지 저장·종료를 허용한다.
@@ -26,4 +26,4 @@ HTTP는 작업 종류·권한 판정 참조·재시도 키와 크기를 제한�
 한 번에 `PLACE_PROVIDER_DETAIL_REFRESH_BATCH_SIZE`개까지 새 작업을 만든다.
 기존 작업과 관측을 덮어쓰지 않고 마지막 정상 관측 ID와 변경 유형을 남긴다.
 
-[처리 중단과 복구](../architecture/lifecycle-and-failure-model.md) · [승인 후 예약하는 설계안](../domain/ingestion-and-resolution.md#저장-후-확인-작업을-선별하는-목표-흐름)
+[처리 중단과 복구](../architecture/lifecycle-and-failure-model.md) · [개인 저장 후 예약](../domain/ingestion-and-resolution.md#저장-후-확인-작업을-선별하는-목표-흐름)

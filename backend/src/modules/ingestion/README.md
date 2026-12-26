@@ -44,21 +44,15 @@ DB에는 메타데이터와 참조를 남긴다. 암호·쿠키·다중 인증 �
 
 | 상태 | 처리 |
 |---|---|
-| 확인 성공 | `provider-detail` 관측과 후보를 추가한 뒤 `available`로 바꾼다. 첫 관측·같음·변경을 구분한다 |
+| 네이버 상세 확인 성공 | `provider-detail` 관측과 후보를 추가한 뒤 `available`로 바꾼다. 첫 관측·같음·변경을 구분한다 |
+| Google ID 일치 | `verified_at`만 갱신한다. 상세 자료의 제공 여부와 ID 확인 여부를 구분한다 |
 | 최종 실패 | `unavailable`로 표시한다. 이전 성공 자료와 개인 소속은 유지한다 |
 | 로그인·인증 필요 | `provider-interaction-required`로 중단한다. 확인 전에는 다시 예약하지 않는다 |
 | 기한 경과 | 최근 성공·실패 시각을 대조하고 실행 중인 작업이 없을 때만 예약한다 |
 
-## 개인 저장이 앞서는 목표 흐름
+## 개인 저장과 공용 확인의 순서
 
-```mermaid
-flowchart TB
-  subgraph svc["개인 저장 우선 목표"]
-    L["원본 목록"] -->|"✅ 필요한 정보만 추출"| S["미리보기"]
-    S -->|"✅ 회원이 선택하고 승인"| C["개인 목록"]
-    S -.->|"❌ 취소"| N["저장하지 않음"]
-    C -->|"✅ 신규·만료 ID"| D["상세 확인"]
-  end
-```
+[저장부터 확인까지](../../../../docs/domain/ingestion-and-resolution.md#저장-후-확인-작업을-선별하는-목표-흐름) · [예약 SQL](adapters/persistence/personal-verification.ts) · [출처별 확인 기록](../../../migrations/000078_provider_verification_evidence.ts)
 
-위 순서는 `not-integrated`다. [현재 예약 시점](../../../../docs/domain/ingestion-and-resolution.md)과 [전송 작업자](../transfers/README.md)를 함께 본다.
+개인 저장에서 온 작업은 유효한 출처 권한과 활성 소속을 확인한다. 권한이나 마지막 소속이 사라지면 `cancelled`로 끝난다.
+Google은 ID가 일치한 시각만 기록한다. 상세 자료나 장소 후보를 만들지 않는다.

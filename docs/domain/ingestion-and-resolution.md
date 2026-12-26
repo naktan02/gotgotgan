@@ -23,7 +23,7 @@ flowchart TD
 ```
 
 [목록 전송](../../backend/src/modules/transfers/README.md)은 공유 링크와 회원이 직접 제출한 자료를 [승인 계획](../api/public-http-v1.md#웹에서-외부-목록을-승인하는-경로)에 고정한다.
-회원이 직접 입력한 장소와 같은 [개인 저장 규칙](../data/personal-places.md)을 적용한다. 미리보기와 승인 모두 공용 발행이나 상세 확인을 요청하지 않는다.
+회원이 직접 입력한 장소와 같은 [개인 저장 규칙](../data/personal-places.md)을 적용한다. 미리보기와 승인만으로 작업을 만들지 않는다. 회원 목록에 실제 저장한 뒤 장소 ID를 확인한다.
 
 | 경계 | 처리 |
 |---|---|
@@ -36,37 +36,44 @@ flowchart TD
 
 `POST /v1/imports`로 시작하는 기존 수집 작업과 다른 출처의 전송은 [공용 장소 판정](canonical-place.md)을 거칠 수 있다.
 [공용 발행](../../backend/src/entrypoints/catalog/provider-listed-place-contribution.ts)에는 별도의 근거가 필요하다.
-회원이 전송한 개인 이름과 메모·댓글를 공용 정보로 사용하지 않는다.
+회원이 전송한 개인 이름과 메모·댓글을 공용 정보로 사용하지 않는다.
 
 ## 저장 후 확인 작업을 선별하는 목표 흐름
 
-저장 후 확인 작업은 `not-integrated`다. [개인 저장 명령](../data/personal-places.md)은 아직 확인 요청을 발행하지 않는다.
+[개인 저장](../data/personal-places.md)과 [출처별 작업자](../operations/worker-runtime.md#개인-저장-뒤-어떤-장소를-확인하는가)를 연결했다.
+격리 DB와 모의 응답은 `source-only`, 실제 외부 확인은 출처별 허용 기간과 실행 환경이 필요한 `integration-gated`다.
 
 ```mermaid
 sequenceDiagram
-    participant L as 개인 저장소
-    participant J as 확인 큐
-    participant W as 격리 작업자
-    participant C as 공용 장소
-    opt 권한과 외부 ID가 있음
-      L->>J: 확정된 요청 전달
-      alt 유효한 연결
-        J-->>L: 공용 ID 재사용
-      else 신규 또는 기한 경과
-        J->>W: 식별자와 임대 번호
-        W->>W: 허용한 경로에서 확인
-        alt 장소 일치와 권리 확인
-          W->>C: 허용 필드만 발행
-          C-->>L: 공용 ID
-        else 충돌 또는 확인 불가
-          W-->>J: 재시도 또는 검토
-        end
+    participant L as 개인 보관함
+    participant R as 확인 요청
+    participant W as 출처별 작업자
+    participant Q as 공용 확인 큐
+    participant P as 외부 지도
+    L->>R: 저장·복원과 같은 트랜잭션에 출처와 장소 ID 기록
+    W->>R: 저장이 끝난 뒤 기한 도래분 선점
+    alt 허용 기간 밖 또는 활성 소속 없음
+      W-->>Q: 개인 저장에서 온 작업 취소
+    else 최근 공용 연결 또는 확인 기록 있음
+      W-->>R: 확인 기한까지 연기
+    else 신규 또는 기한 경과
+      W->>Q: 출처와 장소 ID별 한 건 예약
+      Q-->>W: 임대와 활성 소속 확인
+      W->>P: 장소 ID로 독립 조회
+      alt 임대·권한·소속 유효
+        P-->>W: 네이버 상세 응답 또는 Google ID
+        W->>Q: 검증 성공 시각 기록
+      else 권한 만료 또는 지점 불일치
+        W-->>Q: 취소 또는 검토 대기
       end
     end
 ```
 
-저장 트랜잭션에는 외부 호출을 넣지 않는다. 후속 요청은 저장 확정 후 서버가 전달하고, 전달 도중 끊기면 같은 키로 다시 읽는다.
-개인용 원본과 공용 작업 사이의 연결은 서버가 별도로 관리한다. 철회 시 남은 적격 요청이 없으면 대기 작업도 취소한다.
+[보관함](../../backend/migrations/000077_personal_verification.ts)은 현재 목록 소속과 요청을 함께 확정한다. 저장을 되돌리면 요청도 사라진다.
+[작업자](../../backend/src/modules/ingestion/adapters/persistence/personal-verification.ts)는 회원 수와 관계없이 출처·장소 ID별 하나의 활성 작업만 허용한다.
+
+[공용 확인 기록](../../backend/migrations/000078_provider_verification_evidence.ts)은 같은 출처의 다음 확인 시점을 판단하는 근거다.
+성공만으로 영업 여부를 확정하거나 공용 지점을 생성·수정하지 않는다. [공용 발행](canonical-place.md)은 별도의 동일성 판단과 공개 권한이 필요하다.
 
 | 상황 | 처리 |
 |---|---|
@@ -75,7 +82,7 @@ sequenceDiagram
 | 차단·인증 요구·제한 초과 | 해당 출처를 멈춘다. 허용된 일시 오류만 횟수·비용 한도 안에서 재시도한다 |
 | 작업자 중단 | 만료된 임대를 회수하고 이전 작업자의 완료 쓰기를 차단한다. 발행 직전에 권한과 버전을 다시 확인한다 |
 | 최신 장소 | 마지막 저장 시각과 실제 확인 시각을 구분한다. 영업시간과 존재 여부의 기한은 따로 판단한다 |
-| 개인 자료 삭제·공유 철회 | 삭제한 자료는 개인 조회에서 뺀다. 공유만 철회하면 개인 기록은 남긴다. 남은 공용 근거가 없으면 발행을 거두고 검색을 갱신한다 |
+| 소속 제외·공유 철회 | 마지막 활성 소속을 빼면 확인을 중단한다. 링크만 철회하면 개인 소속은 유지된다. 기존 공용 정보의 철회는 발행 근거에 따라 따로 처리한다 |
 
 ## 수집과 판단의 담당자
 
