@@ -76,7 +76,16 @@ const command = {
   collectionId: placeId,
   expectedCollectionRevision: libraryCollectionRevisionV2Schema,
 }
+const sources = z.array(z.object({
+  collectionId: placeId, expectedCollectionRevision: libraryCollectionRevisionV2Schema,
+}).strict()).min(1).max(100).refine(rows => new Set(rows.map(row => row.collectionId)).size === rows.length)
 export const personalPlaceCommandSchema = z.discriminatedUnion('kind', [
+  z.object({
+    schemaVersion: command.schemaVersion, commandId: placeId, kind: z.literal('compose'),
+    collectionId: placeId, name: detail(120), mode: z.enum(['copy', 'move']), sources,
+    filters: searchFilters.optional(),
+    placeIds: z.array(placeId).min(1).max(10000).refine(ids => new Set(ids).size === ids.length).optional(),
+  }).strict().refine(value => value.mode === 'copy' || (value.sources.length === 1 && !!value.placeIds)),
   z.object({
     ...command, kind: z.literal('save'),
     items: z.array(z.object({
@@ -90,7 +99,7 @@ export const personalPlaceCommandSchema = z.discriminatedUnion('kind', [
   z.object({ ...command, kind: z.enum(['confirm-menu', 'remove-menu']), placeId, label: menuLabel }).strict(),
 ])
 const resultVersion = z.literal('personal-place-command-result.v1')
-const ids = z.array(uuidSchema).max(1000)
+const ids = z.array(uuidSchema).max(10000)
 export const personalPlaceCommandResultSchema = z.discriminatedUnion('outcome', [
   z.object({
     schemaVersion: resultVersion, outcome: z.literal('accepted'), receipt: libraryOperationReceiptV2Schema,

@@ -77,7 +77,50 @@ test('private search combines lists, metadata, menu, tags, distance, visits and 
     assert.deepEqual((await find({ minVisits: 2 })).items, [])
     assert.deepEqual((await find(filters)).items, [])
     assert.deepEqual((await find({}, { collectionIds: [collectionB] })).items, [])
-    assert.ok(include.collectionRevision && three)
+    const source = { collectionId: collectionA, expectedCollectionRevision: include.collectionRevision }
+    const other = { collectionId: collectionA2, expectedCollectionRevision: classified.collectionRevision }
+    const merge = { kind: 'compose', commandId: randomUUID(), mode: 'copy', name: '두 목록',
+      collectionId: randomUUID(), sources: [other, source] }
+    await write({ ...merge, mode: 'move' }, 400)
+    await write({ ...merge, sources: [source, source] }, 400)
+    await write({ ...merge, commandId: randomUUID() }, 404, 'b')
+    await write({ ...merge, commandId: randomUUID(), sources: [other, { ...source, collectionId: collectionB }] }, 404)
+    await write({ ...merge, commandId: randomUUID(), sources: [{ ...other,
+      expectedCollectionRevision: saved.collectionRevision }] }, 409)
+    await write({ ...merge, commandId: randomUUID(), placeIds: [one, randomUUID()] }, 422)
+    await query({ scope: 'list', collectionId: merge.collectionId }, 404)
+    const merged = await write(merge)
+    const originals = await list(collectionA)
+    const expected = [one, two, three, ...originals.items.slice(0, 3).map(p => p.id)]
+    assert.deepEqual(merged.added, expected)
+    assert.equal((await write(merge, 200)).receipt.status, 'replayed')
+    await write({ ...merge, name: '변경' }, 409)
+    assert.deepEqual((await list(merge.collectionId)).items.map(p => p.id), expected)
+    assert.equal((await list()).items.length, 3)
+    assert.equal((await pool.query('SELECT visibility FROM library.collections WHERE id=$1',
+      [merge.collectionId])).rows[0].visibility, 'private')
+    const split = { ...merge, commandId: randomUUID(), name: '시오', collectionId: randomUUID(),
+      filters: { menu: '시오 라멘' } }
+    assert.deepEqual((await write(split)).added, [one])
+    const move = { ...split, mode: 'move', commandId: randomUUID(), collectionId: randomUUID(),
+      sources: [other], placeIds: [one] }
+    await write({ ...move, commandId: randomUUID(), placeIds: [two] }, 422)
+    const moved = await write(move)
+    assert.deepEqual(moved.removed, [one])
+    assert.deepEqual((await list()).items.map(p => p.id), [two, three])
+    assert.deepEqual((await query({ scope: 'review', collectionId: collectionA2 })).items.map(p => p.id), [one])
+    assert.equal((await write(move, 200)).receipt.status, 'replayed')
+    assert.deepEqual((await find({ menu: '시오라멘', visited: true }, { collectionIds: [move.collectionId] }))
+      .items.map(p => p.id), [one])
+    const moveAgain = { ...merge, commandId: randomUUID(), collectionId: randomUUID(), mode: 'move',
+      sources: [source], placeIds: [expected[3], two] }
+    const race = await Promise.all([moveAgain, { ...moveAgain, commandId: randomUUID(), collectionId: randomUUID() }]
+      .map(body => app.inject({ method: 'POST', url: '/v1/library/personal-places/commands',
+        headers: { authorization: 'a' }, payload: { schemaVersion: 'personal-place-command.v1', ...body } })))
+    assert.deepEqual(race.map(r => r.statusCode).sort(), [201, 409])
+    assert.deepEqual(race.find(r => r.statusCode === 201).json().added, [expected[3], two])
+    assert.equal((await list(collectionA)).items.length, 3)
+    assert.equal((await list(merge.collectionId)).items.length, 6)
   } finally {
     await app.close()
     await fixture.close()

@@ -60,8 +60,12 @@ export function registerPersonalPlacesHttpRoutes(application: FastifyInstance, d
     if (!parsed.success) return invalid(request, reply, 'Invalid personal place command', 'PLACE_PERSONAL_PLACE_INVALID')
     const input = parsed.data
     try {
-      const result = await deps.places.change({
-        context: { memberId, operationId: input.commandId, occurredAt: deps.now().toISOString() },
+      const context = { memberId, operationId: input.commandId, occurredAt: deps.now().toISOString() }
+      const result = await deps.places.change(input.kind === 'compose' ? {
+        context, kind: input.kind, collectionId: input.collectionId, name: input.name, mode: input.mode,
+        sources: input.sources, filters: input.filters, placeIds: input.placeIds,
+      } : {
+        context,
         collectionId: input.collectionId, expectedVersion: asOpaqueVersion(input.expectedCollectionRevision),
         ...(input.kind === 'save'
           ? { kind: input.kind, items: input.items.map(({ name, note, address, category, location }) => ({

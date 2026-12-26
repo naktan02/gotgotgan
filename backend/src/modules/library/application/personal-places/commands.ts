@@ -21,6 +21,17 @@ export type PersonalPlaceInput = PlaceDetails & Readonly<{
   source?: Readonly<{ provider: 'naver' | 'google' | 'kakao'; placeId: string }>
 }>
 
+export type ComposeLists = Readonly<{
+  kind: 'compose'
+  context: WriteContext
+  collectionId: string
+  name: string
+  mode: 'copy' | 'move'
+  sources: readonly { collectionId: string; expectedCollectionRevision: string }[]
+  filters?: SearchFilters | undefined
+  placeIds?: readonly string[] | undefined
+}>
+
 export type PersonalPlaceChange = Readonly<{
   context: WriteContext
   collectionId: string
@@ -64,7 +75,7 @@ type PageRequest = Readonly<{
 }>
 
 export interface PersonalPlaces {
-  change(input: PersonalPlaceChange): Promise<LibraryWriteResult<PersonalPlaceReceipt>>
+  change(input: PersonalPlaceChange | ComposeLists): Promise<LibraryWriteResult<PersonalPlaceReceipt>>
   list(input: PageRequest & Readonly<{
     collectionId: string
     importPlanId?: string

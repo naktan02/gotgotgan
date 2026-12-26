@@ -2,7 +2,7 @@ import type { Pool } from 'pg'
 
 import { collectionVersion } from '../../../application/collection-version.js'
 import type {
-  PersonalPlaceChange, PersonalPlaceReceipt, PersonalPlaces,
+  ComposeLists, PersonalPlaceChange, PersonalPlaceReceipt, PersonalPlaces,
 } from '../../../application/personal-places/commands.js'
 import type { LibraryWriteRejection } from '../../../domain/collection-first.js'
 import {
@@ -15,12 +15,14 @@ import { changePersonalMenu, searchPersonalMenus } from './menus.js'
 import { savePlaces } from './save.js'
 import { findPlaces } from './find.js'
 import { classifyPlace } from './classify.js'
+import { composeLists } from './compose.js'
 import { changeSelection } from './selection.js'
 
 export class PostgresPersonalPlaces implements PersonalPlaces {
   constructor(private readonly pool: Pool) {}
 
-  change(input: PersonalPlaceChange) {
+  change(input: PersonalPlaceChange | ComposeLists) {
+    if (input.kind === 'compose') return composeLists(this.pool, input)
     const { context, ...payload } = input
     const { collectionId, expectedVersion } = input
     const kind = 'personal-place-' + input.kind

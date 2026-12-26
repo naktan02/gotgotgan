@@ -160,6 +160,15 @@ sequenceDiagram
 검색 조건은 `text`, `region`, `category`, `menu`, `tagIds` 전체, `visited`, `minVisits`, `minRating`을 함께 적용한다.
 반경은 `near`에 `latitude`, `longitude`, `meters`를 보낸다. 좌표가 없으면 반경 검색에서 빠진다.
 
+[합치기와 분리](../domain/personal-library.md#내-목록-합치기와-분리)는 `commands`에서 `kind=compose`로 처리한다.
+새 `collectionId`와 `name`을 정하고 `sources`에 각 원본의 `collectionId`와 `expectedCollectionRevision`을 보낸다.
+원본은 최대 100개, 결과는 1만 곳까지다. 한도를 넘으면 잘라서 저장하지 않는다.
+
+| mode | 선택 범위 |
+|---|---|
+| `copy` | 전체 또는 `find`의 `filters`와 `placeIds`를 함께 만족한 장소 |
+| `move` | 원본 하나와 명시한 `placeIds`가 필요하다. 메뉴 조건을 추가하면 이동 시에도 다시 확인한다 |
+
 - 조회의 `schemaVersion`은 `personal-place-query.v1`이다. 기본 20건, 최대 50건이다. 같은 조건에서 `nextCursor`를 다음 `cursor`로 보낸다. 토큰이 잘못됐거나 목록이 바뀌면 400을 받고 첫 페이지부터 읽는다.
 - 변경의 `schemaVersion`은 `personal-place-command.v1`이다. `collectionId`와 `expectedCollectionRevision`, 새 `commandId`를 보낸다. 한 번에 1~1,000건이며 본문은 최대 1 MiB다.
 - 처음 적용하면 201, 같은 명령의 재전송은 원래 결과와 200을 받는다. 다른 회원의 목록은 404, 버전 충돌과 명령 ID 재사용은 409, 선택 오류는 422다.
