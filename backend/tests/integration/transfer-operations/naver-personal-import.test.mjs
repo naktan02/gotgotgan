@@ -343,6 +343,15 @@ test('One-time member capture saves private lists, duplicate memberships and pin
   const lists = await Promise.all(create.mappings.map(m => places.list({ memberId, collectionId: m.target.collectionId })))
   assert.deepEqual(lists.map(l => l.items.map(row => row.name)), [['라멘', '여기'], ['라멘'], []])
   assert.equal(lists[0].items[0].id, lists[1].items[0].id)
+  const exportPath = '/v1/transfers/google-exports'
+  const request = { schemaVersion: 'google-export.v1', collectionId: create.mappings[0].target.collectionId,
+    expectedVersion: lists[0].version }
+  const hidden = await post(exportPath, request, 200)
+  assert.doesNotMatch(hidden.files[0].csv, /37|127|여기|라멘/)
+  const pins = await post(exportPath, { ...request, includeLocations: true }, 200)
+  assert.match(pins.files[0].csv, /query=37%2C127",37,127/)
+  assert.doesNotMatch(pins.files[0].csv, /여기|라멘|현금|좌석/)
+  assert.deepEqual(pins.needsReview, lists[0].items.map(item => item.id))
   assert.deepEqual(lists[0].items[0].importedNotes, [
     { provider: 'naver', kind: 'comment', text: '좌석 있음' },
     { provider: 'naver', kind: 'note', text: '현금만\n가능' },

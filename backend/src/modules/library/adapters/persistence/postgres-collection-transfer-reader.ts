@@ -1,5 +1,6 @@
 import type { Pool } from 'pg'
 
+import { detailsJoin } from './personal-places/find.js'
 import { readPersonalImportState } from './personal-places/import-review.js'
 import { importBindingSql, personalImportTargetsSql, type BindingRow } from './import-target.js'
 import { canonicalItemsSql } from './canonical-items.js'
@@ -26,21 +27,25 @@ export class PostgresCollectionTransferReader {
 
   readonly readPersonalImportState = readPersonalImportState
 
-  async readPersonal(input: Readonly<{ memberId: string; collectionId: string }>) {
+  async readPersonal(input: Readonly<{ memberId: string; collectionId: string; includeLocations?: boolean }>) {
     const { rows } = await this.pool.query<{
       revision: string; id: string | null; name: string | null; reference: string | null
     }>(
-      `SELECT c.revision::text, p.id, p.display_name AS name, src.reference
+      `SELECT c.revision::text, p.id, coalesce(p.display_name, d.display_name) AS name,
+              coalesce(src.reference, CASE WHEN $3::boolean THEN
+                'geo:' || ST_Y(coalesce(p.location,d.location))::text || ',' ||
+                  ST_X(coalesce(p.location,d.location))::text END) AS reference
        FROM library.collections c
        LEFT JOIN library.collection_items i ON i.collection_id = c.id AND i.excluded_at IS NULL
        LEFT JOIN library.personal_places p ON p.membership_id = c.owner_membership_id AND p.id = i.personal_place_id
+       ${detailsJoin}
        LEFT JOIN LATERAL (
          SELECT s.provider_place_id AS reference FROM library.personal_place_sources s
          WHERE s.membership_id = p.membership_id AND s.personal_place_id = p.id AND s.provider_key = 'google'
          ORDER BY s.provider_place_id LIMIT 1
        ) src ON true
        WHERE c.id = $1 AND c.owner_membership_id = $2 ORDER BY i.position, p.id`,
-      [input.collectionId, input.memberId],
+      [input.collectionId, input.memberId, input.includeLocations ?? false],
     )
     if (!rows.length) return undefined
     return { version: collectionVersion(input.collectionId, rows[0]!.revision),

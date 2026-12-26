@@ -69,7 +69,8 @@ sequenceDiagram
 
 `POST /v1/transfers/google-exports`는 `library.read`와 목록 소유권을 확인한다.
 `collectionId`로 현재 목록을 읽는다. 선택값 `expectedVersion`이 현재 버전과 다르면 409로 거절한다.
-`includeNames`가 참일 때만 이름을 반출한다. 결과에 목록 버전·[지도 링크와 CSV](../integrations/saved-place-web-import-feasibility.md#google-지도로-보낼-때)·확인할 개인 ID를 담는다. 웹 중계나 외부 쓰기는 없다.
+이름은 `includeNames`, Google 원본 참조가 없는 장소의 좌표는 `includeLocations`로 각각 허용한다. 두 기본값은 거짓이다.
+Google 원본 핀은 좌표로 유지한다. 결과에 목록 버전·[지도 링크와 CSV](../integrations/saved-place-web-import-feasibility.md#google-지도로-보낼-때)·확인할 개인 ID를 담는다. 웹 중계나 외부 쓰기는 없다.
 
 ## 인증과 회원
 

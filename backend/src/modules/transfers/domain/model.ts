@@ -317,7 +317,7 @@ export type CollectionTransferSnapshot = Readonly<{
 }>
 
 export interface CollectionTransferReader {
-  readPersonal?(input: Readonly<{ memberId: string; collectionId: string }>): Promise<{
+  readPersonal?(input: Readonly<{ memberId: string; collectionId: string; includeLocations?: boolean }>): Promise<{
     version: string; items: { id: string; name: string | null; reference: string | null }[]
   } | undefined>
   readTarget(input: Readonly<{ memberId: string; collectionId: string }>):

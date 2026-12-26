@@ -18,11 +18,11 @@ export function registerPersonalImports(application: FastifyInstance, dependenci
     if (!memberId) return
     const parsed = googleExportV1Schema.safeParse(request.body)
     if (!parsed.success) return sendProductProblem(request, reply, 400, 'PLACE_GOOGLE_EXPORT_INVALID', 'Invalid collection')
-    const { collectionId, expectedVersion, includeNames } = parsed.data
+    const { collectionId, expectedVersion, includeNames, includeLocations } = parsed.data
     try {
       const read = dependencies.transfers.readPersonal
       if (!read) throw new Error('Member export unavailable')
-      const list = await read({ memberId, collectionId })
+      const list = await read({ memberId, collectionId, includeLocations })
       if (!list) return sendProductProblem(request, reply, 404, 'PLACE_GOOGLE_EXPORT_NOT_FOUND', 'Collection not found')
       if (expectedVersion !== undefined && list.version !== expectedVersion) {
         return sendProductProblem(request, reply, 409, 'PLACE_GOOGLE_EXPORT_CHANGED', 'Collection changed')

@@ -33421,6 +33421,10 @@
           "includeNames": {
             "default": false,
             "type": "boolean"
+          },
+          "includeLocations": {
+            "default": false,
+            "type": "boolean"
           }
         },
         "required": [

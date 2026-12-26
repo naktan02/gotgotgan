@@ -6,14 +6,16 @@ import { memberApi } from '../../adapters/place/personal-import.js'
 import { outsideRepository } from './config.js'
 
 export async function exportGoogle(repository: string, args: string[], signal: AbortSignal) {
-  const [collectionId, output, flag] = args
-  if (!collectionId || !output || (flag !== undefined && flag !== '--include-names')) throw new Error('Invalid input')
+  const [collectionId, output, ...flags] = args
+  if (!collectionId || !output || new Set(flags).size !== flags.length ||
+      flags.some(flag => flag !== '--include-names' && flag !== '--include-locations')) throw new Error('Invalid input')
   const directory = outsideRepository(output, repository)
   const send = await memberApi(process.env.PLACE_MEMBER_API_ORIGIN ?? '',
     outsideRepository(process.env.PLACE_MEMBER_ACCESS_TOKEN_FILE ?? '', repository), signal)
   const { files, ...links } = googleExportResultV1Schema.parse(await send('/v1/transfers/google-exports', {
     schemaVersion: 'google-export.v1', collectionId,
-    includeNames: flag === '--include-names',
+    includeNames: flags.includes('--include-names'),
+    includeLocations: flags.includes('--include-locations'),
   }))
   await mkdir(directory, { mode: 0o700 })
   const write = (name: string, data: string) =>

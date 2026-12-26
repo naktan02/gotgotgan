@@ -41,6 +41,7 @@ export const personalImportV1Schema = z.discriminatedUnion('providerKey', [
 export const googleExportV1Schema = z.object({
   schemaVersion: z.literal('google-export.v1'), collectionId: uuidSchema, expectedVersion: revisionSchema.optional(),
   includeNames: z.boolean().default(false),
+  includeLocations: z.boolean().default(false),
 }).strict()
 export const googleExportResultV1Schema = z.object({
   schemaVersion: z.literal('google-export-result.v1'),
