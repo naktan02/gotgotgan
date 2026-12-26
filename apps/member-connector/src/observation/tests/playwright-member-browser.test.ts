@@ -76,7 +76,7 @@ describe('visible member browser lifecycle', () => {
     })
     expect(launchPersistentContext).toHaveBeenCalledWith(
       'C:/private/place-member-profile',
-      expect.objectContaining({ channel: 'chrome', headless: false }),
+      expect.objectContaining({ channel: 'chrome', chromiumSandbox: true, headless: false }),
     )
     expect(allowedBody).toHaveBeenCalledTimes(1)
     expect(discoveryBody).not.toHaveBeenCalled()
@@ -94,12 +94,13 @@ describe('visible member browser lifecycle', () => {
       off: vi.fn(),
       close,
     }
+    const launch = vi.fn(async () => context)
     const controller = new AbortController()
     controller.abort()
     const browser = new PlaywrightMemberBrowser({
       profileRoot: 'C:/private/place-member-profile',
       observationMilliseconds: 1,
-      launchPersistentContext: vi.fn(async () => context),
+      launchPersistentContext: launch,
     })
 
     await expect(browser.openLogin({
@@ -110,6 +111,7 @@ describe('visible member browser lifecycle', () => {
       'https://map.naver.com/',
       { waitUntil: 'domcontentloaded', timeout: 30_000 },
     )
+    expect(launch).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ chromiumSandbox: true }))
     expect(context.on).not.toHaveBeenCalledWith('response', expect.anything())
     expect(close).toHaveBeenCalledTimes(1)
   })

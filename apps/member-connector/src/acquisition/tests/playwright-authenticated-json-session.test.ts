@@ -38,7 +38,7 @@ describe('authenticated member JSON session lifecycle', () => {
     })
     expect(launchPersistentContext).toHaveBeenCalledWith(
       'C:/private/member-profile',
-      { channel: 'chrome', headless: false, acceptDownloads: false },
+      { channel: 'chrome', chromiumSandbox: true, headless: false, acceptDownloads: false },
     )
     expect(page.goto).toHaveBeenCalledWith(
       'https://pages.map.naver.com/save-pages/pc/all-list',
@@ -111,6 +111,6 @@ it.each(['cancel', 'success'])('discards the one-time browser after %s without r
   if (mode === 'cancel') await expect(result).rejects.toThrow('cancelled')
   else await expect(result).resolves.toMatchObject({ status: 200 })
   expect(page.evaluate).toHaveBeenCalledTimes(mode === 'cancel' ? 0 : 1)
-  expect(launchPersistentContext).toHaveBeenCalledWith('', expect.objectContaining({ acceptDownloads: false }))
+  expect(launchPersistentContext).toHaveBeenCalledWith('', expect.objectContaining({ chromiumSandbox: true, acceptDownloads: false }))
   expect(close).toHaveBeenCalledTimes(1)
 })

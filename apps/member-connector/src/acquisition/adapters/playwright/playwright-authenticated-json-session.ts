@@ -1,5 +1,7 @@
 import { chromium } from 'playwright'
 
+import { memberChromeOptions } from '../../../adapters/browser/member-chrome.js'
+
 import type { AuthenticatedJsonClient } from '../../../application/ports/authenticated-json-client.js'
 
 type BrowserFetchResult =
@@ -32,11 +34,7 @@ type ContextLike = Readonly<{
 
 type LaunchPersistentContext = (
   profileRoot: string,
-  options: Readonly<{
-    channel: 'chrome'
-    headless: false
-    acceptDownloads: false
-  }>,
+  options: typeof memberChromeOptions,
 ) => Promise<ContextLike>
 
 const defaultLaunchPersistentContext: LaunchPersistentContext = async (profileRoot, options) => (
@@ -87,11 +85,7 @@ export class PlaywrightAuthenticatedJsonSession {
     }
     const { login } = this.configuration
     login?.signal.throwIfAborted()
-    const context = await this.launchPersistentContext(login ? '' : this.configuration.profileRoot, {
-      channel: 'chrome',
-      headless: false,
-      acceptDownloads: false,
-    })
+    const context = await this.launchPersistentContext(login ? '' : this.configuration.profileRoot, memberChromeOptions)
     let closing: Promise<void> | undefined
     const close = () => { closing ??= context.close(); void closing.catch(() => undefined) }
     login?.signal.addEventListener('abort', close, { once: true })

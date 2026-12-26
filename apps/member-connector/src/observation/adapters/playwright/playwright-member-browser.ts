@@ -1,5 +1,7 @@
 import { chromium } from 'playwright'
 
+import { memberChromeOptions } from '../../../adapters/browser/member-chrome.js'
+
 import type {
   BrowserObservationResult,
   ObservedBrowserResponse,
@@ -34,11 +36,7 @@ interface ContextLike {
 
 type LaunchPersistentContext = (
   profileRoot: string,
-  options: Readonly<{
-    channel: 'chrome'
-    headless: false
-    acceptDownloads: false
-  }>,
+  options: typeof memberChromeOptions,
 ) => Promise<ContextLike>
 
 const defaultLaunchPersistentContext: LaunchPersistentContext = async (profileRoot, options) => (
@@ -140,11 +138,7 @@ export class PlaywrightMemberBrowser implements ProviderBrowserObservation {
     requestUrl?: string
     signal: AbortSignal
   }>): Promise<Readonly<{ status: 'closed' | 'cancelled' }>> {
-    const context = await this.launchPersistentContext(this.configuration.profileRoot, {
-      channel: 'chrome',
-      headless: false,
-      acceptDownloads: false,
-    })
+    const context = await this.launchPersistentContext(this.configuration.profileRoot, memberChromeOptions)
     try {
       const page = context.pages()[0] ?? await context.newPage()
       await page.goto(input.targetUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 })
@@ -163,11 +157,7 @@ export class PlaywrightMemberBrowser implements ProviderBrowserObservation {
     signal: AbortSignal
   }>): Promise<BrowserObservationResult> {
     const startedAt = this.now().toISOString()
-    const context = await this.launchPersistentContext(this.configuration.profileRoot, {
-      channel: 'chrome',
-      headless: false,
-      acceptDownloads: false,
-    })
+    const context = await this.launchPersistentContext(this.configuration.profileRoot, memberChromeOptions)
     const pending: Promise<ObservedBrowserResponse | undefined>[] = []
     const allowedOrigins = new Set(input.allowedOrigins)
     const listener = (response: ResponseLike) => {
