@@ -10,6 +10,9 @@ erDiagram
     COLLECTION ||--o{ COLLECTION_ITEM : "순서 또는 제외"
     COLLECTION_ITEM ||--o{ PERSONAL_IMPORT_ITEM : "승인한 원본 항목"
     PERSONAL_PLACE ||--o{ COLLECTION_ITEM : "여러 목록에 포함"
+    PERSONAL_PLACE ||--o{ PERSONAL_PLACE_MENU : "확인한 메뉴"
+    PERSONAL_PLACE ||--o{ PERSONAL_PLACE_TAG : "개인 분류"
+    COLLECTION_ITEM ||--o| SHARED_PLACE_LABEL : "명시한 공유용 이름"
     PERSONAL_PLACE ||--o{ PERSONAL_IMPORT_NOTE : "가져온 글"
     PERSONAL_IMPORT_NOTE ||--o{ PERSONAL_IMPORT_NOTE_REF : "원본별 연결"
     PERSONAL_PLACE ||--o{ PERSONAL_PLACE_SOURCE : "출처별 ID"
@@ -39,7 +42,9 @@ erDiagram
 | [공용 ID로 추가](../../backend/src/modules/library/adapters/persistence/postgres-imported-collection-materializer.ts) | `library.add_canonical_items`가 소유자와 목록을 잠금으로 확인한다. 회원별 개인 ID를 재사용하고 중복을 뺀 순서로 추가한다 |
 | [네이버·Google 개인 저장](../../backend/src/modules/library/adapters/persistence/personal-places/import.ts) | 일회성 수집 ID가 바뀌어도 원본 목록 연결을 재사용한다. 원본 이름은 300자까지 보관하고 개인 표시 이름은 처음 200자만 쓴다 |
 | [외부 목록 반영](../../backend/src/modules/library/application/collection-version.ts) | 장소 소속과 원본 항목별 근거를 각각 일괄 기록한다. 출처·가져오기 ID·원본 목록·개정 번호로 연결 버전을 대조한다 |
-| [공개·복사·공용 ID 전송 조회](../../backend/src/modules/library/adapters/persistence/canonical-items.ts) | 공용 ID가 있는 활성 소속만 읽는다. 개인 이름과 메모는 전달하지 않는다 |
+| [공용 지점 공개와 전송 조회](../../backend/src/modules/library/adapters/persistence/canonical-items.ts) | 공용 ID가 있는 활성 소속만 읽는다. 개인 이름과 메모는 전달하지 않는다 |
+| [회원 간 공유와 복사](../../backend/migrations/000074_explicit_shared_labels.ts) | 공개한 지점과 별도로 지정한 이름만 읽는다. 수신자와 공유 항목 ID가 같으면 받은 개인 장소를 재사용한다 |
+| [개인 장소 수정](../../backend/migrations/000075_personal_edits.ts) | 목록 버전과 개인 장소 버전을 함께 확인한다. 태그·평점과 개인 정보는 소유자 조회에서만 제공한다 |
 
 ## 같은 목록을 다시 가져오면 어떻게 되는가
 
