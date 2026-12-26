@@ -61,9 +61,10 @@ export function registerPersonalPlacesHttpRoutes(application: FastifyInstance, d
   })
 
   application.post('/v1/library/personal-places/commands', async (request, reply) => {
-    const memberId = await requireProductMember(request, reply, deps.authorizer, 'library.write')
-    if (memberId === undefined) return
     const parsed = personalPlaceCommandSchema.safeParse(request.body)
+    const permission = parsed.success && parsed.data.kind === 'share-labels' ? 'library.share' : 'library.write'
+    const memberId = await requireProductMember(request, reply, deps.authorizer, permission)
+    if (memberId === undefined) return
     if (!parsed.success) return invalid(request, reply, 'Invalid personal place command', 'PLACE_PERSONAL_PLACE_INVALID')
     const input = parsed.data
     try {

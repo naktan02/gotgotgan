@@ -12,7 +12,9 @@ test('private search combines lists, metadata, menu, tags, distance, visits and 
   const fixture = await startLibraryQueriesPostgresFixture('place-private-search')
   const { database: { pool }, library, libraryStore, queries } = fixture
   const visits = await import('../../../dist/modules/visits/index.js')
-  const authorizer = async auth => ({ status: 'authorized', memberId: auth === 'b' ? memberB : memberA })
+  const authorizer = async (auth, permission) => auth === 'write-only' && permission === 'library.share'
+    ? { status: 'access-denied' }
+    : { status: 'authorized', memberId: auth === 'b' ? memberB : memberA }
   const app = buildHttpApplication({ visits: {
     authorizer, now: () => new Date(at), store: new visits.PostgresVisitStore(pool),
     queries: new visits.PostgresVisitQueries(pool),
@@ -148,6 +150,7 @@ test('private search combines lists, metadata, menu, tags, distance, visits and 
     assert.equal(preview.items.length, 3)
     const labels = { kind: 'share-labels', publicationId, collectionId: merge.collectionId,
       expectedCollectionRevision: publication.value.version, labels: [{ placeId: three, label: '공유용 이름' }] }
+    await write(labels, 403, 'write-only')
     await write(labels, 404, 'b')
     await write({ ...labels, labels: [{ placeId: randomUUID(), label: '잘못된 항목' }] }, 422)
     const published = await write(labels)

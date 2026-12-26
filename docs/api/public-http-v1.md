@@ -161,7 +161,7 @@ sequenceDiagram
 | `query` · `library.read` | `scope`가 `list` 또는 `review`면 `collectionId`를 보낸다. `reviewIds`는 복원 후보를 좁힐 때만 쓴다 | 활성 목록 또는 제외한 곳과 `collectionRevision`을 받는다 |
 | `query` · `library.read` | `history` 또는 `recommendations`에서 `query`로 이름과 메모를 찾는다 | 기록은 마지막 목록에서 뺀 곳도 포함한다. 추천 후보는 활성 소속이 있는 곳만 포함한다 |
 | `query` · `library.read` | `scope: menu`와 확인한 메뉴명을 담은 `query`를 보낸다. `inCollectionId`로 한 목록을 고를 수 있다 | 내 활성 목록의 일치 장소를 한 번씩 돌려준다. `matchedMenu`에 기록한 표기와 확인일을 담는다 |
-| `commands` · `library.write` | `kind`가 `save`면 `items`에 이름과 선택 메모만 담는다. `include`는 다른 목록에 있는 내 개인 ID를 추가한다 | 같은 이름도 각각 저장한다. 출처 ID나 회원 ID를 직접 지정하면 거절한다 |
+| `commands` · `library.write` | `kind=save`이면 `items`에 이름과 선택 메모를 담는다 | 같은 이름도 각각 저장한다. 출처 ID나 회원 ID를 직접 지정하면 거절한다 |
 | `commands` · `library.write` | `remove`와 `restore`, `include`는 `placeIds`로 개인 ID를 보낸다 | 하나라도 선택할 수 없으면 전부 거절한다. 제외한 곳은 `restore`로만 복원한다 |
 | `commands` · `library.write` | `confirm-menu`와 `remove-menu`는 현재 내 목록에 있는 `placeId`와 `label`을 보낸다 | 한 메뉴를 기록하거나 지우고 명령 영수증을 반환한다. 확인일은 서버가 기록한다 |
 | `commands` · `library.write` | `save` 항목에 주소 `address`·분류 `category`·좌표 `location`을 추가할 수 있다 | 본인의 장소에만 저장한다 |
@@ -189,7 +189,7 @@ sequenceDiagram
 
 | 호출 | 입력과 결과 |
 |---|---|
-| 소유자의 `commands` | `kind=share-labels`에 현재 `publicationId`와 `labels` 전체를 보낸다. 각 항목은 개인 `placeId`와 공개할 `label`이다. 빈 배열로 모두 회수한다 |
+| 소유자의 `commands` · `library.share` | `kind=share-labels`에 현재 `publicationId`와 `labels` 전체를 보낸다. 각 항목은 개인 `placeId`와 공개할 `label`이다. 빈 배열로 모두 회수한다 |
 | 받는 회원의 `query` | `scope=shared`와 `publicationId`로 [공유한 항목](../domain/personal-library.md#공용-id가-없는-장소도-공유할-수-있는가)을 읽는다. 항목의 `id`는 복사 선택에만 쓴다 |
 | `POST /v1/library/publication-copy-commands` | `sourcePublicationId`, 조회한 `expectedPublicationVersion`, 새 `target`과 `selection`을 보낸다. 전체는 `kind=all`, 일부는 `kind=places`와 `placeIds`를 쓴다. 원본이 바뀌면 다시 조회한다 |
 
