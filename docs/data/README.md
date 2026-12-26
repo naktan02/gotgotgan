@@ -1,6 +1,7 @@
 # 데이터 문서
 
 - [개인 장소와 목록 소속](personal-places.md)
+- [저장한 식당 100곳의 공공 메뉴 자료 대조](2026-12-26-menu-coverage.md)
 - [개발 DB 실측과 SQL 점검](2026-12-25-database-review.md)
 - [소유권과 격리](ownership-and-isolation.md)
 - [PostgreSQL과 공간 데이터](postgresql-postgis.md)

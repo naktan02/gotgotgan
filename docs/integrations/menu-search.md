@@ -1,7 +1,8 @@
 # 내 목록에서 실제 메뉴로 찾기
 
 회원이 자기 목록의 장소에 확인한 메뉴를 기록하고 검색하는 API가 있다(`source-only`).
-외부 메뉴 수집과 공용 근거 조회는 설계 단계다.
+개인 메뉴는 PostgreSQL에서 검색한다. [실제 식당 100곳의 표본 검사](../data/2026-12-26-menu-coverage.md)에서 과거 메뉴 후보를 대조했다.
+외부 메뉴의 자동 수집과 공용 반영은 설계 단계다.
 
 ```mermaid
 sequenceDiagram
@@ -89,6 +90,9 @@ sequenceDiagram
 | `search` | 조회에 필요한 메뉴 ID·검색어·지점 ID와 근거 버전 | 허용된 지점만 색인한다. 조회마다 회원이 볼 수 있는 개인 ID와 교집합을 구한다 |
 
 ## 첫 검색은 PostgreSQL로 검증한다
+
+[개인 메뉴 조회](../../backend/src/modules/library/adapters/persistence/personal-places/menus.ts)는 회원과 정규화한 이름으로 조회하고 현재 속한 목록을 확인한다.
+아래 표는 별칭과 속성을 추가할 때 적용할 기준이다.
 
 | 검색어 | 포함 | 자동으로 포함하지 않는 경우 |
 |---|---|---|
