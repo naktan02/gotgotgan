@@ -40,9 +40,9 @@ flowchart TD
 | 점검 지점 | 확인한 범위 | 남은 조건 |
 |---|---|---|
 | [로그인 진단](../../apps/member-connector/src/entrypoints/cli/run-command.ts) | 네이버 안에서 목록을 읽은 뒤 합계만 반환한다 | [웹 일회성 가져오기 결정](../adr/0025-web-one-shot-saved-place-imports.md)에 따라 개인 PC의 쿠키를 서버로 옮기지 않는다 |
-| [PC 일회성 로그인](../../apps/member-connector/src/entrypoints/cli/personal-import.ts) | 목록 두 개까지 동시에 읽고 각 목록의 페이지를 순서대로 확인한다. 응답에서 총수나 ID가 다르면 전체 전송을 멈춘다 | [격리 서버 브라우저](../operations/remote-browser-import-beta.md)는 계속 비활성이다. 로그인·취소·만료와 실제 계정의 목록 수·장소 수를 비교해야 한다 |
+| [PC 일회성 로그인](../../apps/member-connector/src/entrypoints/cli/personal-import.ts) | [실계정 수집부터 개인 저장까지 대조](../testing/integration.md#네이버-실계정에서-개인-저장까지)했다. 두 목록까지 병렬로 읽되 페이지 순서를 지킨다. 총수나 ID가 다르면 중단한다 | 실계정 취소·만료는 따로 확인한다. [격리 서버 브라우저](../operations/remote-browser-import-beta.md)는 비활성이다 |
 | [공유 목록 수집](../operations/worker-runtime.md#웹-목록-수집) | [외부 응답을 대체한 DB 검사](../testing/integration.md#가져오기에서-어디까지-확인하는가)에서 중단 후 복구와 전체 순서를 대조했다 | 기본 배포에 수집 작업자가 없다. 실제 링크에서 마지막 페이지와 총수 대조가 필요하다 |
-| [재가져오기](../domain/personal-library.md#다시-가져온-내용이-다르면) | PC 도구에서 신규·기존·변경·복원 후보를 확인한다. DB 통합 검사로 미리보기와 저장 결과를 대조했다 | 실제 네이버 계정과 Google Takeout 파일에서 대조가 남았다 |
+| [재가져오기](../domain/personal-library.md#다시-가져온-내용이-다르면) | PC 도구에서 신규·기존·변경·복원 후보를 확인한다. [실제 Takeout 재처리](../testing/integration.md#한국어-google-takeout-저장-대조)도 확인했다 | 네이버 실계정 재처리는 별도로 대조한다 |
 | [선택 복원](../api/public-http-v1.md#웹에서-외부-목록을-승인하는-경로) | 서버가 이번 승인 계획의 제외 항목을 돌려준다 | [기존 검토 화면](../../apps/web/src/features/data-transfer-settings/import-review/ImportReview.tsx)에서는 계획별 복원과 대상 변경을 확인할 수 없다. 화면 작업은 보류한다 |
 
 ## 어떻게 내보내는가
