@@ -361,6 +361,16 @@ test('One-time member capture saves private lists, duplicate memberships and pin
     { provider: 'naver', kind: 'note', text: '현금만\n가능' },
   ])
   await assertPrivate(pool)
+  const { PostgresProviderPlaceDetails } = await import('../../../dist/modules/ingestion/index.js')
+  const verifier = new PostgresProviderPlaceDetails(pool)
+  const options = { providerKeys: ['naver'], staleBefore: '2026-08-29T03:00:00.000Z', scheduledAt: at, limit: 100 }
+  assert.equal(await verifier.scheduleStale(options), 0)
+  await fixture.database.administratorClient.query(
+    "INSERT INTO ingestion.personal_check_grants VALUES ('naver',$1,$2)", [at, '2026-09-06T03:00:00.000Z'])
+  assert.equal(await verifier.scheduleStale(options), 1)
+  assert.equal(await verifier.scheduleStale(options), 0)
+  assert.deepEqual((await pool.query('SELECT provider_place_id,state FROM ingestion.provider_place_detail_jobs')).rows,
+    [{ provider_place_id: '1234', state: 'queued' }])
 })
 
 test('Google Maps browser and file submissions retain distinct provenance and require private approval', async t => {

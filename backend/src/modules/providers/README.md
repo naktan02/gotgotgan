@@ -27,3 +27,5 @@ Provider Pack 결과를 해석하지 않으므로 NAVER/Kakao/Google Adapter의 
 
 외부 결과의 `resultId`는 화면 선택용 불투명 식별자다. provider가 문서화한 안정 ID만
 `providerPlaceId`로 보존하며 canonical Place ID는 Ingestion/Resolution을 통과해야 생긴다.
+
+[개인 저장 후 확인](../../../../docs/operations/worker-runtime.md#개인-저장-뒤-어떤-장소를-확인하는가)은 네이버의 독립 상세 조회와 [Google ID 대조](adapters/google/verify-place-id.ts)를 구분한다. Google 확인 작업은 사진이나 상세 응답을 저장하지 않는다.

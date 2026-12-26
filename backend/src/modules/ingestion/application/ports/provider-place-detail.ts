@@ -22,6 +22,7 @@ export type ProviderPlaceDetailSnapshot = Readonly<{
 }>
 
 export type ProviderPlaceDetailResult =
+  | Readonly<{ kind: 'identity-verified' }>
   | Readonly<{ kind: 'available'; detail: ProviderPlaceDetailSnapshot }>
   | Readonly<{
       kind: 'failure'
@@ -68,6 +69,7 @@ export interface ProviderPlaceDetailJobStore {
   complete(input: Readonly<{
     claim: ProviderPlaceDetailClaim
     completedAt: string
+    identityOnly?: true
   }>): Promise<void>
   finishFailure(input: Readonly<{
     claim: ProviderPlaceDetailClaim

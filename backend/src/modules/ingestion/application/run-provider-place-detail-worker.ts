@@ -165,52 +165,57 @@ export function createProviderPlaceDetailWorker(dependencies: Readonly<{
           return finishOwnedFailure(result.code, result.retryable, dependencies.now().toISOString())
         }
 
-        const detail = result.detail
-        await recordSourceObservation({
-          id: claim.observationId,
-          providerKey: claim.providerKey,
-          externalPlaceId: claim.providerPlaceId,
-          observationKind: 'provider-detail',
-          acquisitionKind: detail.acquisitionKind,
-          payloadChecksum: detail.payloadChecksum,
-          parserVersion: detail.parserVersion,
-          observedAt: detail.observedAt,
-          acquiredAt: finishedAt,
-          ...(detail.captureReference === undefined
-            ? {}
-            : { captureReference: detail.captureReference }),
-          facts: {
-            name: detail.name,
-            address: detail.address,
-            categoryLabel: detail.categoryLabel,
-            location: detail.location,
-            attributes: detail.attributes,
-          },
-          confidence: detail.confidence,
-          store: dependencies.ingestionStore,
-        })
-        if (processAborted()) return aborted()
-        if (!(await fence())) return leaseLost()
-        await recordPlaceCandidate({
-          id: claim.candidateId,
-          sourceObservationId: claim.observationId,
-          parserVersion: detail.parserVersion,
-          name: detail.name,
-          ...(detail.address === null ? {} : { address: detail.address }),
-          ...(detail.location === null ? {} : { location: detail.location }),
-          attributes: {
+        if (result.kind === 'available') {
+          const detail = result.detail
+          await recordSourceObservation({
+            id: claim.observationId,
             providerKey: claim.providerKey,
             externalPlaceId: claim.providerPlaceId,
-            categoryLabel: detail.categoryLabel,
-            detail: detail.attributes,
-          },
-          createdAt: finishedAt,
-          store: dependencies.ingestionStore,
-        })
-        if (!(await fence())) return leaseLost()
+            observationKind: 'provider-detail',
+            acquisitionKind: detail.acquisitionKind,
+            payloadChecksum: detail.payloadChecksum,
+            parserVersion: detail.parserVersion,
+            observedAt: detail.observedAt,
+            acquiredAt: finishedAt,
+            ...(detail.captureReference === undefined
+              ? {}
+              : { captureReference: detail.captureReference }),
+            facts: {
+              name: detail.name,
+              address: detail.address,
+              categoryLabel: detail.categoryLabel,
+              location: detail.location,
+              attributes: detail.attributes,
+            },
+            confidence: detail.confidence,
+            store: dependencies.ingestionStore,
+          })
+          if (processAborted()) return aborted()
+          if (!(await fence())) return leaseLost()
+          await recordPlaceCandidate({
+            id: claim.candidateId,
+            sourceObservationId: claim.observationId,
+            parserVersion: detail.parserVersion,
+            name: detail.name,
+            ...(detail.address === null ? {} : { address: detail.address }),
+            ...(detail.location === null ? {} : { location: detail.location }),
+            attributes: {
+              providerKey: claim.providerKey,
+              externalPlaceId: claim.providerPlaceId,
+              categoryLabel: detail.categoryLabel,
+              detail: detail.attributes,
+            },
+            createdAt: finishedAt,
+            store: dependencies.ingestionStore,
+          })
+          if (!(await fence())) return leaseLost()
+        }
         if (processAborted()) return aborted()
         try {
-          await dependencies.store.complete({ claim, completedAt: dependencies.now().toISOString() })
+          await dependencies.store.complete({
+            claim, completedAt: dependencies.now().toISOString(),
+            ...(result.kind === 'identity-verified' ? { identityOnly: true } : {}),
+          })
         } catch (error) {
           if (error instanceof ImportLeaseLostError) return leaseLost()
           throw error
@@ -218,7 +223,7 @@ export function createProviderPlaceDetailWorker(dependencies: Readonly<{
         return {
           status: 'completed' as const,
           jobId: claim.jobId,
-          observationId: claim.observationId,
+          ...(result.kind === 'available' ? { observationId: claim.observationId } : {}),
         }
       } finally {
         clearTimeout(timeout)

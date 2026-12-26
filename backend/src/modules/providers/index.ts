@@ -21,6 +21,7 @@ export {
   type GoogleOfficialPlacesConfig,
 } from './adapters/google/official-place-search.js'
 export { GoogleOfficialPlaceDetails } from './adapters/google/official-place-details.js'
+export { GooglePlaceIdVerifier } from './adapters/google/verify-place-id.js'
 export {
   KakaoOfficialPlaceSearch,
   type KakaoOfficialSearchConfig,
@@ -60,6 +61,7 @@ export {
 } from './adapters/naver/shared-list-source.js'
 export {
   OfficialProviderHttpClient,
+  type ProviderJsonRequester,
   ProviderRequestFailure,
 } from './adapters/official-http/provider-http.js'
 export {

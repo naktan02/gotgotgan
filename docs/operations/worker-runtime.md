@@ -117,6 +117,30 @@ node backend/dist/entrypoints/worker/main.js --materialize-imported-places
 | 마지막 소속 해제·권한 만료 | 대기 작업과 진행 중인 작업은 다음 예약 때 취소한다. 임대 갱신과 결과 확정 시에도 다시 검사한다 |
 | 폐기·이전한 공용 ID 또는 응답 구조 변경 | 공용 장소를 자동 변경하지 않는다. 원인과 출처를 대조한 후 운영자가 재개 여부를 결정한다 |
 
+### 운영에서 출처별 확인을 켜는 조건
+
+운영 담당자가 수집·보관 범위와 비용을 확인한 뒤 [권한 테이블](../../backend/migrations/000077_personal_verification.ts)에 허용 기간을 등록한다.
+기본값은 등록된 출처가 없는 상태다. 실행 계정은 기간을 변경할 수 없다.
+
+| 설정 | 적용 범위 |
+|---|---|
+| `provider_key` | `naver`와 `google`을 따로 등록한다. 행을 삭제하면 해당 출처의 개인 저장 확인을 중단한다 |
+| `valid_from` · `valid_until` | 시간대가 있는 시작 시각은 포함하고 종료 시각은 제외한다 |
+| `PLACE_PROVIDER_DETAIL_SOURCE` | 작업자 하나당 출처 하나다. 기본값 `naver`는 아래 실행기 설정이 필요하다. `google`은 브라우저를 열지 않는다 |
+| 재확인 | 기본 7일이다. `PLACE_PROVIDER_DETAIL_FRESHNESS_MILLISECONDS`로 정한다. `PLACE_PROVIDER_DETAIL_REFRESH_BATCH_SIZE`는 예약 한 번의 상한이다 |
+
+개인 저장에서 비롯된 요청에만 이 기간이 적용된다. 별도 수집 경로에서 생성된 기존 작업은 해당 경로의 정책을 따른다.
+이미 전송된 외부 요청은 취소를 보장할 수 없다. 임대 갱신과 완료를 거절하고 다음 예약에서 작업을 정리한다.
+
+### Google에서 확인하는 값
+
+`PLACE_GOOGLE_PLACES_API_KEY_FILE`에 한 줄짜리 키 파일의 절대 경로를 설정한다.
+`PLACE_GOOGLE_PLACES_BASE_URL`은 `https://places.googleapis.com/v1/`만 허용한다. `PLACE_GOOGLE_TIMEOUT_MILLISECONDS`는 100~30,000이다.
+
+[Place ID 확인 요청](https://developers.google.com/maps/documentation/places/web-service/place-id)은 `id`만 받는다.
+[확인 기록](../../backend/migrations/000078_provider_verification_evidence.ts)의 `verified_at`은 ID를 마지막으로 확인한 시각이다. 현재 영업 여부와 상세 자료 확보 여부는 알 수 없다.
+[검증기](../../backend/src/modules/providers/adapters/google/verify-place-id.ts)는 반환 ID가 다르면 자동 교체를 중단한다. CID·링크·좌표 핀은 대상에서 빠진다.
+
 ## 네이버 장소 상세 확인
 
 [동시 예약과 재획득 검사](../../backend/tests/integration/provider-place-details.test.mjs)에서 같은 출처·장소 ID에는 한 작업만 활성화된다.
@@ -130,10 +154,13 @@ node backend/dist/entrypoints/worker/main.js --materialize-imported-places
 | 실행 파일 | `PLACE_TRACEFORGE_RUNNER_FILE`의 절대 경로와 `PLACE_TRACEFORGE_RUNNER_SHA256` |
 | 수집 도구 | `PLACE_TRACEFORGE_NAVER_PACK_FILE`의 절대 경로, `PLACE_TRACEFORGE_NAVER_PACK_SHA256`과 `PLACE_TRACEFORGE_NAVER_PACK_VERSION` |
 | 임시 프로필 | `PLACE_TRACEFORGE_PROFILE_ROOT` 아래 `naver-anonymous-*`를 실행별로 만들고 종료 때 지운다 |
-| 재확인 | 기본 7일이다. `PLACE_PROVIDER_DETAIL_FRESHNESS_MILLISECONDS`와 `PLACE_PROVIDER_DETAIL_REFRESH_BATCH_SIZE`로 주기와 예약량을 정한다 |
 
 작업자 DB와 임대·유휴 시간, 시도·작업·재시도 한도를 설정한다.
-인증 요구가 나오면 사용자 조치가 필요한 상태로 끝낸다. 첫 줄은 단발, 두 번째 줄은 연속 실행이다.
+인증 요구가 나오면 사용자 조치가 필요한 상태로 끝낸다.
+
+## 출처별 작업자를 실행하는 방법
+
+설정한 출처로 첫 줄은 단발, 두 번째 줄은 연속 실행한다.
 
 ```powershell
 node backend/dist/entrypoints/worker/main.js --process-provider-place-details

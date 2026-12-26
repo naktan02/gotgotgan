@@ -31,6 +31,9 @@ export function up(pgm: MigrationBuilder): void {
     CREATE FUNCTION library.signal_place_checks() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
     BEGIN
+      IF TG_OP='UPDATE' THEN
+        IF NOT EXISTS (SELECT 1 FROM previous WHERE excluded_at IS NOT NULL) THEN RETURN NULL; END IF;
+      END IF;
       INSERT INTO library.place_check_requests AS r (provider_key,provider_place_id)
       SELECT DISTINCT s.provider_key,s.provider_place_id
       FROM added i JOIN library.verifiable_sources s ON s.membership_id=i.membership_id
@@ -45,7 +48,8 @@ export function up(pgm: MigrationBuilder): void {
     CREATE TRIGGER signal_new_places AFTER INSERT ON library.collection_items
       REFERENCING NEW TABLE AS added FOR EACH STATEMENT EXECUTE FUNCTION library.signal_place_checks();
     CREATE TRIGGER signal_restored_places AFTER UPDATE ON library.collection_items
-      REFERENCING NEW TABLE AS added FOR EACH STATEMENT EXECUTE FUNCTION library.signal_place_checks();
+      REFERENCING OLD TABLE AS previous NEW TABLE AS added
+      FOR EACH STATEMENT EXECUTE FUNCTION library.signal_place_checks();
 
     INSERT INTO library.place_check_requests (provider_key,provider_place_id)
       SELECT DISTINCT provider_key,provider_place_id FROM library.active_check_sources_v1;

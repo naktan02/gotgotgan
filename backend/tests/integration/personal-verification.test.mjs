@@ -58,6 +58,21 @@ test('saved IDs drive only new and stale provider checks, fenced by active membe
       },
     }),
   })
+  const rolledBack = await pool.connect()
+  try {
+    await rolledBack.query('BEGIN')
+    await rolledBack.query('INSERT INTO library.personal_places (id,membership_id,display_name,created_at) VALUES ($1,$2,$3,$4)',
+      [places[3],memberA,'rollback',time(0)])
+    await rolledBack.query("INSERT INTO library.personal_place_sources VALUES ($1,'naver','999',$2)", [memberA,places[3]])
+    await rolledBack.query(`INSERT INTO library.collection_items
+      (membership_id,collection_id,personal_place_id,position,added_at) VALUES ($1,$2,$3,0,$4)`,
+      [memberA,collectionA2,places[3],time(0)])
+    assert.equal((await rolledBack.query('SELECT * FROM library.place_check_requests_v1')).rowCount, 1)
+    assert.equal((await pool.query('SELECT * FROM library.place_check_requests_v1')).rowCount, 0)
+  } finally {
+    await rolledBack.query('ROLLBACK')
+    rolledBack.release()
+  }
   await link('222', 0, -1)
   await link('333', 1, -7)
   await Promise.all([save(a, ['111','222','333','pin:private','https://example.com','-1']), save(b, ['111'])])
@@ -106,4 +121,59 @@ test('saved IDs drive only new and stale provider checks, fenced by active membe
   assert.equal((await run(12)).processed, 1)
   assert.deepEqual(calls.at(-1), { 'place-id': '444' })
   assert.equal((await library.list(a)).items.find(item => item.id === first.added[0]).note, 'private note')
+
+  // Another path verified this exact ID between the reservation and the fetch.
+  await save(a, ['555'])
+  assert.equal(await schedule(12), 1)
+  await link('555', 2, 12)
+  assert.equal((await run(12)).processed, 0)
+  assert.equal((await pool.query(`SELECT state FROM ingestion.provider_place_detail_jobs
+    WHERE provider_place_id='555'`)).rows[0].state, 'cancelled')
+})
+
+test('Google checks a Place ID only, isolates invalid keys and refuses replacement IDs',
+  { timeout: 120_000 }, async t => {
+  const fixture = await startLibraryQueriesPostgresFixture('personal-verification-google')
+  t.after(() => fixture.close())
+  await fixture.seedCollections()
+  const { pool, administratorClient: admin, runtimeUrl } = fixture.database
+  const library = new fixture.library.PostgresPersonalPlaces(pool)
+  const originals = ['ChIJ_current', 'ChIJ_replaced', 'url:https://maps.google.com/', 'geo:37,127', 'cid:123', 'link-hash:abcd']
+  const saved = await library.change({
+    context: { memberId: memberA, operationId: randomUUID(), occurredAt: time(0) },
+    collectionId: a.collectionId, expectedVersion: (await library.list(a)).version, kind: 'save',
+    items: originals.map(placeId => ({ source: { provider: 'google', placeId }, name: '내 기록' })),
+  })
+  assert.equal(saved.value.added.length, 6)
+  const calls = []
+  const run = days => runProviderPlaceDetails({
+    database: { connectionString: runtimeUrl, maxConnections: 3, idleTimeoutMilliseconds: 1000,
+      connectionTimeoutMilliseconds: 3000 },
+    freshnessMilliseconds: 7 * day, refreshBatchSize: 100, leaseMilliseconds: 60000, idleMilliseconds: 100,
+    maximumAttempts: 2, maximumJobs: 50, retryBaseMilliseconds: 30000,
+    google: { apiKey: 'fixture', baseUrl: new URL('https://places.googleapis.com/v1/'), timeoutMilliseconds: 3000 },
+  }, { continuous: false }, {
+    now: () => new Date(time(days)),
+    createClient: async () => assert.fail('No browser for Google checks'),
+    googleHttp: { request: async request => {
+      assert.equal(request.headers['x-goog-fieldmask'], 'id')
+      assert.equal(request.method, 'GET')
+      assert.equal(request.url.search, '')
+      calls.push(request.url.href)
+      return { id: request.url.href.endsWith('current') ? 'ChIJ_current' : 'other', displayName: 'not stored' }
+    } },
+  })
+  assert.equal((await run(0)).processed, 0)
+  await admin.query("INSERT INTO ingestion.personal_check_grants VALUES ('google',$1,$2)", [time(0),time(30)])
+  assert.equal((await run(0)).processed, 2)
+  assert.deepEqual(calls.sort(), originals.slice(0, 2).map(id => 'https://places.googleapis.com/v1/places/' + id))
+  const results = (await pool.query(`SELECT provider_place_id,last_detail_observation_id,verified_at
+    FROM ingestion.provider_verifications_v1 WHERE provider_key='google'`)).rows
+  assert.deepEqual(results, [{ provider_place_id: 'ChIJ_current', last_detail_observation_id: null,
+    verified_at: new Date(time(0)) }])
+  assert.equal((await run(6)).processed, 0)
+  assert.equal((await run(7)).processed, 1)
+  assert.equal(calls.at(-1), 'https://places.googleapis.com/v1/places/ChIJ_current')
+  assert.equal((await pool.query("SELECT id FROM ingestion.source_observations WHERE provider_key='google'")).rowCount, 0)
+  assert.equal((await library.list(a)).items.length, 6)
 })

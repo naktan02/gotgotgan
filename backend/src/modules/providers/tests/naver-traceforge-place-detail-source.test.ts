@@ -19,6 +19,14 @@ function source(client: ForgeRecipeClient) {
 }
 
 describe('NAVER TraceForge place detail source', () => {
+  it('rejects a detail response identifying a different branch', async () => {
+    const reader = source({ run: async () => ({
+      outputs: { 'place-id': '222', name: '다른 지점' }, state: 'succeeded', version: 1,
+    }) })
+    await expect(reader.fetch({ providerPlaceId: '111', signal: new AbortController().signal }))
+      .resolves.toMatchObject({ kind: 'failure', code: 'provider-parser-drift', retryable: false })
+  })
+
   it('is explicitly bound to NAVER', () => {
     const client: ForgeRecipeClient = {
       run: vi.fn(async () => ({

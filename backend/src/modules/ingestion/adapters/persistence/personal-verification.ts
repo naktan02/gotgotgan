@@ -52,7 +52,7 @@ export function schedulePersonalChecks(pool: Pool, input: Schedule) {
          ORDER BY r.next_check_at,r.provider_key,r.provider_place_id LIMIT $4 FOR UPDATE OF r SKIP LOCKED
        ), inspected AS (
          SELECT d.provider_key,d.provider_place_id,e.valid_until IS NOT NULL AS allowed,
-           greatest(e.linked_at,ob.observed_at,
+           greatest(e.linked_at,s.verified_at,ob.observed_at,
              CASE WHEN s.status='available' AND ob.id IS NULL THEN s.updated_at END,
              CASE WHEN j.state='failed' THEN j.updated_at END) AS checked_at,
            j.state,j.failure_code

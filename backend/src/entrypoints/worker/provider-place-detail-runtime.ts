@@ -11,6 +11,9 @@ import {
   type ProviderPlaceDetailJobStore,
 } from '../../modules/ingestion/index.js'
 import {
+  GooglePlaceIdVerifier,
+  OfficialProviderHttpClient,
+  type ProviderJsonRequester,
   NaverTraceForgePlaceDetailSource,
   TraceForgeRunnerClient,
   type ForgeRecipeClient,
@@ -27,6 +30,7 @@ type ProviderDetailResources = Readonly<{
 
 type RuntimeDependencies = Readonly<{
   createClient?: (config: ProviderDetailConfig) => Promise<ForgeRecipeClient & { close(): Promise<void> }>
+  googleHttp?: ProviderJsonRequester
   createResources?: (config: ProviderDetailConfig) => Promise<ProviderDetailResources>
   now?: () => Date
   workerId?: string
@@ -38,13 +42,13 @@ async function createProductionResources(
   return openWorkerResources(config.database, (pool) => {
     return {
       ingestionStore: new PostgresIngestionStore(pool),
-      store: new PostgresProviderPlaceDetails(pool),
+      store: new PostgresProviderPlaceDetails(pool, config.google !== undefined),
     }
   })
 }
 
 async function createProductionClient(
-  config: ProviderDetailConfig,
+  config: Extract<ProviderDetailConfig, { traceforge: object }>,
 ): Promise<TraceForgeRunnerClient> {
   return new TraceForgeRunnerClient({
     packFiles: [config.traceforge.naverPackFile],
@@ -63,19 +67,22 @@ export async function runProviderPlaceDetails(
   let client: (ForgeRecipeClient & { close(): Promise<void> }) | undefined
   try {
     if (input.signal?.aborted) return { processed: 0, scheduled: 0, stopped: 'aborted' as const }
-    client = await (dependencies.createClient?.(config) ?? createProductionClient(config))
+    let source: NaverTraceForgePlaceDetailSource | GooglePlaceIdVerifier
+    if (config.google) {
+      source = new GooglePlaceIdVerifier(config.google, dependencies.googleHttp ?? new OfficialProviderHttpClient())
+    } else {
+      client = await (dependencies.createClient?.(config) ?? createProductionClient(config))
+      source = new NaverTraceForgePlaceDetailSource({
+        client, packId: 'naver', packVersion: config.traceforge.naverPackVersion,
+        parserVersion: 'naver-place-detail-dom.v1', recipeId: 'map-place-detail-dom',
+        ...(dependencies.now ? { now: dependencies.now } : {}),
+      })
+    }
     const worker = createProviderPlaceDetailWorker({
       workerId: dependencies.workerId ?? `place-provider-detail:${randomUUID()}`,
       store: resources.store,
       ingestionStore: resources.ingestionStore,
-      sources: [new NaverTraceForgePlaceDetailSource({
-        client,
-        packId: 'naver',
-        packVersion: config.traceforge.naverPackVersion,
-        parserVersion: 'naver-place-detail-dom.v1',
-        recipeId: 'map-place-detail-dom',
-        ...(dependencies.now ? { now: dependencies.now } : {}),
-      })],
+      sources: [source],
       now: dependencies.now ?? (() => new Date()),
       leaseMilliseconds: config.leaseMilliseconds,
       maximumAttempts: config.maximumAttempts,
@@ -85,7 +92,7 @@ export async function runProviderPlaceDetails(
     const scheduleStale = async () => {
       const scheduledAt = (dependencies.now ?? (() => new Date()))()
       scheduled += await resources.store.scheduleStale({
-        providerKeys: ['naver'],
+        providerKeys: [source.providerKey],
         staleBefore: new Date(
           scheduledAt.getTime() - config.freshnessMilliseconds,
         ).toISOString(),

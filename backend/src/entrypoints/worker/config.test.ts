@@ -154,6 +154,18 @@ describe('worker configuration', () => {
     )
   })
 
+  it('runs the Google ID verifier with a dedicated key and fixed endpoint, without a browser', async () => {
+    const environment = await validEnvironment()
+    const key = join(temporaryDirectories.at(-1)!, 'google-key')
+    await writeFile(key, 'fixture')
+    const input = { ...environment, PLACE_PROVIDER_DETAIL_SOURCE: 'google',
+      PLACE_GOOGLE_PLACES_API_KEY_FILE: key, PLACE_GOOGLE_PLACES_BASE_URL: 'https://places.googleapis.com/v1/',
+      PLACE_GOOGLE_TIMEOUT_MILLISECONDS: '3000' }
+    await expect(loadProviderDetailConfig(input)).resolves.toMatchObject({ google: { timeoutMilliseconds: 3000 } })
+    await expect(loadProviderDetailConfig({ ...input, PLACE_GOOGLE_PLACES_BASE_URL: 'https://example.com/' }))
+      .rejects.toThrow('Worker configuration is invalid')
+  })
+
   it('loads an exact Runner, Pack and private profile root for provider detail acquisition', async () => {
     const environment = await validEnvironment()
     const directory = temporaryDirectories.at(-1)!

@@ -86,6 +86,10 @@ export class NaverTraceForgePlaceDetailSource {
     if (input.signal.aborted) return providerFailure('provider-unavailable', true)
     if (result.state !== 'succeeded') return mapFailure(result.code)
 
+    const returnedId = result.outputs['place-id']
+    if (returnedId !== undefined && returnedId !== input.providerPlaceId) {
+      return providerFailure('provider-parser-drift', false)
+    }
     const detail = readDetail(result.outputs)
     if (detail === undefined) return providerFailure('provider-parser-drift', false)
     const observedAt = this.#now().toISOString()

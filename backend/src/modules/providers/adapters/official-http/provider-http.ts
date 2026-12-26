@@ -4,6 +4,8 @@ export type ProviderJsonRequest = Readonly<{
   headers: Readonly<Record<string, string>>
   body?: unknown
   timeoutMilliseconds: number
+  signal?: AbortSignal
+  retry?: false
 }>
 
 export interface ProviderJsonRequester {
@@ -82,7 +84,9 @@ export class OfficialProviderHttpClient implements ProviderJsonRequester {
           ...(request.body === undefined ? {} : { body: JSON.stringify(request.body) }),
           redirect: 'error',
           cache: 'no-store',
-          signal: AbortSignal.timeout(request.timeoutMilliseconds),
+          signal: request.signal
+            ? AbortSignal.any([request.signal, AbortSignal.timeout(request.timeoutMilliseconds)])
+            : AbortSignal.timeout(request.timeoutMilliseconds),
         })
         if (!response.ok) throw failureForStatus(response.status)
         const contentType = response.headers.get('content-type') ?? ''
@@ -105,7 +109,7 @@ export class OfficialProviderHttpClient implements ProviderJsonRequester {
           : new ProviderRequestFailure(
             timeoutFailure(error) ? 'PLACE_PROVIDER_TIMEOUT' : 'PLACE_PROVIDER_UNAVAILABLE',
           )
-        if (attempt === 1 || !retryableCodes.has(failure.code)) throw failure
+        if (request.retry === false || request.signal?.aborted || attempt === 1 || !retryableCodes.has(failure.code)) throw failure
         await this.sleep(retryDelay(response, attempt))
       }
     }

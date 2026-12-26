@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from 'pg'
+import { inTransaction } from '../../../../platform/database/transaction.js'
 
 import type {
   ProviderPlaceDetailClaim,
@@ -34,7 +35,7 @@ async function lockLiveLease(client: PoolClient, claim: ProviderPlaceDetailClaim
 }
 
 export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Pool, private readonly identityOnly = false) {}
 
   async scheduleStale(input: Readonly<{
     providerKeys: readonly ProviderPlaceDetailClaim['providerKey'][]
@@ -43,7 +44,7 @@ export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore
     limit: number
   }>): Promise<number> {
     const personal = await schedulePersonalChecks(this.pool, input)
-    if (personal >= input.limit) return personal
+    if (this.identityOnly || personal >= input.limit) return personal
     const scheduled = await this.pool.query(
       `WITH stale AS (
          SELECT status.provider_key, status.provider_place_id
@@ -57,12 +58,12 @@ export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore
            LIMIT 1
          ) AS latest ON true
          WHERE status.provider_key = ANY($1::text[])
-           AND status.status = 'available' AND NOT latest.personal_request
+           AND status.status = 'available' AND status.updated_at <= $2::timestamptz AND NOT latest.personal_request
            AND NOT EXISTS (
              SELECT 1 FROM places.provider_checks_v1 p WHERE p.provider_key=status.provider_key
                AND p.provider_place_id=status.provider_place_id AND (p.status <> 'active' OR p.linked_at > $2::timestamptz)
            )
-           AND greatest(status.updated_at, latest.updated_at) <= $2::timestamptz
+           AND latest.updated_at <= $2::timestamptz
            AND (
              latest.state = 'completed'
              OR (
@@ -106,9 +107,7 @@ export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore
     claimedAt: string
     leaseUntil: string
   }>): Promise<ProviderPlaceDetailClaim | undefined> {
-    const client = await this.pool.connect()
-    try {
-      await client.query('BEGIN')
+    return inTransaction(this.pool, async client => {
       const claimed = await client.query<DetailClaimRow>(
         `WITH candidate AS (
            SELECT job.id
@@ -117,6 +116,7 @@ export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore
              ON status.provider_key = job.provider_key
             AND status.provider_place_id = job.provider_place_id
            WHERE job.provider_key = ANY($1::text[])
+             AND (NOT $5::boolean OR job.personal_request)
              AND status.status IN ('pending', 'available')
              AND job.available_at <= $3::timestamptz AND ${allowedJob('$3')}
              AND (
@@ -141,11 +141,10 @@ export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore
                 observation_id, candidate_id, lease_owner,
                 lease_generation, lease_expires_at
          FROM claimed`,
-        [input.providerKeys, input.workerId, input.claimedAt, input.leaseUntil],
+        [input.providerKeys, input.workerId, input.claimedAt, input.leaseUntil, this.identityOnly],
       )
       const row = claimed.rows[0]
       if (row === undefined) {
-        await client.query('COMMIT')
         return undefined
       }
       await client.query(
@@ -161,7 +160,6 @@ export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore
          ) VALUES ($1::uuid,$2,$3,$4::timestamptz)`,
         [row.job_id, row.lease_generation, input.workerId, input.claimedAt],
       )
-      await client.query('COMMIT')
       return {
         jobId: row.job_id,
         providerKey: row.provider_key,
@@ -175,12 +173,7 @@ export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore
           expiresAt: iso(row.lease_expires_at),
         },
       }
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    })
   }
 
   async renewLease(input: Readonly<{
@@ -202,44 +195,54 @@ export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore
   async complete(input: Readonly<{
     claim: ProviderPlaceDetailClaim
     completedAt: string
+    identityOnly?: true
   }>): Promise<void> {
-    const client = await this.pool.connect()
-    try {
-      await client.query('BEGIN')
+    if (!!input.identityOnly !== this.identityOnly) throw new Error('Verification scope mismatch')
+    return inTransaction(this.pool, async client => {
       await lockLiveLease(client, input.claim, input.completedAt)
-      await client.query(
-        `INSERT INTO ingestion.provider_place_detail_observations (
-           provider_key, provider_place_id, source_observation_id,
-           place_candidate_id, normalized_at,
-           previous_source_observation_id, change_kind
-         )
-         SELECT $1, $2, $3::uuid, $4::uuid, $5::timestamptz,
-                status.last_detail_observation_id,
-                CASE
-                  WHEN status.last_detail_observation_id IS NULL THEN 'initial'
-                  WHEN previous.payload_checksum = current.payload_checksum THEN 'unchanged'
-                  ELSE 'changed'
-                END
-         FROM ingestion.provider_place_detail_statuses AS status
-         JOIN ingestion.source_observations AS current
-           ON current.id = $3::uuid
-          AND current.provider_key = status.provider_key
-          AND current.external_place_id = status.provider_place_id
-         LEFT JOIN ingestion.source_observations AS previous
-           ON previous.id = status.last_detail_observation_id
-         WHERE status.provider_key = $1 AND status.provider_place_id = $2
-         ON CONFLICT (provider_key, provider_place_id, source_observation_id) DO NOTHING`,
-        [input.claim.providerKey, input.claim.providerPlaceId,
-          input.claim.observationId, input.claim.candidateId, input.completedAt],
-      )
-      await client.query(
-        `UPDATE ingestion.provider_place_detail_statuses
-         SET status = 'available', last_detail_observation_id = $3::uuid,
-             updated_at = $4::timestamptz
-         WHERE provider_key = $1 AND provider_place_id = $2`,
-        [input.claim.providerKey, input.claim.providerPlaceId,
-          input.claim.observationId, input.completedAt],
-      )
+      if (input.identityOnly) {
+        // The provider confirmed the ID only. No detail payload or place candidate exists.
+        await client.query(
+          `UPDATE ingestion.provider_place_detail_statuses SET verified_at=$3::timestamptz
+           WHERE provider_key=$1 AND provider_place_id=$2`,
+          [input.claim.providerKey, input.claim.providerPlaceId, input.completedAt],
+        )
+      } else {
+        await client.query(
+          `INSERT INTO ingestion.provider_place_detail_observations (
+             provider_key, provider_place_id, source_observation_id,
+             place_candidate_id, normalized_at,
+             previous_source_observation_id, change_kind
+           )
+           SELECT $1, $2, $3::uuid, $4::uuid, $5::timestamptz,
+                  status.last_detail_observation_id,
+                  CASE
+                    WHEN status.last_detail_observation_id IS NULL THEN 'initial'
+                    WHEN previous.payload_checksum = current.payload_checksum THEN 'unchanged'
+                    ELSE 'changed'
+                  END
+           FROM ingestion.provider_place_detail_statuses AS status
+           JOIN ingestion.source_observations AS current
+             ON current.id = $3::uuid
+            AND current.provider_key = status.provider_key
+            AND current.external_place_id = status.provider_place_id
+           LEFT JOIN ingestion.source_observations AS previous
+             ON previous.id = status.last_detail_observation_id
+           WHERE status.provider_key = $1 AND status.provider_place_id = $2
+           ON CONFLICT (provider_key, provider_place_id, source_observation_id) DO NOTHING`,
+          [input.claim.providerKey, input.claim.providerPlaceId,
+            input.claim.observationId, input.claim.candidateId, input.completedAt],
+        )
+        await client.query(
+          `UPDATE ingestion.provider_place_detail_statuses
+           SET status = 'available', last_detail_observation_id = $3::uuid,
+               updated_at = $4::timestamptz,
+                 verified_at = (SELECT observed_at FROM ingestion.source_observations WHERE id=$3::uuid)
+           WHERE provider_key = $1 AND provider_place_id = $2`,
+          [input.claim.providerKey, input.claim.providerPlaceId,
+            input.claim.observationId, input.completedAt],
+        )
+      }
       await client.query(
         `UPDATE ingestion.provider_place_detail_attempts
          SET finished_at = $4::timestamptz, outcome_kind = 'completed',
@@ -258,20 +261,12 @@ export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore
         [input.claim.jobId, input.claim.lease.owner,
           input.claim.lease.generation, input.completedAt],
       )
-      await client.query('COMMIT')
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    })
   }
 
   async finishFailure(input: Parameters<ProviderPlaceDetailJobStore['finishFailure']>[0]) {
     const retry = input.retryable && input.retryAt !== undefined
-    const client = await this.pool.connect()
-    try {
-      await client.query('BEGIN')
+    return inTransaction(this.pool, async client => {
       await lockLiveLease(client, input.claim, input.finishedAt)
       await client.query(
         `UPDATE ingestion.provider_place_detail_attempts
@@ -303,12 +298,6 @@ export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore
           [input.claim.providerKey, input.claim.providerPlaceId, input.finishedAt],
         )
       }
-      await client.query('COMMIT')
-    } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined)
-      throw error
-    } finally {
-      client.release()
-    }
+    })
   }
 }

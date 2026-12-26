@@ -72,6 +72,16 @@ const providerDetailEnvironmentSchema = databaseEnvironmentSchema.extend({
     .number().int().min(60_000).max(31_536_000_000).default(604_800_000),
   PLACE_PROVIDER_DETAIL_REFRESH_BATCH_SIZE: z.coerce
     .number().int().min(1).max(1_000).default(100),
+  PLACE_PROVIDER_DETAIL_SOURCE: z.enum(['naver','google']).default('naver'),
+})
+
+const googleVerificationSchema = z.object({
+  PLACE_GOOGLE_PLACES_API_KEY_FILE: z.string().min(1),
+  PLACE_GOOGLE_PLACES_BASE_URL: z.literal('https://places.googleapis.com/v1/'),
+  PLACE_GOOGLE_TIMEOUT_MILLISECONDS: z.coerce.number().int().min(100).max(30000),
+})
+
+const naverDetailSchema = z.object({
   PLACE_TRACEFORGE_NAVER_PACK_FILE: z.string().min(1),
   PLACE_TRACEFORGE_NAVER_PACK_SHA256: z.string().regex(/^[a-f0-9]{64}$/),
   PLACE_TRACEFORGE_NAVER_PACK_VERSION: z.string().regex(/^\d+\.\d+\.\d+$/),
@@ -137,13 +147,15 @@ export type ProviderDetailConfig = Readonly<{
   retryBaseMilliseconds: number
   freshnessMilliseconds: number
   refreshBatchSize: number
-  traceforge: Readonly<{
+}> & (
+  | { google: Readonly<{ apiKey: string; baseUrl: URL; timeoutMilliseconds: number }>; traceforge?: never }
+  | { google?: never; traceforge: Readonly<{
     naverPackFile: string
     naverPackVersion: string
     profileRoot: string
     runnerFile: string
-  }>
-}>
+  }> }
+)
 
 function configurationError(): Error {
   return new Error('Worker configuration is invalid')
@@ -277,14 +289,7 @@ export async function loadProviderDetailConfig(
 ): Promise<ProviderDetailConfig> {
   try {
     const values = providerDetailEnvironmentSchema.parse(environment)
-    const runnerFile = absolutePath(values.PLACE_TRACEFORGE_RUNNER_FILE)
-    const naverPackFile = absolutePath(values.PLACE_TRACEFORGE_NAVER_PACK_FILE)
-    const profileRoot = absolutePath(values.PLACE_TRACEFORGE_PROFILE_ROOT)
-    await Promise.all([
-      verifySha256(runnerFile, values.PLACE_TRACEFORGE_RUNNER_SHA256),
-      verifySha256(naverPackFile, values.PLACE_TRACEFORGE_NAVER_PACK_SHA256),
-    ])
-    return {
+    const common = {
       database: await workerDatabaseConfig(values),
       idleMilliseconds: values.PLACE_PROVIDER_DETAIL_IDLE_MILLISECONDS,
       leaseMilliseconds: values.PLACE_PROVIDER_DETAIL_LEASE_MILLISECONDS,
@@ -293,9 +298,31 @@ export async function loadProviderDetailConfig(
       retryBaseMilliseconds: values.PLACE_PROVIDER_DETAIL_RETRY_BASE_MILLISECONDS,
       freshnessMilliseconds: values.PLACE_PROVIDER_DETAIL_FRESHNESS_MILLISECONDS,
       refreshBatchSize: values.PLACE_PROVIDER_DETAIL_REFRESH_BATCH_SIZE,
+    }
+    if (values.PLACE_PROVIDER_DETAIL_SOURCE === 'google') {
+      const google = googleVerificationSchema.parse(environment)
+      return {
+        ...common,
+        google: {
+          apiKey: await readOneLineFile(absolutePath(google.PLACE_GOOGLE_PLACES_API_KEY_FILE)),
+          baseUrl: new URL(google.PLACE_GOOGLE_PLACES_BASE_URL),
+          timeoutMilliseconds: google.PLACE_GOOGLE_TIMEOUT_MILLISECONDS,
+        },
+      }
+    }
+    const naver = naverDetailSchema.parse(environment)
+    const runnerFile = absolutePath(naver.PLACE_TRACEFORGE_RUNNER_FILE)
+    const naverPackFile = absolutePath(naver.PLACE_TRACEFORGE_NAVER_PACK_FILE)
+    const profileRoot = absolutePath(naver.PLACE_TRACEFORGE_PROFILE_ROOT)
+    await Promise.all([
+      verifySha256(runnerFile, naver.PLACE_TRACEFORGE_RUNNER_SHA256),
+      verifySha256(naverPackFile, naver.PLACE_TRACEFORGE_NAVER_PACK_SHA256),
+    ])
+    return {
+      ...common,
       traceforge: {
         naverPackFile,
-        naverPackVersion: values.PLACE_TRACEFORGE_NAVER_PACK_VERSION,
+        naverPackVersion: naver.PLACE_TRACEFORGE_NAVER_PACK_VERSION,
         profileRoot,
         runnerFile,
       },
