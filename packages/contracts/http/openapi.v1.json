@@ -4172,6 +4172,139 @@
         }
       }
     },
+    "/api/library/personal-places/query": {
+      "post": {
+        "operationId": "queryPersonalPlacesForBrowser",
+        "summary": "queryPersonalPlacesForBrowser",
+        "security": [
+          {
+            "placeBrowserSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalPlaceQuery"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Read a private list, restoration candidates, history or active places",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalPlacePage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ProductRequestInvalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
+          },
+          "404": {
+            "$ref": "#/components/responses/ProductNotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/LibraryQueryUnavailable"
+          }
+        }
+      }
+    },
+    "/api/library/personal-places/commands": {
+      "post": {
+        "operationId": "changePersonalPlacesForBrowser",
+        "summary": "changePersonalPlacesForBrowser",
+        "security": [
+          {
+            "placeBrowserSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PersonalPlaceCommand"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Replay the original receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalPlaceCommandResult"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Apply one atomic personal place command",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalPlaceCommandResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ProductRequestInvalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
+          },
+          "404": {
+            "description": "Collection unavailable to this member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalPlaceCommandResult"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Collection revision or operation conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalPlaceCommandResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid selection for this list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalPlaceCommandResult"
+                }
+              }
+            }
+          },
+          "503": {
+            "$ref": "#/components/responses/LibraryQueryUnavailable"
+          }
+        }
+      }
+    },
     "/v4/library/workspace/map": {
       "get": {
         "operationId": "getPersonalLibraryMapV4",
@@ -10713,6 +10846,57 @@
         }
       }
     },
+    "/api/library/google-exports": {
+      "post": {
+        "operationId": "exportGoogleMapsForBrowserV1",
+        "summary": "exportGoogleMapsForBrowserV1",
+        "security": [
+          {
+            "placeBrowserSession": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleExportV1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Generate Maps links and My Maps CSV for this member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoogleExportResultV1"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ProductRequestInvalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/AuthenticationRequired"
+          },
+          "403": {
+            "$ref": "#/components/responses/AccessDenied"
+          },
+          "404": {
+            "description": "Collection not found"
+          },
+          "409": {
+            "description": "Collection changed"
+          },
+          "503": {
+            "$ref": "#/components/responses/ProductUnavailable"
+          }
+        }
+      }
+    },
     "/v1/transfers/personal-imports": {
       "post": {
         "operationId": "capturePersonalImportV1",
@@ -13789,6 +13973,28 @@
                       ],
                       "additionalProperties": false
                     },
+                    "menus": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 160
+                      }
+                    },
+                    "providers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "naver",
+                          "google"
+                        ]
+                      }
+                    },
+                    "naverPlaceId": {
+                      "type": "string",
+                      "pattern": "^[0-9]{1,32}$"
+                    },
                     "importedNotes": {
                       "type": "array",
                       "items": {
@@ -13964,6 +14170,28 @@
                       ],
                       "additionalProperties": false
                     },
+                    "menus": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 160
+                      }
+                    },
+                    "providers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "naver",
+                          "google"
+                        ]
+                      }
+                    },
+                    "naverPlaceId": {
+                      "type": "string",
+                      "pattern": "^[0-9]{1,32}$"
+                    },
                     "importedNotes": {
                       "type": "array",
                       "items": {
@@ -14133,6 +14361,28 @@
                       ],
                       "additionalProperties": false
                     },
+                    "menus": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 160
+                      }
+                    },
+                    "providers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "naver",
+                          "google"
+                        ]
+                      }
+                    },
+                    "naverPlaceId": {
+                      "type": "string",
+                      "pattern": "^[0-9]{1,32}$"
+                    },
                     "importedNotes": {
                       "type": "array",
                       "items": {
@@ -14298,6 +14548,28 @@
                         "longitude"
                       ],
                       "additionalProperties": false
+                    },
+                    "menus": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 160
+                      }
+                    },
+                    "providers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "naver",
+                          "google"
+                        ]
+                      }
+                    },
+                    "naverPlaceId": {
+                      "type": "string",
+                      "pattern": "^[0-9]{1,32}$"
                     },
                     "importedNotes": {
                       "type": "array",

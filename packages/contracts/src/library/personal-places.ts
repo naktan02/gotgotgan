@@ -48,6 +48,9 @@ const rating = z.number().min(0.1).max(5).multipleOf(0.1).nullable()
 const personalPlace = z.object({
   privateRevision: uuidSchema.optional(), privateRating: rating.optional(), privateTagIds: tagSet.optional(),
   ...placeDetails,
+  menus: z.array(menuLabel).optional(),
+  providers: z.array(z.enum(['naver', 'google'])).optional(),
+  naverPlaceId: z.string().regex(/^[0-9]{1,32}$/).optional(),
   importedNotes: z.array(z.object({
     provider: z.enum(['google', 'naver']), kind: z.enum(['note', 'comment']), text: z.string().max(4000),
   }).strict()).optional(),

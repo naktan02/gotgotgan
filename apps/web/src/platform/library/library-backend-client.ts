@@ -104,6 +104,15 @@ export function createLibraryBackendClient(config: LibraryBackendClientConfig = 
   }
 
   return {
+    personalQuery(token: string, body: unknown, signal: AbortSignal) {
+      return send('/v1/library/personal-places/query', token, signal, 'POST', body)
+    },
+    personalCommand(token: string, body: unknown, signal: AbortSignal) {
+      return send('/v1/library/personal-places/commands', token, signal, 'POST', body)
+    },
+    googleExport(token: string, body: unknown, signal: AbortSignal) {
+      return send('/v1/transfers/google-exports', token, signal, 'POST', body)
+    },
     workspaceMap(accessToken: string, query: PersonalLibraryMapRequestV2, signal: AbortSignal) {
       const parameters = workspaceQueryString({ ...query, limit: 20 })
       parameters.delete('limit')

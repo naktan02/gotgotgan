@@ -1,3 +1,4 @@
+import { parseQuery, requestBody, responseJson, type Schema } from './request'
 import { randomUUID } from 'node:crypto'
 
 import {
@@ -6,6 +7,7 @@ import {
   problemSchema,
 } from '@place/contracts/http'
 import {
+  personalPlaceQuerySchema, personalPlacePageSchema, personalPlaceCommandSchema, personalPlaceCommandResultSchema,
   collectionColorCommandRequestV1Schema,
   collectionColorCommandResultV1Schema,
   collectionLifecycleCommandRequestV2Schema,
@@ -42,6 +44,7 @@ import {
   publishedCollectionCopyCommandRequestV2Schema,
   publishedCollectionCopyCommandResultV2Schema,
 } from '@place/contracts/library'
+import { googleExportV1Schema, googleExportResultV1Schema } from '@place/contracts/transfers'
 import { memberPlaceDetailResponseV2Schema, placeDetailResponseSchema } from '@place/contracts/places'
 
 import type { createOidcBff } from '../auth/oidc-bff'
@@ -59,12 +62,6 @@ type Dependencies = Readonly<{
   backend: LibraryBackendClient
   createCorrelationRef: () => string
 }>
-type Schema<T> = Readonly<{
-  safeParse: (value: unknown) =>
-    | Readonly<{ success: true; data: T }>
-    | Readonly<{ success: false; data?: undefined }>
-}>
-
 const privateHeaders = {
   'cache-control': 'no-store',
   'referrer-policy': 'no-referrer',
@@ -89,40 +86,6 @@ function problem(
     status,
     headers: { ...privateHeaders, 'content-type': 'application/problem+json' },
   })
-}
-
-function parseQuery<T>(
-  request: Request,
-  schema: Schema<T>,
-  repeatedKeys: readonly string[] = [],
-): T | undefined {
-  const values: Record<string, string | string[]> = {}
-  for (const [key, value] of new URL(request.url).searchParams) {
-    if (repeatedKeys.includes(key)) {
-      const current = values[key]
-      values[key] = Array.isArray(current) ? [...current, value] : [value]
-    } else if (key in values) {
-      return undefined
-    } else {
-      values[key] = value
-    }
-  }
-  return schema.safeParse(values).data
-}
-
-async function requestBody<T>(request: Request, schema: Schema<T>): Promise<T | undefined> {
-  try {
-    return schema.safeParse(await request.json()).data
-  } catch {
-    return undefined
-  }
-}
-
-async function responseJson(response: Response): Promise<unknown> {
-  if (!response.headers.get('content-type')?.includes('json')) {
-    throw new Error('Place Backend returned an unsupported response')
-  }
-  return response.json()
 }
 
 export function createBrowserLibraryHttp(dependencies: Dependencies) {
@@ -190,6 +153,27 @@ export function createBrowserLibraryHttp(dependencies: Dependencies) {
   }
 
   return {
+    async personalQuery(request: Request) {
+      if (!request.headers.get('content-type')?.startsWith('application/json')) return invalid()
+      const body = await requestBody(request, personalPlaceQuerySchema)
+      if (!body) return invalid()
+      return invoke(request, token => dependencies.backend.personalQuery(token, body, request.signal),
+        personalPlacePageSchema)
+    },
+    async personalCommand(request: Request) {
+      if (!request.headers.get('content-type')?.startsWith('application/json')) return invalid()
+      const body = await requestBody(request, personalPlaceCommandSchema)
+      if (!body) return invalid()
+      return invoke(request, token => dependencies.backend.personalCommand(token, body, request.signal),
+        personalPlaceCommandResultSchema, [200, 201, 404, 409, 422])
+    },
+    async googleExport(request: Request) {
+      if (!request.headers.get('content-type')?.startsWith('application/json')) return invalid()
+      const body = await requestBody(request, googleExportV1Schema)
+      if (!body) return invalid()
+      return invoke(request, token => dependencies.backend.googleExport(token, body, request.signal),
+        googleExportResultV1Schema)
+    },
     async publicationCopyCommand(request: Request): Promise<Response> {
       const body = await requestBody(request, publishedCollectionCopyCommandRequestV2Schema)
       if (body === undefined) return invalid()

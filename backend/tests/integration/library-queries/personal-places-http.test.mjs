@@ -121,6 +121,8 @@ test('personal HTTP commands enforce member, revision, request identity and rest
       commandId: randomUUID() }, 422, 'b')
     await write({ ...menu, commandId: randomUUID(), placeId: randomUUID() }, 422)
     await write(menu)
+    const directory = await query({ ...list, collectionId: collectionA })
+    assert.deepEqual(directory.items.find(item => item.id === saved.added[0]).menus, ['시오 라멘'])
     assert.equal((await write(menu, 200)).receipt.status, 'replayed')
     await write({ ...menu, commandId: randomUUID(), placeId: saved.added[1], label: '시오라멘' })
     await write({ ...menu, commandId: randomUUID(), label: '지로라멘' })

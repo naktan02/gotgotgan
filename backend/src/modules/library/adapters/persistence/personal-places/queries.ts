@@ -34,8 +34,16 @@ export async function listPersonalPlaces(pool: Pool, input: Parameters<PersonalP
        ))`
     : 'i.excluded_at IS NULL AND i.position > coalesce($3::int, -1)'
   // Read the revision and a bounded page from one snapshot, including for an empty list.
-  const result = await pool.query<PersonalPlace & { revision: string; key: string | number }>(
-    `SELECT c.revision::text, page.key, ${ownerFields}, ${notesField}
+  const result = await pool.query<PersonalPlace & { naverPlaceId: string | null; revision: string; key: string | number }>(
+    `SELECT c.revision::text, page.key, ${ownerFields}, ${notesField},
+       ARRAY(SELECT m.label FROM library.personal_place_menus m
+         WHERE m.membership_id = p.membership_id AND m.personal_place_id = p.id ORDER BY m.label) AS menus,
+       ARRAY(SELECT DISTINCT s.provider_key FROM library.personal_place_sources s
+         WHERE s.membership_id = p.membership_id AND s.personal_place_id = p.id
+           AND s.provider_key IN ('naver','google') ORDER BY s.provider_key) AS providers,
+       (SELECT min(s.provider_place_id) FROM library.personal_place_sources s
+         WHERE s.membership_id = p.membership_id AND s.personal_place_id = p.id AND s.provider_key = 'naver'
+           AND s.provider_place_id ~ '^[0-9]{1,32}$') AS "naverPlaceId"
      FROM library.collections c
      LEFT JOIN LATERAL (
        SELECT i.personal_place_id, ${key} AS key
@@ -57,8 +65,8 @@ export async function listPersonalPlaces(pool: Pool, input: Parameters<PersonalP
   }
   return {
     version: collectionVersion(collectionId, revision),
-    items: result.rows.slice(0, page.limit).flatMap(({ key, revision, ...item }) =>
-      item.id === null ? [] : [ownerPlace(optionalNotes(item))]),
+    items: result.rows.slice(0, page.limit).flatMap(({ key, revision, naverPlaceId, ...item }) =>
+      item.id === null ? [] : [{ ...ownerPlace(optionalNotes(item)), ...(naverPlaceId ? { naverPlaceId } : {}) }]),
     ...(result.rows.length > page.limit ? { nextCursor: page.next(result.rows[page.limit - 1]!.key, revision) } : {}),
   }
 }

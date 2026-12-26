@@ -18,6 +18,14 @@ const personalTransferPaths = {
       '409': { description: 'Collection changed' }, '503': ref('responses', 'ProductUnavailable'),
     }, { security: bearer, requestSchema: 'GoogleExportV1' }),
   },
+  '/api/library/google-exports': {
+    post: operation('exportGoogleMapsForBrowserV1', {
+      '200': described('Generate Maps links and My Maps CSV for this member', 'GoogleExportResultV1'),
+      '400': ref('responses', 'ProductRequestInvalid'), '401': ref('responses', 'AuthenticationRequired'),
+      '403': ref('responses', 'AccessDenied'), '404': { description: 'Collection not found' },
+      '409': { description: 'Collection changed' }, '503': ref('responses', 'ProductUnavailable'),
+    }, { security: browserSession, requestSchema: 'GoogleExportV1' }),
+  },
   '/v1/transfers/personal-imports': {
     post: operation('capturePersonalImportV1', {
       '200': described('Replay a private capture', 'PersonalImportResultV1'),

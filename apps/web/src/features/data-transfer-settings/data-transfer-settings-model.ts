@@ -1,3 +1,5 @@
+import type { ImportSourceV1 } from '@place/contracts/transfers'
+
 export type SettingsTab = 'account' | 'connections' | 'import' | 'export' | 'history' | 'profile'
 export type TransferProviderKey = 'naver' | 'google' | 'kakao'
 export const collectionTargetNameMaximumLength = 120
@@ -78,13 +80,7 @@ export type SourceSnapshot = Readonly<{
       importSourceId?: string
       accountAssurance?: 'verified'
     }>
-    | Readonly<{
-      kind: 'one-shot'
-      importSourceId: string
-      acquisitionMethod: 'shared-link' | 'remote-browser'
-      authorizationBasis: 'link-possession' | 'interactive-provider-session'
-      accountAssurance: 'unverified'
-    }>
+    | Extract<ImportSourceV1, { kind: 'one-shot' }>
   capturedAt: string
   totalListCount?: number
   totalItemCount?: number

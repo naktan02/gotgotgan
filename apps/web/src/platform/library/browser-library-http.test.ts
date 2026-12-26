@@ -30,6 +30,33 @@ function sessionRuntime() {
 }
 
 describe('browser library HTTP', () => {
+  it('validates personal list pages and Google batches with the server session only', async () => {
+    const fetcher = vi.fn(async (url: URL, init: RequestInit) => {
+      expect(new Headers(init.headers).get('authorization')).toBe('Bearer server-access-token')
+      if (url.pathname === '/v1/transfers/google-exports') return Response.json({
+        schemaVersion: 'google-export-result.v1', collectionVersion: 'revision1',
+        total: 0, shortlists: [], files: [], needsReview: [],
+      })
+      expect(url.pathname).toBe('/v1/library/personal-places/query')
+      return Response.json({ schemaVersion: 'personal-place-page.v1', scope: 'list',
+        collectionRevision: 'revision1', items: [{ id: placeId, name: '식당', menus: ['시오라멘'],
+          providers: ['naver'], naverPlaceId: '1234', note: null, canonicalPlaceId: null }] })
+    })
+    const http = createBrowserLibraryHttp({ resolveAuthRuntime: sessionRuntime, backend: backend(fetcher),
+      createCorrelationRef: () => 'test-ref' })
+    const post = (body: unknown) => new Request('https://place.example/api/library/test', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    })
+    const query = { schemaVersion: 'personal-place-query.v1', scope: 'list', collectionId }
+    expect((await http.personalQuery(post({ ...query, memberId: placeId }))).status).toBe(400)
+    expect((await http.personalCommand(post({ ...query, kind: 'remove' }))).status).toBe(400)
+    const result = await http.personalQuery(post(query))
+    expect(result.headers.get('cache-control')).toBe('no-store')
+    expect((await result.json()).items[0].menus).toEqual(['시오라멘'])
+    expect((await http.googleExport(post({ schemaVersion: 'google-export.v1', collectionId }))).status).toBe(200)
+    expect(fetcher).toHaveBeenCalledTimes(2)
+  })
+
   it('returns source observations through the authenticated v2 boundary only', async () => {
     const sourceObservedPlace = { name: '회원 개인 별명', address: '서울 성동구', categoryLabel: '원본 라멘',
       location: { latitude: 37.54, longitude: 127.05 }, capturedAt: '2026-09-06T00:00:00.000Z' }

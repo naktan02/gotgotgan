@@ -22,3 +22,5 @@ command ID와 target Collection ID를 보존한다.
 
 Product Tier와 Authority Role 판단은 이 Adapter에 넣지 않는다. 향후 등급별 정책은 Backend의 기존
 Product Authorizer seam 뒤에서 적용하고, Web은 403 problem을 동일하게 처리한다.
+
+개인 장소의 목록과 편집은 `/api/library/personal-places/query`와 `/api/library/personal-places/commands`에서 처리한다. [내보내기 계약](../../../../../docs/api/public-http-v1.md)은 Google 지도 링크 생성과 계정 저장을 구분한다.
