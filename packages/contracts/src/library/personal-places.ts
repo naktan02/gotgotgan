@@ -28,6 +28,7 @@ const pageRequest = {
 }
 const searchScopes = z.enum(['history', 'recommendations'])
 export const personalPlaceQuerySchema = z.discriminatedUnion('scope', [
+  z.object({ ...pageRequest, scope: z.literal('shared'), publicationId: placeId }).strict(),
   z.object({ ...pageRequest, scope: z.literal('list'), collectionId: placeId }).strict(),
   z.object({
     ...pageRequest, scope: z.literal('find'), filters: searchFilters,
@@ -59,6 +60,12 @@ const page = {
   nextCursor: libraryCursorSchema.optional(),
 }
 export const personalPlacePageSchema = z.discriminatedUnion('scope', [
+  z.object({
+    ...page, scope: z.literal('shared'), publicationVersion: libraryCollectionRevisionV2Schema,
+    items: z.array(z.object({
+      id: uuidSchema, name: z.string().nullable(), canonicalPlaceId: uuidSchema.nullable(),
+    }).strict()).max(50),
+  }).strict(),
   z.object({ ...page, scope: z.enum(['list', 'review']), collectionRevision: libraryCollectionRevisionV2Schema }).strict(),
   z.object({ ...page, scope: searchScopes }).strict(),
   z.object({ ...page, scope: z.literal('find') }).strict(),
@@ -80,6 +87,10 @@ const sources = z.array(z.object({
   collectionId: placeId, expectedCollectionRevision: libraryCollectionRevisionV2Schema,
 }).strict()).min(1).max(100).refine(rows => new Set(rows.map(row => row.collectionId)).size === rows.length)
 export const personalPlaceCommandSchema = z.discriminatedUnion('kind', [
+  z.object({ ...command, kind: z.literal('share-labels'), publicationId: placeId,
+    labels: z.array(z.object({ placeId, label: detail(200) }).strict()).max(10000)
+      .refine(rows => new Set(rows.map(row => row.placeId)).size === rows.length),
+  }).strict(),
   z.object({
     schemaVersion: command.schemaVersion, commandId: placeId, kind: z.literal('compose'),
     collectionId: placeId, name: detail(120), mode: z.enum(['copy', 'move']), sources,

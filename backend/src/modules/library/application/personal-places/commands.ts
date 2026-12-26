@@ -40,6 +40,7 @@ export type PersonalPlaceChange = Readonly<{
   | Readonly<{ kind: 'save'; items: readonly PersonalPlaceInput[] }>
   | PersonalPlaceSelection
   | PersonalMenuChange
+  | Readonly<{ kind: 'share-labels'; publicationId: string; labels: readonly { placeId: string; label: string }[] }>
   | Readonly<{ kind: 'classify'; placeId: string; tagIds: readonly string[]; rating: number | null }>
 )
 export type PersonalPlaceSelection = Readonly<{ kind: 'include' | 'remove' | 'restore'; placeIds: readonly string[] }>
@@ -75,6 +76,11 @@ type PageRequest = Readonly<{
 }>
 
 export interface PersonalPlaces {
+  shared(input: PageRequest & { publicationId: string }): Promise<{
+    items: readonly Pick<PersonalPlace, 'id' | 'name' | 'canonicalPlaceId'>[]
+    publicationVersion: OpaqueVersion
+    nextCursor?: string
+  } | undefined>
   change(input: PersonalPlaceChange | ComposeLists): Promise<LibraryWriteResult<PersonalPlaceReceipt>>
   list(input: PageRequest & Readonly<{
     collectionId: string

@@ -16,6 +16,7 @@ import { savePlaces } from './save.js'
 import { findPlaces } from './find.js'
 import { classifyPlace } from './classify.js'
 import { composeLists } from './compose.js'
+import { readSharedList, replaceSharedLabels } from './shared.js'
 import { changeSelection } from './selection.js'
 
 export class PostgresPersonalPlaces implements PersonalPlaces {
@@ -44,11 +45,12 @@ export class PostgresPersonalPlaces implements PersonalPlaces {
       if (!count || count > 1000) return reject({ code: 'invalid-selection' })
       const changes = input.kind === 'save'
         ? await savePlaces(client, context, collectionId, input.items)
+        : input.kind === 'share-labels' ? await replaceSharedLabels(client, input)
         : input.kind === 'classify' ? await classifyPlace(client, input)
         : 'placeIds' in input ? await changeSelection(client, input) : await changePersonalMenu(client, input)
       if (!changes) return reject({ code: 'invalid-selection' })
       let version = expectedVersion
-      if (changes.added.length || changes.removed.length || input.kind === 'classify') {
+      if (changes.added.length || changes.removed.length || input.kind === 'classify' || input.kind === 'share-labels') {
         const updated = await client.query<{ revision: string }>(
           `UPDATE library.collections SET revision = revision + 1,
                updated_at = greatest(updated_at + interval '1 millisecond', $2::timestamptz)
@@ -59,6 +61,10 @@ export class PostgresPersonalPlaces implements PersonalPlaces {
       }
       return recordAppliedLibraryOperation(client, { ...operation, value: { ...changes, version } })
     })
+  }
+
+  shared(input: Parameters<PersonalPlaces['shared']>[0]) {
+    return readSharedList(this.pool, input)
   }
 
   list(input: Parameters<PersonalPlaces['list']>[0]) {

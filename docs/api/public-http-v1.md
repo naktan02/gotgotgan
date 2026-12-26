@@ -169,6 +169,14 @@ sequenceDiagram
 | `copy` | 전체 또는 `find`의 `filters`와 `placeIds`를 함께 만족한 장소 |
 | `move` | 원본 하나와 명시한 `placeIds`가 필요하다. 메뉴 조건을 추가하면 이동 시에도 다시 확인한다 |
 
+#### 회원 사이에서 링크로 장소를 복사하는 순서
+
+| 호출 | 입력과 결과 |
+|---|---|
+| 소유자의 `commands` | `kind=share-labels`에 현재 `publicationId`와 `labels` 전체를 보낸다. 각 항목은 개인 `placeId`와 공개할 `label`이다. 빈 배열로 모두 회수한다 |
+| 받는 회원의 `query` | `scope=shared`와 `publicationId`로 [공유한 항목](../domain/personal-library.md#공용-id가-없는-장소도-공유할-수-있는가)을 읽는다. 항목의 `id`는 복사 선택에만 쓴다 |
+| `POST /v1/library/publication-copy-commands` | `sourcePublicationId`, 조회한 `expectedPublicationVersion`, 새 `target`과 `selection`을 보낸다. 전체는 `kind=all`, 일부는 `kind=places`와 `placeIds`를 쓴다. 원본이 바뀌면 다시 조회한다 |
+
 - 조회의 `schemaVersion`은 `personal-place-query.v1`이다. 기본 20건, 최대 50건이다. 같은 조건에서 `nextCursor`를 다음 `cursor`로 보낸다. 토큰이 잘못됐거나 목록이 바뀌면 400을 받고 첫 페이지부터 읽는다.
 - 변경의 `schemaVersion`은 `personal-place-command.v1`이다. `collectionId`와 `expectedCollectionRevision`, 새 `commandId`를 보낸다. 한 번에 1~1,000건이며 본문은 최대 1 MiB다.
 - 처음 적용하면 201, 같은 명령의 재전송은 원래 결과와 200을 받는다. 다른 회원의 목록은 404, 버전 충돌과 명령 ID 재사용은 409, 선택 오류는 422다.

@@ -121,6 +121,55 @@ test('private search combines lists, metadata, menu, tags, distance, visits and 
     assert.deepEqual(race.find(r => r.statusCode === 201).json().added, [expected[3], two])
     assert.equal((await list(collectionA)).items.length, 3)
     assert.equal((await list(merge.collectionId)).items.length, 6)
+
+    // A shared projection is separate from the owner's place IDs, labels and notes.
+    const exchange = new library.PostgresPublishedCollectionExchange(pool)
+    const context = memberId => ({ memberId, operationId: randomUUID(), occurredAt: at })
+    const publication = await exchange.setPublication({ context: context(memberA),
+      collectionId: merge.collectionId, expectedVersion: merged.collectionRevision, visibility: 'unlisted' })
+    const publicationId = publication.value.publicationId
+    const shared = { scope: 'shared', publicationId }
+    const preview = await query(shared, 200, 'b')
+    assert.equal(preview.items.length, 3)
+    const labels = { kind: 'share-labels', publicationId, collectionId: merge.collectionId,
+      expectedCollectionRevision: publication.value.version, labels: [{ placeId: three, label: '공유용 이름' }] }
+    await write(labels, 404, 'b')
+    await write({ ...labels, labels: [{ placeId: randomUUID(), label: '잘못된 항목' }] }, 422)
+    const published = await write(labels)
+    const page1 = await query({ ...shared, limit: 1 }, 200, 'b')
+    const page2 = await query({ ...shared, cursor: page1.nextCursor }, 200, 'b')
+    assert.equal(page2.items.length, 3)
+    assert.equal(page1.items[0].name, '공유용 이름')
+    for (const marker of [one, two, three, '시오라멘 없음', '같은 이름', 'privateTagIds', 'note']) {
+      assert.ok(!JSON.stringify([page1, page2]).includes(marker))
+    }
+    const copy = (version, selection) => library.normalizePublishedCollectionCopy({
+      context: context(memberB), publicationId, expectedPublicationVersion: version,
+      targetCollectionId: randomUUID(), targetName: '받은 목록', selection,
+    })
+    const all = { kind: 'all' }
+    assert.equal((await exchange.copy(copy(preview.publicationVersion, all))).rejection.code, 'publication-changed')
+    const requestAll = copy(page1.publicationVersion, all)
+    const copied = await exchange.copy(requestAll)
+    assert.equal(copied.value.copiedPlaceCount, 4)
+    assert.equal((await exchange.copy(requestAll)).status, 'replayed')
+    const received = await query({ scope: 'list', collectionId: copied.value.collectionId }, 200, 'b')
+    assert.equal(received.items[0].name, '공유용 이름')
+    assert.equal(received.items[0].note, null)
+    assert.notEqual(received.items[0].id, three)
+    assert.deepEqual(received.items.slice(1).map(p => p.canonicalPlaceId), places.slice(0, 3))
+    const selected = await exchange.copy(copy(page1.publicationVersion,
+      { kind: 'places', placeIds: [page1.items[0].id] }))
+    const second = await query({ scope: 'list', collectionId: selected.value.collectionId }, 200, 'b')
+    assert.deepEqual(second.items, received.items.slice(0, 1))
+    const revoked = await exchange.setPublication({ context: context(memberA), collectionId: merge.collectionId,
+      expectedVersion: published.collectionRevision, visibility: 'private' })
+    assert.equal(revoked.status, 'applied')
+    await query(shared, 404, 'b')
+    assert.equal((await exchange.copy(copy(page1.publicationVersion, all))).rejection.code, 'not-found')
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM library.shared_place_labels WHERE collection_id=$1',
+      [merge.collectionId])).rows[0].n, 0)
+    assert.equal((await find({ text: '공유용' }, {}, 200, 'b')).items.length, 1)
   } finally {
     await app.close()
     await fixture.close()

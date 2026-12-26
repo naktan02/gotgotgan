@@ -1,4 +1,5 @@
-import type { Pool, PoolClient } from 'pg'
+import type { Pool } from 'pg'
+import { copySharedLabels, sharedSourceSql, sharedItemsSql } from './personal-places/shared.js'
 
 import { canonicalItemsSql } from './canonical-items.js'
 import { collectionVersion, readCollectionRevision } from '../../application/collection-version.js'
@@ -6,7 +7,6 @@ import { collectionColorForId } from '../../application/collection-color.js'
 import type { PublishedCollectionExchange } from '../../application/ports/collection-first.js'
 import type {
   CollectionPublicationReceipt,
-  LibraryWriteRejection,
   LibraryWriteResult,
   PublishedCollectionCopy,
   PublishedCollectionCopyReceipt,
@@ -23,32 +23,15 @@ type SourceRow = Readonly<{
 }>
 
 type SourcePlaceRow = Readonly<{
-  canonical_place_id: string
+  canonical_place_id: string | null
+  item_id: string
+  label: string | null
   position: number
 }>
 
 const maximumCopiedPlaceCount = 1_000
 
-async function rejected<Value>(
-  client: PoolClient,
-  input: Readonly<{
-    operationId: string
-    memberId: string
-    kind: string
-    fingerprint: string
-    occurredAt: string
-    rejection: LibraryWriteRejection
-  }>,
-) {
-  const result = await recordRejectedLibraryOperation<Value>(client, input)
-  await client.query('COMMIT')
-  return result
-}
-
-/**
- * Copies only source membership identities and their relative order. This adapter intentionally
- * cannot read ratings, Tags, visits, writing, or media tables.
- */
+// The projection selected by the preview version also bounds the subsequent copy.
 export class PostgresPublishedCollectionExchange implements PublishedCollectionExchange {
   constructor(private readonly pool: Pool) {}
 
@@ -66,8 +49,9 @@ export class PostgresPublishedCollectionExchange implements PublishedCollectionE
     }
     return runLibraryOperation<PublishedCollectionCopyReceipt>(this.pool, context, kind, payload, async (client, fingerprint) => {
 
+      const shared = readCollectionRevision(input.expectedPublicationVersion, input.publicationId) !== undefined
       const source = await client.query<SourceRow>(
-        `SELECT collection.id, collection.revision::text
+        shared ? `${sharedSourceSql} FOR SHARE OF c` : `SELECT collection.id, collection.revision::text
          FROM library.collections AS collection
          JOIN profiles.public_profiles AS profile
            ON profile.membership_id = collection.owner_membership_id
@@ -82,15 +66,15 @@ export class PostgresPublishedCollectionExchange implements PublishedCollectionE
       )
       const sourceRow = source.rows[0]
       if (sourceRow === undefined) {
-        return rejected(client, {
+        return recordRejectedLibraryOperation<PublishedCollectionCopyReceipt>(client, {
           operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
           occurredAt: context.occurredAt, rejection: { code: 'not-found' },
         })
       }
       if (
-        readCollectionRevision(input.expectedPublicationVersion, sourceRow.id) !== sourceRow.revision
+        readCollectionRevision(input.expectedPublicationVersion, shared ? input.publicationId : sourceRow.id) !== sourceRow.revision
       ) {
-        return rejected(client, {
+        return recordRejectedLibraryOperation<PublishedCollectionCopyReceipt>(client, {
           operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
           occurredAt: context.occurredAt, rejection: { code: 'publication-changed' },
         })
@@ -98,6 +82,9 @@ export class PostgresPublishedCollectionExchange implements PublishedCollectionE
 
       const selectedIds = input.selection.kind === 'places' ? [...input.selection.placeIds] : []
       const selected = await client.query<SourcePlaceRow>(
+        shared ? `SELECT item_id, canonical_place_id, label, position FROM ${sharedItemsSql} visible
+         WHERE collection_id = $1 AND ($2::boolean OR item_id = ANY($3::uuid[]))
+         ORDER BY position LIMIT $4` :
         `SELECT canonical_place_id, position
          FROM ${canonicalItemsSql}
          WHERE collection_id = $1::uuid
@@ -109,13 +96,13 @@ export class PostgresPublishedCollectionExchange implements PublishedCollectionE
       if (
         input.selection.kind === 'places' && selected.rows.length !== input.selection.placeIds.length
       ) {
-        return rejected(client, {
+        return recordRejectedLibraryOperation<PublishedCollectionCopyReceipt>(client, {
           operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
           occurredAt: context.occurredAt, rejection: { code: 'invalid-selection' },
         })
       }
       if (selected.rows.length > maximumCopiedPlaceCount) {
-        return rejected(client, {
+        return recordRejectedLibraryOperation<PublishedCollectionCopyReceipt>(client, {
           operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
           occurredAt: context.occurredAt,
           rejection: { code: 'collection-limit-exceeded', limit: maximumCopiedPlaceCount },
@@ -133,18 +120,23 @@ export class PostgresPublishedCollectionExchange implements PublishedCollectionE
           collectionColorForId(input.targetCollectionId), context.occurredAt],
       )
       if (created.rows[0] === undefined) {
-        return rejected(client, {
+        return recordRejectedLibraryOperation<PublishedCollectionCopyReceipt>(client, {
           operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
           occurredAt: context.occurredAt, rejection: { code: 'not-found' },
         })
       }
-      if (selected.rows.length > 0) {
+      const canonical = selected.rows.flatMap((row, index) => row.canonical_place_id
+        ? [{ id: row.canonical_place_id, index, position: row.position }] : [])
+      if (canonical.length) {
         await client.query(
-          'SELECT library.add_canonical_items($1, $2, $3, $4)',
-          [context.memberId, input.targetCollectionId, selected.rows.map((row) => row.canonical_place_id),
-            context.occurredAt],
+          'SELECT library.add_canonical_items($1, $2, $3, $4, $5)',
+          [context.memberId, input.targetCollectionId, canonical.map(row => row.id),
+            context.occurredAt, canonical.map(row => row.index)],
         )
       }
+      await copySharedLabels(client, context.memberId, input.targetCollectionId, context.occurredAt,
+        selected.rows.flatMap((row, position) => row.label
+          ? [{ id: row.item_id, label: row.label, position }] : []))
 
       const value: PublishedCollectionCopyReceipt = {
         collectionId: input.targetCollectionId,
@@ -163,15 +155,15 @@ export class PostgresPublishedCollectionExchange implements PublishedCollectionE
         [context.operationId, input.publicationId, sourceRow.revision,
           input.targetCollectionId, input.selection.kind, context.occurredAt],
       )
-      if (selected.rows.length > 0) {
+      if (canonical.length) {
         await client.query(
           `INSERT INTO library.publication_copy_items (
              operation_id, canonical_place_id, source_position
            )
            SELECT $1::uuid, copied.canonical_place_id, copied.source_position
            FROM unnest($2::uuid[], $3::int[]) AS copied(canonical_place_id, source_position)`,
-          [context.operationId, selected.rows.map((row) => row.canonical_place_id),
-            selected.rows.map((row) => row.position)],
+          [context.operationId, canonical.map(row => row.id),
+            canonical.map(row => row.position)],
         )
       }
       await client.query(
@@ -205,13 +197,13 @@ export class PostgresPublishedCollectionExchange implements PublishedCollectionE
       )
       const row = current.rows[0]
       if (row === undefined) {
-        return rejected<CollectionPublicationReceipt>(client, {
+        return recordRejectedLibraryOperation<CollectionPublicationReceipt>(client, {
           operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
           occurredAt: context.occurredAt, rejection: { code: 'not-found' },
         })
       }
       if (readCollectionRevision(input.expectedVersion, input.collectionId) !== row.revision) {
-        return rejected<CollectionPublicationReceipt>(client, {
+        return recordRejectedLibraryOperation<CollectionPublicationReceipt>(client, {
           operationId: context.operationId, memberId: context.memberId, kind, fingerprint,
           occurredAt: context.occurredAt, rejection: { code: 'version-conflict' },
         })

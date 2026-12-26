@@ -26,6 +26,13 @@ export function registerPersonalPlacesHttpRoutes(application: FastifyInstance, d
       ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
     }
     try {
+      if (input.scope === 'shared') {
+        const result = await deps.places.shared({ ...page, publicationId: input.publicationId })
+        if (!result) return sendProductProblem(request, reply, 404, 'PLACE_LIBRARY_RESOURCE_NOT_FOUND', 'List not found')
+        return reply.header('cache-control', 'no-store').send(personalPlacePageSchema.parse({
+          schemaVersion: 'personal-place-page.v1', scope: input.scope, ...result,
+        }))
+      }
       const result = 'collectionId' in input
         ? await deps.places.list({
             ...page, collectionId: input.collectionId,
@@ -72,6 +79,8 @@ export function registerPersonalPlacesHttpRoutes(application: FastifyInstance, d
               name, ...(note === undefined ? {} : { note }), ...(address ? { address } : {}),
               ...(category ? { category } : {}), ...(location ? { location } : {}),
             })) }
+          : input.kind === 'share-labels'
+            ? { kind: input.kind, publicationId: input.publicationId, labels: input.labels }
           : input.kind === 'classify'
             ? { kind: input.kind, placeId: input.placeId, tagIds: input.tagIds, rating: input.rating }
           : 'placeIds' in input ? { kind: input.kind, placeIds: input.placeIds }
