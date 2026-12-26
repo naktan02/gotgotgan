@@ -56,7 +56,13 @@ export function replaceAccessibleMarkers(input: Readonly<{
   let focusRestored = false
   let firstMarkerButton: HTMLButtonElement | undefined
   const container = input.map.getContainer()
-  const markerScreens = [...input.markers].sort((a, b) => Number(b.id === input.selectedMarkerId) - Number(a.id === input.selectedMarkerId))
+  // Avoid mounting off-screen DOM buttons for a worldwide library. Refresh after pan and zoom.
+  const visible = input.markers.length <= 100 ? input.markers : input.markers.filter(marker => {
+    if (marker.id === input.selectedMarkerId || marker.id === focusedFeatureId) return true
+    const { x, y } = input.map.project([marker.location.longitude, marker.location.latitude])
+    return x >= -48 && x <= container.clientWidth + 48 && y >= -48 && y <= container.clientHeight + 48
+  })
+  const markerScreens = input.clusters.length === 0 ? [] : [...visible].sort((a, b) => Number(b.id === input.selectedMarkerId) - Number(a.id === input.selectedMarkerId))
     .map((marker) => input.map.project([marker.location.longitude, marker.location.latitude]))
   input.clusters.forEach((cluster) => {
     const button = document.createElement('button')
@@ -82,9 +88,9 @@ export function replaceAccessibleMarkers(input: Readonly<{
       focusRestored = true
     }
   })
-  const labels = visibleMarkerLabels(input.markers, input.selectedMarkerId, input.map.getZoom(),
+  const labels = visibleMarkerLabels(visible, input.selectedMarkerId, input.map.getZoom(),
     (marker) => input.map.project([marker.location.longitude, marker.location.latitude]), input.map.getContainer().clientWidth)
-  input.markers.forEach((marker) => {
+  visible.forEach((marker) => {
     const button = document.createElement('button')
     button.type = 'button'
     button.className = marker.id === input.selectedMarkerId

@@ -17,7 +17,7 @@ import styles from './place-workspace-shell.module.css'
 const placeNavigation = [
   { id: 'home', label: '홈', href: '/' },
   { id: 'library', label: '내 곳곳간', href: '/library' },
-  { id: 'explore', label: '둘러보기', href: '/browse' },
+  { id: 'explore', label: '둘러보기', href: '/discover' },
   { id: 'settings', label: '설정', href: '/settings' },
 ] as const
 

@@ -1,5 +1,5 @@
 const loginStart = '/api/auth/oidc/start'
-const destinations = /^\/(?:browse|library|profile|settings|people\/[A-Za-z0-9_-]+|share\/(?:collections|writing)\/[A-Za-z0-9_-]+)?$/
+const destinations = /^\/(?:browse|library|profile|settings|search|exports|imports|organize|discover|catalog|places\/[a-f0-9-]{36}|people\/[A-Za-z0-9_-]+|share\/(?:collections|writing)\/[A-Za-z0-9_-]+)?$/
 const settingsTabs = new Set(['account', 'connections', 'import', 'export', 'history', 'profile'])
 
 export function loginDestination(value: string | null): string | undefined {

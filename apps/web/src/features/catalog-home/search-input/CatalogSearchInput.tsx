@@ -58,7 +58,7 @@ export function CatalogSearchInput({ workflow, onSearch, requestNavigation }: Re
     <nav aria-label="검색 대상" className={styles.scope}>
       <span aria-current="page">전체 장소</span>
       {workflow.openFavorites === undefined
-        ? <a href={`/library?scope=favorites${workflow.draftQuery ? `&q=${encodeURIComponent(workflow.draftQuery)}` : ''}`}>즐겨찾기</a>
+        ? <a href={`/organize?scope=favorites${workflow.draftQuery ? `&q=${encodeURIComponent(workflow.draftQuery)}` : ''}`}>즐겨찾기</a>
         : <button onClick={() => workflow.openFavorites?.(workflow.draftQuery)} type="button">즐겨찾기</button>}
     </nav>
     <form role="search" className={styles.form} onSubmit={(event) => { event.preventDefault(); void submit() }}>

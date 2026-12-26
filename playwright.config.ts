@@ -19,6 +19,7 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never' }]],
   expect: { toHaveScreenshot: { animations: 'disabled', caret: 'hide' } },
   use: {
+    launchOptions: { chromiumSandbox: true },
     baseURL: baseURL.toString(),
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',

@@ -44,6 +44,7 @@ export type PlaceMapCluster = Readonly<{
 }>
 
 export type PlaceMapRendererProperties = Readonly<{
+  animateCamera?: boolean
   ariaLabel?: string
   bounds: PlaceMapBounds
   clusters?: readonly PlaceMapCluster[]

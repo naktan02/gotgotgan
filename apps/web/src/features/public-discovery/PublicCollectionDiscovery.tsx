@@ -188,7 +188,7 @@ function DetailPanel({
       {workflow.detailPageError && <p className={`${styles.actionStatus} ${styles.errorStatus}`} role="alert">다음 장소를 불러오지 못했습니다. 다시 시도해 주세요.</p>}
     </section>
     <div className={styles.actions}>
-      {workflow.copyState.kind === 'copied' ? <a className={styles.successLink} href={`/library?collection=${encodeURIComponent(workflow.copyState.targetCollectionId)}`}>복사한 목록 보기</a> : <button className={styles.primaryAction} disabled={workflow.copyState.kind === 'copying'} onClick={() => void workflow.copy('all')} type="button">{workflow.copyState.kind === 'copying' ? '복사하는 중…' : '전체 복사'}</button>}
+      {workflow.copyState.kind === 'copied' ? <a className={styles.successLink} href={`/organize?collection=${encodeURIComponent(workflow.copyState.targetCollectionId)}`}>복사한 목록 보기</a> : <button className={styles.primaryAction} disabled={workflow.copyState.kind === 'copying'} onClick={() => void workflow.copy('all')} type="button">{workflow.copyState.kind === 'copying' ? '복사하는 중…' : '전체 복사'}</button>}
       <button disabled={workflow.selectedPlaceIds.size === 0 || workflow.copyState.kind === 'copying' || workflow.copyState.kind === 'copied'} onClick={() => void workflow.copy('places')} type="button">일부 복사 ({workflow.selectedPlaceIds.size})</button>
       <button onClick={() => void workflow.share()} type="button">공유 링크</button>
     </div>

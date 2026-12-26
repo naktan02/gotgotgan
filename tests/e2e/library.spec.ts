@@ -398,7 +398,7 @@ async function openFiling(page: Page) {
 test('uses Collection membership as the favorite truth and keeps unlocated Places in the list', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'desktop Collection workspace coverage')
   await installCollectionLibraryFixture(page)
-  await page.goto('/library')
+  await page.goto('/organize')
 
   await expect(page.getByRole('heading', { name: '내 목록', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /서울 라멘/ }).first()).toBeVisible()
@@ -415,7 +415,7 @@ test('uses Collection membership as the favorite truth and keeps unlocated Place
 test('files one Place into multiple Collections atomically without changing its Rating', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'desktop atomic filing coverage')
   const fixture = await installCollectionLibraryFixture(page)
-  await page.goto('/library')
+  await page.goto('/organize')
   await openRamenDetail(page)
 
   await expect(page.getByRole('region', { name: '내 평점' })).toContainText('4.5')
@@ -435,7 +435,7 @@ test('files one Place into multiple Collections atomically without changing its 
 test('preserves a filing draft on revision conflict', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'desktop conflict recovery coverage')
   const fixture = await installCollectionLibraryFixture(page, { conflictOnce: true })
-  await page.goto('/library')
+  await page.goto('/organize')
   await openRamenDetail(page)
 
   const filing = await openFiling(page)
@@ -454,7 +454,7 @@ test('preserves a filing draft on revision conflict', async ({ page }, testInfo)
 test('retries a response-lost filing with the exact same command', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'desktop idempotent retry coverage')
   const fixture = await installCollectionLibraryFixture(page, { responseLossOnce: true })
-  await page.goto('/library')
+  await page.goto('/organize')
   await openRamenDetail(page)
 
   const filing = await openFiling(page)
@@ -471,7 +471,7 @@ test('retries a response-lost filing with the exact same command', async ({ page
 test('creates, renames, and deletes a Collection through revision-based commands', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'desktop Collection lifecycle coverage')
   const fixture = await installCollectionLibraryFixture(page)
-  await page.goto('/library')
+  await page.goto('/organize')
 
   await page.getByRole('button', { name: '＋ 목록 만들기' }).click()
   await page.getByLabel('카테고리 이름', { exact: true }).fill('비 오는 날')
@@ -493,7 +493,7 @@ test('creates, renames, and deletes a Collection through revision-based commands
 test('switches mobile Collection, list, map, and detail surfaces without losing selection', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile-chromium', 'mobile Collection workspace coverage')
   await installCollectionLibraryFixture(page)
-  await page.goto('/library')
+  await page.goto('/organize')
 
   await page.getByRole('button', { name: /서울 라멘/ }).first().click()
   await page.getByRole('button', { name: /멘야 하루 쇼유라멘/ }).click()
@@ -511,7 +511,7 @@ test('uses compact single-surface Library layout without clipping at tablet widt
 
   for (const width of [1024, 768]) {
     await page.setViewportSize({ width, height: 800 })
-    await page.goto('/library')
+    await page.goto('/organize')
     await expect(page.getByRole('heading', { name: '내 목록', exact: true })).toBeVisible()
     await page.getByRole('button', { name: /서울 라멘/ }).first().click()
     await expect(page.getByRole('button', { name: /멘야 하루 쇼유라멘/ })).toBeVisible()
@@ -521,7 +521,7 @@ test('uses compact single-surface Library layout without clipping at tablet widt
 
 test('keeps directory, scoped search, bounded filters, detail, and map in one reversible panel', async ({ page }, testInfo) => {
   await installCollectionLibraryFixture(page, { manyTaxonomies: true })
-  await page.goto('/library')
+  await page.goto('/organize')
   const directorySearch = page.getByRole('search', { name: '내 목록 검색', exact: true })
   await directorySearch.getByRole('searchbox').fill('라멘')
   await directorySearch.getByRole('button', { name: '검색', exact: true }).click()
@@ -572,7 +572,7 @@ test('captures directory and selected single-panel layouts at the four design wi
   await installCollectionLibraryFixture(page)
   for (const [width, height] of [[1440, 900], [1280, 800], [390, 844], [360, 800]]) {
     await page.setViewportSize({ width, height })
-    await page.goto('/library')
+    await page.goto('/organize')
     await expect(page.getByRole('button', { name: /서울 라멘/ }).first()).toBeVisible()
     await expect(page.getByText('지도를 불러오는 중입니다.', { exact: true })).not.toBeVisible()
     await page.screenshot({ path: testInfo.outputPath(`library-directory-${width}.png`) })
@@ -600,7 +600,7 @@ test('captures directory and selected single-panel layouts at the four design wi
 
 test('opens all saved-place search only through an explicit directory action', async ({ page }) => {
   await installCollectionLibraryFixture(page)
-  await page.goto('/library')
+  await page.goto('/organize')
   await expect(page.getByRole('heading', { name: '전체 저장 장소', exact: true })).not.toBeVisible()
   await page.getByRole('button', { name: /전체 저장 장소 내 모든 목록 안에서 검색/ }).click()
   await expect(page.getByRole('heading', { name: '전체 저장 장소', exact: true })).toBeVisible()
@@ -620,19 +620,19 @@ test('opens all saved-place search only through an explicit directory action', a
 
 test('carries an edited but unsubmitted favorite query to the global catalog scope', async ({ page }) => {
   await installCollectionLibraryFixture(page)
-  await page.goto('/library?scope=favorites&q=멘야')
+  await page.goto('/organize?scope=favorites&q=멘야')
   const input = page.getByRole('searchbox', { name: '내 모든 목록 안에서 장소 검색' })
   await expect(input).toHaveValue('멘야')
   await input.fill('도쿄')
   const global = page.getByRole('navigation', { name: '검색 대상' }).getByRole('link', { name: '전체 장소', exact: true })
-  await expect(global).toHaveAttribute('href', `/?q=${encodeURIComponent('도쿄')}`)
+  await expect(global).toHaveAttribute('href', `/catalog?q=${encodeURIComponent('도쿄')}`)
   await global.click()
   await expect(page.getByRole('combobox', { name: '곳곳간 카탈로그 검색', exact: true })).toHaveValue('도쿄')
 })
 
 test('uses real detail tabs, keeps precise existing stars, and guards unsaved notes and ratings', async ({ page }, testInfo) => {
   await installCollectionLibraryFixture(page, { personalRating: 4.7 })
-  await page.goto('/library')
+  await page.goto('/organize')
   await openRamenDetail(page)
   const detail = page.getByRole('complementary', { name: '선택한 장소 상세' })
   await expect(detail.getByRole('tabpanel', { name: '개요' })).toBeVisible()
@@ -665,7 +665,7 @@ test('uses real detail tabs, keeps precise existing stars, and guards unsaved no
 
 test('searches filing choices and saves before leaving a changed membership', async ({ page }) => {
   const fixture = await installCollectionLibraryFixture(page)
-  await page.goto('/library')
+  await page.goto('/organize')
   await openRamenDetail(page)
   const filing = await openFiling(page)
   await filing.getByRole('searchbox').fill('도쿄')
@@ -684,7 +684,7 @@ test('searches filing choices and saves before leaving a changed membership', as
 test('offers keyboard and drag alternatives for the mobile sheet without covering the whole map', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile-chromium', 'mobile sheet interaction')
   await installCollectionLibraryFixture(page)
-  await page.goto('/library')
+  await page.goto('/organize')
   const sheet = page.locator('#library-work-panel')
   const handle = page.getByRole('button', { name: /작업 패널 높이/ })
   const mid = (await sheet.boundingBox())!.height
@@ -710,7 +710,7 @@ test('offers keyboard and drag alternatives for the mobile sheet without coverin
 
 test('separates verified favorite conditions from literal names and sends equal list/map predicates', async ({ page }) => {
   await installCollectionLibraryFixture(page)
-  await page.goto('/library')
+  await page.goto('/organize')
   await page.getByRole('button', { name: /서울 라멘/ }).first().click()
   const search = page.getByRole('search', { name: '선택한 목록 안에서 장소 검색' })
   await search.getByRole('searchbox').fill('쇼유라멘 멘야')
@@ -730,7 +730,7 @@ test('separates verified favorite conditions from literal names and sends equal 
   expect(mapUrl.searchParams.getAll('collectionIds')).toEqual([ramenCollectionId])
   await expect(search.getByRole('searchbox')).toHaveValue('쇼유라멘 멘야')
   await expect(page.getByRole('button', { name: '쇼유라멘 필터 해제' })).toHaveCount(1)
-  await expect(page.getByRole('link', { name: '전체 장소', exact: true })).toHaveAttribute('href', '/?q=%EC%87%BC%EC%9C%A0%EB%9D%BC%EB%A9%98%20%EB%A9%98%EC%95%BC')
+  await expect(page.getByRole('link', { name: '전체 장소', exact: true })).toHaveAttribute('href', '/catalog?q=%EC%87%BC%EC%9C%A0%EB%9D%BC%EB%A9%98%20%EB%A9%98%EC%95%BC')
   const literal = page.waitForRequest((request) => {
     const url = new URL(request.url())
     return url.pathname === '/api/library/workspace' && url.searchParams.get('placeQuery') === '쇼유라멘 멘야' && url.searchParams.getAll('taxonomyKeys').length === 0
@@ -745,7 +745,7 @@ test('separates verified favorite conditions from literal names and sends equal 
 
 test('shows private imported minimum information without asserting canonical classification or an active worker', async ({ page }) => {
   await installCollectionLibraryFixture(page, { pendingDetail: true })
-  await page.goto('/library')
+  await page.goto('/organize')
   await page.getByRole('button', { name: /서울 라멘/ }).first().click()
   await page.getByRole('button', { name: /장소 정보 준비 중/ }).click()
   const detail = page.getByRole('complementary', { name: '선택한 장소 상세' })

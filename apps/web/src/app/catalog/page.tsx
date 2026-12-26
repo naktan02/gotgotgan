@@ -1,6 +1,6 @@
 import { readFamilyNavigation } from '@/platform/family-navigation/family-navigation'
 
-import { CatalogHomeApplication } from './CatalogHomeApplication'
+import { CatalogHomeApplication } from '../CatalogHomeApplication'
 
 export const dynamic = 'force-dynamic'
 

@@ -64,6 +64,9 @@ export function useImportAcquisition(
   onSnapshot: (snapshot: SourceSnapshot, selectedSourceListIds: ReadonlySet<string>) => void,
 ) {
   const [providerKey, setProviderKey] = useState<ImportAcquisitionV1['providerKey']>('naver')
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('provider') === 'google') setProviderKey('google')
+  }, [])
   const [drafts, setDrafts] = useState<Partial<Record<ImportAcquisitionV1['providerKey'], string>>>({})
   const draft = drafts[providerKey] ?? ''
   const setDraft = (value: string) => setDrafts((current) => ({ ...current, [providerKey]: value }))

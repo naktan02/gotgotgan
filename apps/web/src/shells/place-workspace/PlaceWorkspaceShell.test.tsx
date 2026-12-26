@@ -13,7 +13,7 @@ describe('PlaceWorkspaceShell', () => {
       <PlaceWorkspaceShell currentPage="explore" familyNavigation={familyNavigation}>본문</PlaceWorkspaceShell>,
     )
 
-    expect(markup).toContain('href="/browse"')
+    expect(markup).toContain('href="/discover"')
     expect(markup).toContain('href="/settings"')
     expect(markup).toContain('aria-current="page"')
     expect(markup).toContain('href="/api/auth/oidc/start"')

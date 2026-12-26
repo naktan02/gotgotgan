@@ -13,7 +13,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('moves to a country without chips even when Enter precedes autocomplete', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/catalog')
   const input = page.getByRole('combobox', { name: '곳곳간 카탈로그 검색', exact: true })
   await input.fill('대한민국')
   await input.press('Enter')
@@ -26,7 +26,7 @@ test('moves to a country without chips even when Enter precedes autocomplete', a
 })
 
 test('chooses a named place candidate rather than converting its name into filters', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/catalog')
   const input = page.getByRole('combobox', { name: '곳곳간 카탈로그 검색', exact: true })
   await input.fill('성수 골목')
   const option = page.getByRole('option').filter({ hasText: '성수 골목 쇼유라멘' })
@@ -54,7 +54,7 @@ test('retries a failed map connection without resetting catalog search', async (
   await page.route('**/api/maps/style', (route) => rejectStyle
     ? route.fulfill({ status: 503, contentType: 'application/json', body: '{}' })
     : route.continue())
-  await page.goto('/')
+  await page.goto('/catalog')
   await submitSearch(page, '성수 라멘')
   await expect(page.locator('ol').getByRole('button')).toHaveCount(2)
   const retry = page.getByRole('button', { name: '지도 다시 연결' })
@@ -70,7 +70,7 @@ test('retries a failed map connection without resetting catalog search', async (
 test('searches only the canonical catalog and keeps list and map selection coordinated', async ({ page, request }, testInfo) => {
   test.skip(testInfo.project.name !== 'desktop-chromium', 'desktop catalog workspace coverage')
 
-  await page.goto('/')
+  await page.goto('/catalog')
   await expect(page.getByText('지역과 장소 유형을 검색해 곳곳간의 통합 카탈로그를 탐색해 보세요.')).toBeVisible()
   await submitSearch(page, '성수 라멘')
 
@@ -123,7 +123,7 @@ test('searches only the canonical catalog and keeps list and map selection coord
 test('switches between the catalog list and map on mobile without losing selection', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile-chromium', 'mobile catalog workspace coverage')
 
-  await page.goto('/')
+  await page.goto('/catalog')
   await submitSearch(page, '성수 라멘')
   const results = page.locator('ol').getByRole('button')
   await expect(results).toHaveCount(2)
@@ -151,7 +151,7 @@ test('uses the local MapLibre style and expands a server cluster into accessible
     }
   })
 
-  await page.goto('/')
+  await page.goto('/catalog')
   const style = await page.request.get('/api/maps/style')
   expect(style.status()).toBe(200)
   expect((await style.json()).sources).toEqual({})
@@ -198,7 +198,7 @@ test('keeps global results and the selected place while only map coverage change
     const result = await response.json() as CatalogPlaceSearchResponse
     await route.fulfill({ response, json: { ...result, items: result.items.slice(0, 1) } })
   })
-  await page.goto('/')
+  await page.goto('/catalog')
   await submitSearch(page, '성수 라멘')
   await expect(page.locator('ol').getByRole('button')).toHaveCount(1)
   await page.getByRole('button', { name: '성수 골목 쇼유라멘 지도에서 선택' }).click()
@@ -215,15 +215,6 @@ test('keeps global results and the selected place while only map coverage change
   expect(listRequests[0]).not.toHaveProperty('bounds')
   await page.getByRole('button', { name: '검색 결과로', exact: false }).click()
   await expect(page.locator('ol').getByRole('button')).toHaveCount(1)
-})
-
-test('redirects the retired search workspace to Home', async ({ page }) => {
-  await page.goto('/search')
-  await expect(page).toHaveURL(/\/$/)
-  await expect(
-    page.getByRole('combobox', { name: '곳곳간 카탈로그 검색', exact: true }),
-  ).toBeVisible()
-  await expect(page.getByText('장소 찾기', { exact: true })).toHaveCount(0)
 })
 
 test('files a Home search result into multiple Collections with one v2 command', async ({ page }, testInfo) => {
@@ -302,7 +293,7 @@ test('files a Home search result into multiple Collections with one v2 command',
     })
   })
 
-  await page.goto('/')
+  await page.goto('/catalog')
   await submitSearch(page, '성수 라멘')
   await page.locator('ol').getByRole('button').first().click()
   await page.getByRole('button', { name: /내 목록에 저장.*변경/ }).click()
@@ -337,7 +328,7 @@ test('keeps the map full-height and preserves search through same-panel detail a
   const widths = testInfo.project.name === 'desktop-chromium' ? [1440, 1280] : [390, 360]
   for (const width of widths) {
     await page.setViewportSize({ width, height: width > 720 ? 900 : 844 })
-    await page.goto('/')
+    await page.goto('/catalog')
     await submitSearch(page, '성수 라멘')
     const map = page.getByRole('region', { name: '곳곳간 카탈로그 검색 지도' })
     const panel = page.getByRole('complementary', { name: '카탈로그 탐색 패널' })
@@ -373,7 +364,7 @@ test('returns to the original scrolled result after selecting another marker in 
   const widths = testInfo.project.name === 'desktop-chromium' ? [1440, 1280] : [390, 360]
   for (const width of widths) {
     await page.setViewportSize({ width, height: width > 720 ? 900 : 844 })
-    await page.goto('/')
+    await page.goto('/catalog')
     await submitSearch(page, '성수 라멘')
     const results = page.locator('ol').getByRole('button')
     await expect(results).toHaveCount(20)

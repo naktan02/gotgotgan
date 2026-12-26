@@ -71,7 +71,7 @@ test('discovers a public list and copies only explicitly selected Places through
     })
   })
 
-  await page.goto('/browse')
+  await page.goto('/discover')
   await expect(page.getByRole('heading', { name: '공개 목록 찾기' })).toBeVisible()
   await expect(page.getByRole('button', { name: '도쿄 국립과학박물관 지도에서 선택' })).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('browse-directory.png') })
@@ -85,7 +85,7 @@ test('discovers a public list and copies only explicitly selected Places through
 
   await page.getByLabel('도쿄 국립과학박물관 일부 복사 선택').check()
   await page.getByRole('button', { name: '일부 복사 (1)' }).click()
-  await expect(page.getByRole('link', { name: '복사한 목록 보기' })).toHaveAttribute('href', /\/library\?collection=/)
+  await expect(page.getByRole('link', { name: '복사한 목록 보기' })).toHaveAttribute('href', /\/organize\?collection=/)
   expect(copyCommands).toHaveLength(1)
   expect(copyCommands[0]).toMatchObject({
     schemaVersion: 'published-collection-copy-command.v2',
@@ -99,7 +99,7 @@ test('discovers a public list and copies only explicitly selected Places through
 test('keeps discovery and selected detail usable on a mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await routeDiscovery(page)
-  await page.goto('/browse')
+  await page.goto('/discover')
 
   await expect(page.getByLabel('공개 목록 검색')).toBeVisible()
   const collection = page.getByRole('button', { name: /도쿄 현지인이 추천하는 실내 가족 코스/ })

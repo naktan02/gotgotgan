@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('renders the 곳곳간 shell and treats Family Services as a collapsible destination group', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/catalog')
 
   await expect(page.getByRole('link', { name: '곳곳간 홈' })).toBeVisible()
   await expect(page.getByRole('combobox', { name: '곳곳간 카탈로그 검색', exact: true })).toBeVisible()
@@ -11,7 +11,7 @@ test('renders the 곳곳간 shell and treats Family Services as a collapsible de
   await expect(placeNavigation).toBeVisible()
   await expect(placeNavigation.getByRole('link', { name: '홈', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(placeNavigation.getByRole('link', { name: '내 곳곳간' })).toHaveAttribute('href', '/library')
-  await expect(placeNavigation.getByRole('link', { name: '둘러보기' })).toHaveAttribute('href', '/browse')
+  await expect(placeNavigation.getByRole('link', { name: '둘러보기' })).toHaveAttribute('href', '/discover')
   await expect(placeNavigation.getByRole('link', { name: '설정' })).toHaveAttribute('href', '/settings')
 
   const familyNavigation = page.getByRole('navigation', { name: '패밀리 서비스' })
@@ -54,7 +54,7 @@ test('keeps the authenticated profile and POST logout reachable on a narrow scre
     }),
   }))
   await page.setViewportSize({ width: 360, height: 800 })
-  await page.goto('/')
+  await page.goto('/catalog')
   const header = page.getByRole('banner')
   await expect(header.getByRole('link', { name: '라멘 기록 프로필과 계정' })).toBeVisible()
   await expect(header.getByRole('button', { name: '로그아웃', exact: true })).toBeVisible()

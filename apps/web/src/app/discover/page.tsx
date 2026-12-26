@@ -1,7 +1,7 @@
 import { readFamilyNavigation } from '@/platform/family-navigation/family-navigation'
 import { PlaceWorkspaceShell } from '@/shells/place-workspace/PlaceWorkspaceShell'
 
-import { BrowseWorkspace } from './BrowseWorkspace'
+import { BrowseWorkspace } from '../browse/BrowseWorkspace'
 
 export const dynamic = 'force-dynamic'
 

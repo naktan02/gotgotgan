@@ -180,7 +180,7 @@ async function routeImportAcquisition(page: Page) {
 
 test('shows provider connections with persistent navigation and a collapsible Family group', async ({ page }, testInfo) => {
   await routeSettings(page)
-  await page.goto('/settings')
+  await page.goto('/settings?tab=connections')
   await expect(page.getByRole('heading', { name: '설정' })).toBeVisible()
   await expect(page.getByText('연결된 계정 없음').first()).toBeVisible()
   await expect(page.getByText('계정 연결은 운영 연동이 활성화된 뒤 사용할 수 있습니다').first()).toBeVisible()

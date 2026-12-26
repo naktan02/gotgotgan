@@ -32,6 +32,7 @@ import styles from './maplibre-place-map.module.css'
 type MapLibreModule = typeof import('maplibre-gl')
 
 export function MapLibrePlaceMap({
+  animateCamera = false,
   ariaLabel = '장소 지도',
   bounds,
   clusters = [],
@@ -235,8 +236,9 @@ export function MapLibrePlaceMap({
     if (longitudeDifference < 1e-7 && Math.abs(current.lat - center[1]) < 1e-7 &&
       Math.abs(map.getZoom() - zoom) < 1e-7) return
     synchronizingRef.current = { center, zoom }
-    map.jumpTo({ center, zoom })
-  }, [bounds, state, zoom])
+    if (animateCamera) map.flyTo({ center, zoom, duration: 780 })
+    else map.jumpTo({ center, zoom })
+  }, [animateCamera, bounds, state, zoom])
 
   return (
     <section aria-label={ariaLabel} className={styles.map} data-place-map-globe={zoom < 5} data-place-map-zoom={zoom}>

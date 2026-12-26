@@ -33,6 +33,13 @@ function harness(kind = 'marker') {
 const place = (id: string) => ({ id, label: '장소', location: { latitude: 37, longitude: 127 } })
 afterEach(() => vi.unstubAllGlobals())
 describe('accessible MapLibre marker mirror', () => {
+  it('retains selected markers while omitting off-screen DOM buttons for long lists', () => {
+    const fixture = harness()
+    const markers = Array.from({ length: 1000 }, (_, index) => place('far-' + index))
+    const map = { ...fixture.input.map, project: () => ({ x: -300, y: 200 }) } as unknown as MapLibreMap
+    const visible = replaceAccessibleMarkers({ ...fixture.input, map, markers, selectedMarkerId: 'far-2' })
+    expect(visible).toHaveLength(1)
+  })
   it('restores focus when selected marker styling is replaced', () => {
     const fixture = harness()
     replaceAccessibleMarkers({ ...fixture.input, markers: [place('place-1')], selectedMarkerId: 'place-1' })

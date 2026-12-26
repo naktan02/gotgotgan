@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { installEmptyFiling, installMemberDetail } from './fixture'
 
 async function openHomeDetail(page: Page) {
-  await page.goto('/')
+  await page.goto('/catalog')
   const input = page.getByRole('combobox', { name: '곳곳간 카탈로그 검색', exact: true })
   await input.fill('성수 라멘')
   await input.press('Enter')

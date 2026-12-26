@@ -1,0 +1,151 @@
+/* Copy into the project with fonts/. Values are defaults; project themes may override roles. */
+@font-face {
+  font-family: "Pretendard";
+  src: url("./fonts/PretendardVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --ui-duration-fast: 120ms;
+  --ui-duration-standard: 180ms;
+  --ui-duration-enter: 240ms;
+  --ui-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ui-icon-size: 1.25rem;
+  --ui-nav-selected-bg: #ffffff;
+  --ui-nav-selected-edge: #e5e7eb;
+  --ui-shadow-selected: 0 1px 2px rgb(0 0 0 / 0.05), 0 2px 6px rgb(0 0 0 / 0.04);
+  --ui-shadow-control: 0 1px 2px rgb(0 0 0 / 0.04);
+  --ui-shadow-surface: 0 1px 2px rgb(0 0 0 / 0.03);
+  --ui-shadow-pressed: inset 0 1px 2px rgb(0 0 0 / 0.08);
+  --ui-shadow-overlay: 0 12px 40px rgb(0 0 0 / 0.14);
+  --ui-z-sticky: 10;
+  --ui-z-overlay: 30;
+  --ui-z-toast: 50;
+  --ui-font-sans: "Pretendard", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --ui-font-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Consolas, "Liberation Mono", monospace;
+  --ui-weight-body: 400;
+  --ui-weight-label: 500;
+  --ui-weight-heading: 600;
+  --ui-text-body: 1rem;
+  --ui-line-body: 1.5rem;
+  --ui-text-ui: 0.75rem;
+  --ui-line-ui: 1.0625rem;
+  --ui-text-input: 0.8125rem;
+  --ui-line-input: 1.25rem;
+  --ui-text-meta: 0.75rem;
+  --ui-line-meta: 1.125rem;
+  --ui-text-heading: 1rem;
+  --ui-line-heading: 1.5rem;
+  --ui-text-title: 1.125rem;
+  --ui-line-title: 1.625rem;
+  --ui-tracking-body: 0;
+  --ui-tracking-title: -0.02em;
+
+  --ui-bg: #ffffff;
+  --ui-surface: #ffffff;
+  --ui-surface-subtle: #f8fafc;
+  --ui-surface-hover: #f1f5f9;
+  --ui-control-bg: #ffffff;
+  --ui-control-ring: rgb(15 23 42 / 0.08);
+  --ui-text: #0f172a;
+  --ui-text-secondary: #475569;
+  --ui-text-muted: #64748b;
+  --ui-border: #e2e8f0;
+  --ui-control-border: #cbd5e1;
+  --ui-action-bg: #0f172a;
+  --ui-accent: #334155;
+  --ui-accent-soft: #f1f5f9;
+  --ui-action-fg: #ffffff;
+  --ui-focus: #475569;
+  --ui-success: #15803d;
+  --ui-success-soft: #dcfce7;
+  --ui-warning: #d97706;
+  --ui-warning-soft: #fffbeb;
+  --ui-danger: #dc2626;
+  --ui-danger-soft: #fef2f2;
+
+  --ui-space-1: 0.25rem;
+  --ui-space-2: 0.5rem;
+  --ui-space-3: 0.75rem;
+  --ui-space-4: 1rem;
+  --ui-space-6: 1.5rem;
+  --ui-space-8: 2rem;
+  --ui-space-12: 3rem;
+  --ui-radius-control: 0.375rem;
+  --ui-radius-surface: 0.5rem;
+  --ui-radius-dialog: 0.75rem;
+  --ui-control-min-height: 2rem;
+  --ui-control-padding-x: 0.75rem;
+  --ui-border-width: 1px;
+  --ui-focus-width: 2px;
+  --ui-focus-offset: 2px;
+
+  --ui-shell-header-min-height: 3rem;
+  --ui-shell-sidebar-width: 11.5rem;
+  --ui-shell-sidebar-collapsed-width: 3.5rem;
+  --ui-shell-page-padding: 1.25rem;
+  --ui-shell-header-gap: 1rem;
+  --ui-shell-actions-gap: 0.5rem;
+  --ui-shell-brand-mark-size: 1.75rem;
+  --ui-shell-avatar-size: 1.75rem;
+  --ui-shell-account-name-max-width: 10rem;
+  --ui-shell-search-max-width: 20rem;
+  --ui-shell-nav-min-height: 2rem;
+  --ui-shell-nav-item-gap: 0.25rem;
+  --ui-shell-nav-group-gap: 1.25rem;
+  --ui-shell-nav-padding: 0.75rem;
+  --ui-shell-nav-icon-size: 1rem;
+}
+
+/* Opt in on the theme root only when a dark theme is in scope. */
+[data-ui-theme="dark"] {
+  --ui-nav-selected-bg: #1b1f29;
+  --ui-nav-selected-edge: #2c3240;
+  --ui-shadow-selected: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 2px 6px rgb(0 0 0 / 0.35);
+  --ui-shadow-control: 0 0 0 1px rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.35);
+  --ui-shadow-surface: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 8px 24px rgb(0 0 0 / 0.28);
+  --ui-shadow-pressed: inset 0 1px 3px rgb(0 0 0 / 0.32);
+  --ui-bg: #0b0c0f;
+  --ui-surface: #12141a;
+  --ui-surface-subtle: #181b23;
+  --ui-surface-hover: #1f232d;
+  --ui-control-bg: #181b23;
+  --ui-control-ring: rgb(255 255 255 / 0.08);
+  --ui-text: #f3f4f6;
+  --ui-text-secondary: #b4b9c4;
+  --ui-text-muted: #8a909e;
+  --ui-border: #20242e;
+  --ui-control-border: #313847;
+  --ui-action-bg: #f1f5f9;
+  --ui-action-fg: #0f172a;
+  --ui-accent: #cbd5e1;
+  --ui-accent-soft: #1f232d;
+  --ui-focus: #94a3b8;
+  --ui-success: #34d399;
+  --ui-success-soft: #0f2920;
+  --ui-warning: #fbbf24;
+  --ui-warning-soft: #2b210e;
+  --ui-danger: #f87171;
+  --ui-danger-soft: #2d1417;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --ui-control-min-height: 2.75rem;
+    --ui-text-ui: 0.875rem;
+    --ui-line-ui: 1.25rem;
+    --ui-shell-nav-min-height: 2.75rem;
+    --ui-text-input: 1rem;
+    --ui-line-input: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ui-duration-fast: 0ms;
+    --ui-duration-standard: 0ms;
+    --ui-duration-enter: 0ms;
+  }
+}

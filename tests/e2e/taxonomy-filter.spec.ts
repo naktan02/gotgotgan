@@ -20,7 +20,7 @@ test('shows regional context and uses representative points without adding area-
       ] : [],
     } })
   })
-  await page.goto('/')
+  await page.goto('/catalog')
   const input = page.getByRole('combobox', { name: '곳곳간 카탈로그 검색', exact: true })
   await input.fill('경기도')
   await input.press('Enter')
@@ -42,7 +42,7 @@ test('browses bounded category options separately from entire-parent selection a
   const widths = testInfo.project.name === 'desktop-chromium' ? [1440, 1280] : [390, 360]
   for (const width of widths) {
     await page.setViewportSize({ width, height: width > 720 ? 900 : 844 })
-    await page.goto('/')
+    await page.goto('/catalog')
     const toggle = page.getByRole('button', { name: /^장소 유형/ })
     await toggle.click()
     const picker = page.getByRole('region', { name: '장소·음식 분류', exact: true })
@@ -85,7 +85,7 @@ test('distinguishes failed and empty taxonomy without inventing category choices
   await page.route('**/api/search/taxonomy', (route) => state === 'error'
     ? route.fulfill({ status: 503, json: {} })
     : route.fulfill({ json: { schemaVersion: 'place-taxonomy.v1', nodes: [] } }))
-  await page.goto('/')
+  await page.goto('/catalog')
   await page.getByRole('button', { name: /^장소 유형/ }).click()
   const picker = page.getByRole('region', { name: '장소·음식 분류', exact: true })
   await expect(picker.getByRole('alert')).toContainText('분류를 불러오지 못했습니다.')

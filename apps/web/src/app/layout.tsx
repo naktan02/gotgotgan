@@ -8,7 +8,7 @@ import { resolvePlaceMapStyleUrl } from '@/platform/maps/public'
 
 export const metadata: Metadata = {
   title: '곳곳간',
-  description: '흩어진 장소를 나만의 목록으로 모으고 기록하는 공간',
+  description: '지도에서 내 즐겨찾기를 모으고 검색하는 곳곳간',
 }
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {

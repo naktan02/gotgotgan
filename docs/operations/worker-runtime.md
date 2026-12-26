@@ -15,7 +15,7 @@ HTTP와 별개 프로세스다. [기본 배포 구성](../../deploy/compose.yml)
 ## 웹 목록 수집
 
 [기본 구성](../../deploy/compose.yml)에는 아래 수집 작업자와 `PLACE_IMPORT_ACQUISITION_RUNTIME_ENABLED` 주입이 없다.
-[웹 설정](../../apps/web/src/app/settings/page.tsx)과 [HTTP 서버](../../backend/src/entrypoints/http/config.ts)는 이 값이 필요하다.
+[웹 설정](../../apps/web/src/app/settings/AccountPage.tsx)과 [HTTP 서버](../../backend/src/entrypoints/http/config.ts)는 이 값이 필요하다.
 [수집 작업자](../../backend/src/entrypoints/worker/web-import-acquisition-runtime.ts)는 HTTP 서버와 같은 암호화 저장소와 키를 읽을 수 있어야 한다.
 `GET /v2/transfers/import-acquisition-capabilities`의 `available`만으로 작업자가 실행 중인지 알 수 없다.
 

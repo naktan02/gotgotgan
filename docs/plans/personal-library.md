@@ -15,7 +15,8 @@ flowchart TD
   end
   C -->|"✅ 배포 전에 재점검"| G["운영 권한 확인"]
   Q -.->|"❌ 허용 기간 밖"| P["개인 저장만 유지"]
-  D -.->|"❌ 재개 결정 전"| H["화면 · 추천 보류<br/>메뉴 상세 보류"]
+  D -->|"회원별 장소와 소속"| W["9 · 세계 지도와 즐겨찾기"]
+  W -.->|"별도 검토"| H["추천과 메뉴 상세 수집 보류"]
   style verified fill:#e1f4ec,stroke:#79bba4,color:#124f43
   style P fill:#fff2ee,stroke:#da8975
   style H fill:#fff2ee,stroke:#da8975
@@ -25,7 +26,7 @@ flowchart TD
 
 1~8단계는 서버 코드와 일회용 DB에서 확인했다(`source-only`).
 [서비스 흐름](../product/vision-and-scope.md)에서 네이버는 공유 링크와 회원 PC의 일회성 로그인 모두 [승인 후 개인 저장](../domain/ingestion-and-resolution.md)으로 이어진다.
-[실계정 자료의 저장](../testing/integration.md#네이버-실계정에서-개인-저장까지)은 격리 DB에서 확인했다. 운영 배포와 화면·추천·메뉴 상세 수집은 보류한다.
+[실계정 자료의 저장](../testing/integration.md#네이버-실계정에서-개인-저장까지)은 격리 DB에서 확인했다. 운영 배포와 추천·메뉴 상세 수집은 보류한다.
 
 ### 확인한 범위
 
@@ -60,7 +61,7 @@ flowchart TD
 - [ ] [일반 Chrome 연결](../testing/integration.md#google-지도-pc-명령의-검증-범위)은 배포 전에 별도 시험 환경에서 실계정으로 검증한다.
 - [ ] [네이버 메모·댓글](../testing/integration.md#네이버-실계정에서-개인-저장까지)이 있는 실계정 표본을 확보하면 원문과 항목별 연결을 대조한다.
 - [ ] [네이버 공유 링크](../integrations/saved-place-web-import-feasibility.md#네이버에서-지금-가능한-범위)는 허용 범위를 확인하고 [수집 작업자](../operations/worker-runtime.md#웹-목록-수집)와 API로 전체 수·순서·개인 저장 결과를 대조한다.
-- [ ] [네이버 내보내기](../integrations/saved-place-web-import-feasibility.md#어떻게-내보내는가)는 개인 전용 목록에서 허용된 장소 링크만 내보내고 링크 열기와 외부 저장 확인을 분리한다.
+- [x] [네이버 내보내기](../integrations/saved-place-web-import-feasibility.md#어떻게-내보내는가)는 회원 본인의 목록에서 장소 링크를 열고 링크 열기와 외부 저장 확인을 분리한다.
 
 ### 7단계에서 확인한 개인 보관함
 
@@ -93,7 +94,7 @@ flowchart TD
 
 | 시점 | 판단 |
 |---|---|
-| 화면 작업 | 보류한다. [화면의 출처 타입](../../apps/web/src/features/data-transfer-settings/data-transfer-settings-model.ts)에 [서버의 `member-capture`](../../packages/contracts/src/transfers/imports/index.ts)가 빠져 웹 타입 검사에서 `TS2322`가 발생한다. 재개할 때 두 계약을 맞춘 뒤 선택 복원과 기록 검색을 연결한다 |
+| [9단계 지도 화면](../../apps/web/DESIGN.md) | 개인 저장·메뉴 검색·출처별 메모와 내보내기를 연결했다. 웹의 재가져오기 변경·복원 선택은 추가 검증이 필요하다 |
 | 외부 연동 | [수집 허용 범위](../integrations/saved-place-web-import-feasibility.md)와 운영 연결은 실계정 시험과 별도로 확인한다. 외부 자동 쓰기는 보류한다 |
 | 원본 키 부족 | 이름만으로 합치지 않는다. 미리보기에서 회원이 중복을 확인한다 |
 | 부분 실패 | 확정된 묶음은 보존한다. 실패한 묶음만 같은 키로 재시도한다. 공용 조회나 추천이 개인 저장을 막으면 해당 연동을 끈다 |

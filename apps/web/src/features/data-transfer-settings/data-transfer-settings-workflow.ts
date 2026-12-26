@@ -101,8 +101,13 @@ export function useDataTransferSettings(
       if (sequence !== overviewRequest.current) return
       setOverview(next)
       setLoadState('ready')
-      setExportCollectionId((current) => current || next.collections[0]?.collectionId || '')
-      setTargetListName((current) => current || next.collections[0]?.name || '')
+      const params = new URLSearchParams(window.location.search)
+      const exporting = params.get('tab') === 'export'
+      const target = exporting ? params.get('collection') : null
+      const list = target ? next.collections.find(item => item.collectionId === target) : next.collections[0]
+      if (exporting && params.get('provider') === 'google') setExportProvider('google')
+      setExportCollectionId((current) => current || list?.collectionId || '')
+      setTargetListName((current) => current || list?.name || '')
     } catch (error) {
       if (sequence !== overviewRequest.current || controller.signal.aborted) return
       setLoadState(error instanceof DataTransferSettingsProblem && error.status === 401
