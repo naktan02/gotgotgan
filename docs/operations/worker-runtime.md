@@ -106,6 +106,9 @@ node backend/dist/entrypoints/worker/main.js --materialize-imported-places
 
 ## 네이버 장소 상세 확인
 
+[동시 예약과 재획득 검사](../../backend/tests/integration/provider-place-details.test.mjs)에서 같은 출처·장소 ID에는 한 작업만 활성화된다.
+임대가 만료되면 이전 작업자의 성공과 실패를 모두 거절한다. 새 작업자는 같은 작업 ID와 다음 임대 번호를 받는다.
+
 읽기 전용 작업이다. [상태 저장 검사](../../backend/tests/integration/provider-place-details.test.mjs)와 실제 실행을 구분한다.
 운영 이미지에 Runner와 Pack은 포함되지 않는다.
 

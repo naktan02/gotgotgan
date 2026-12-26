@@ -201,24 +201,33 @@ test('provider detail refresh appends change evidence and preserves the last goo
     ])
 
     const parserDriftAt = '2026-09-20T04:00:00.000Z'
-    assert.equal(await details.scheduleStale({
-      providerKeys: ['naver'],
-      staleBefore: '2026-09-13T04:00:00.000Z',
-      scheduledAt: parserDriftAt,
-      limit: 10,
-    }), 1)
-    const parserDriftClaim = await details.claimNext({
-      workerId: 'provider-detail-parser-drift-worker',
-      providerKeys: ['naver'],
-      claimedAt: parserDriftAt,
-      leaseUntil: '2026-09-20T04:01:00.000Z',
+    const schedule = () => details.scheduleStale({
+      providerKeys: ['naver'], staleBefore: '2026-09-13T04:00:00.000Z', scheduledAt: parserDriftAt, limit: 10,
     })
-    assert.ok(parserDriftClaim)
+    assert.deepEqual((await Promise.all([schedule(), schedule()])).sort(), [0, 1])
+    const expiredAt = '2026-09-20T04:01:00.000Z'
+    const abandoned = await details.claimNext({
+      workerId: 'abandoned', providerKeys: ['naver'], claimedAt: parserDriftAt, leaseUntil: expiredAt,
+    })
+    assert.ok(abandoned)
+    const staleFailure = () => details.finishFailure({
+      claim: abandoned, code: 'provider-parser-drift', retryable: false, finishedAt: expiredAt,
+    })
+    const lost = { name: 'ImportLeaseLostError' }
+    await assert.rejects(staleFailure, lost)
+    await assert.rejects(details.complete({ claim: abandoned, completedAt: expiredAt }), lost)
+    const parserDriftClaim = await details.claimNext({
+      workerId: 'provider-detail-parser-drift-worker', providerKeys: ['naver'],
+      claimedAt: expiredAt, leaseUntil: '2026-09-20T04:02:00.000Z',
+    })
+    assert.equal(parserDriftClaim.jobId, abandoned.jobId)
+    assert.equal(parserDriftClaim.lease.generation, abandoned.lease.generation + 1)
+    await assert.rejects(staleFailure, lost)
     await details.finishFailure({
       claim: parserDriftClaim,
       code: 'provider-parser-drift',
       retryable: false,
-      finishedAt: parserDriftAt,
+      finishedAt: expiredAt,
     })
     assert.equal(await details.scheduleStale({
       providerKeys: ['naver'],

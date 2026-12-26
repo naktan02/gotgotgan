@@ -162,7 +162,7 @@ export function createProviderPlaceDetailWorker(dependencies: Readonly<{
         if (processAborted()) return aborted()
         if (!(await fence())) return leaseLost()
         if (result.kind === 'failure') {
-          return finishOwnedFailure(result.code, result.retryable, finishedAt)
+          return finishOwnedFailure(result.code, result.retryable, dependencies.now().toISOString())
         }
 
         const detail = result.detail
@@ -210,7 +210,7 @@ export function createProviderPlaceDetailWorker(dependencies: Readonly<{
         if (!(await fence())) return leaseLost()
         if (processAborted()) return aborted()
         try {
-          await dependencies.store.complete({ claim, completedAt: finishedAt })
+          await dependencies.store.complete({ claim, completedAt: dependencies.now().toISOString() })
         } catch (error) {
           if (error instanceof ImportLeaseLostError) return leaseLost()
           throw error

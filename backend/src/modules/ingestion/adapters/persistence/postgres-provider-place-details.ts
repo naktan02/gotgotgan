@@ -1,4 +1,4 @@
-import type { Pool } from 'pg'
+import type { Pool, PoolClient } from 'pg'
 
 import type {
   ProviderPlaceDetailClaim,
@@ -18,6 +18,19 @@ type DetailClaimRow = Readonly<{
   lease_generation: number | string
   lease_expires_at: string | Date
 }>
+
+async function lockLiveLease(client: PoolClient, claim: ProviderPlaceDetailClaim, at: string) {
+  const owned = await client.query(
+    `SELECT 1 FROM ingestion.provider_place_detail_jobs
+     WHERE id = $1::uuid AND state = 'leased' AND lease_owner = $2
+       AND lease_generation = $3 AND lease_expires_at > $4::timestamptz
+       AND provider_key = $5 AND provider_place_id = $6 AND observation_id = $7 AND candidate_id = $8
+     FOR UPDATE`,
+    [claim.jobId, claim.lease.owner, claim.lease.generation, at,
+      claim.providerKey, claim.providerPlaceId, claim.observationId, claim.candidateId],
+  )
+  if (!owned.rowCount) throw new ImportLeaseLostError()
+}
 
 export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore {
   constructor(private readonly pool: Pool) {}
@@ -186,14 +199,7 @@ export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore
     const client = await this.pool.connect()
     try {
       await client.query('BEGIN')
-      const owned = await client.query(
-        `SELECT 1 FROM ingestion.provider_place_detail_jobs
-         WHERE id = $1::uuid AND state = 'leased' AND lease_owner = $2
-           AND lease_generation = $3
-         FOR UPDATE`,
-        [input.claim.jobId, input.claim.lease.owner, input.claim.lease.generation],
-      )
-      if (owned.rows[0] === undefined) throw new ImportLeaseLostError()
+      await lockLiveLease(client, input.claim, input.completedAt)
       await client.query(
         `INSERT INTO ingestion.provider_place_detail_observations (
            provider_key, provider_place_id, source_observation_id,
@@ -259,14 +265,7 @@ export class PostgresProviderPlaceDetails implements ProviderPlaceDetailJobStore
     const client = await this.pool.connect()
     try {
       await client.query('BEGIN')
-      const owned = await client.query(
-        `SELECT 1 FROM ingestion.provider_place_detail_jobs
-         WHERE id = $1::uuid AND state = 'leased' AND lease_owner = $2
-           AND lease_generation = $3
-         FOR UPDATE`,
-        [input.claim.jobId, input.claim.lease.owner, input.claim.lease.generation],
-      )
-      if (owned.rows[0] === undefined) throw new ImportLeaseLostError()
+      await lockLiveLease(client, input.claim, input.finishedAt)
       await client.query(
         `UPDATE ingestion.provider_place_detail_attempts
          SET finished_at = $4::timestamptz, outcome_kind = 'failure',
