@@ -7,11 +7,11 @@
 flowchart TD
   subgraph verified["서버와 일회용 DB에서 확인"]
     A["1~3 · 공통 처리"] --> K["4~5 · 개인 저장"]
-    K -->|"승인한 항목만 저장"| I["6 · 네이버"]
+    K -->|"승인한 항목만 저장"| I["6 · 네이버와 Google"]
   end
-  I -->|"수집 권한 확인"| W["실사용 점검"]
+  I -->|"배포 전 권한 확인"| W["운영 연동 점검"]
   I -->|"개인 기록으로 시작"| R["7 · 메뉴 검색"]
-  W -->|"다른 지도 연동"| G["Google 지도"]
+  W -->|"별도 환경에서 확인"| G["Google 지도 PC 명령"]
   I -->|"허용한 ID만 전달"| V["8 · 공용 확인"]
   V -.->|"권한 없음"| P["개인 기록 유지"]
   R -->|"공용 근거가 필요할 때"| V
@@ -23,11 +23,11 @@ flowchart TD
   style C fill:#fff2ee,stroke:#da8975
 ```
 
-## 다음은 네이버 실사용 점검과 개인 메뉴 검색이다
+## 다음은 지도 수집 환경과 외부 메뉴의 검증이다
 
 1~6단계는 서버 코드와 일회용 DB에서 확인했다(`source-only`).
 [서비스 흐름](../product/vision-and-scope.md)에서 네이버는 공유 링크와 회원 PC의 일회성 로그인 모두 [승인 후 개인 저장](../domain/ingestion-and-resolution.md)으로 이어진다.
-비공개 목록까지 읽는 PC 도구는 모의 응답으로 검증했다. 실제 계정 대조와 운영 배포가 남았다. 추천과 화면 구현은 보류한다.
+[실계정 자료의 저장](../testing/integration.md#네이버-실계정에서-개인-저장까지)은 격리 DB에서 확인했다. 운영 배포, 추천과 화면 구현은 보류한다.
 
 ### 확인한 범위
 
@@ -47,11 +47,19 @@ flowchart TD
 - [x] [재가져오기 변경 선택](../domain/personal-library.md#다시-가져온-내용이-다르면)을 회원 PC와 서버에서 검사한다. 웹에서 변경·복원 후보를 선택하는 화면은 보류한다.
 - [x] [승인 전 미리보기](../domain/personal-library.md#다시-가져온-내용이-다르면)의 신규·기존·변경·복원 후보를 실제 저장과 대조했다.
 - [x] [두 회원 동시 처리](../data/2026-12-25-database-review.md#두-회원이-각-20개-목록을-동시에-가져온-결과)에서 2,000건씩 저장하고 초안 SQL 호출 수를 줄였다.
-- [x] [Google 목록과 댓글](../integrations/saved-place-web-import-feasibility.md#google-목록은-파일로-먼저-받는다)은 합성 파일과 DB로 검증했다. [링크와 CSV](../../backend/src/modules/transfers/tests/google-maps.test.ts)는 크기와 누락을 검사한다.
+- [x] [네이버 후속 검사](../testing/integration.md#네이버-실계정에서-개인-저장까지)에서 비공개 목록과 재승인 결과를 대조했다.
+
+### Google 지도 연동
+
+- [x] [Google 목록과 댓글](../integrations/saved-place-web-import-feasibility.md#google-지도와-파일에서-읽는-범위)은 합성 파일과 DB로 검증했다. [링크와 CSV](../../backend/src/modules/transfers/tests/google-maps.test.ts)는 크기와 누락을 검사한다.
 - [x] [한국어 Google Takeout 표본](../testing/integration.md#한국어-google-takeout-저장-대조)으로 장소·목록·메모와 반출을 대조했다.
 - [x] [Google 지도 게스트 창](../testing/integration.md#google-지도-게스트-창에서-zip-없이-가져오기)에서 목록과 메모를 읽어 개인 저장까지 대조했다.
 - [x] [Google 지도 개별 저장](../testing/integration.md#한국어-google-takeout-저장-대조)은 반출한 장소 한 곳을 비공개 목록에 저장한 뒤 다시 열어 대조했다.
-- [x] [네이버 후속 검사](../testing/integration.md#네이버-실계정에서-개인-저장까지)에서 비공개 목록과 재승인 결과를 대조했다.
+- [x] [Google 지도 PC 명령](../../apps/member-connector/README.md#google-지도를-zip-없이-읽는-시험)을 기존 승인 경로에 연결하고 격리된 시험에서 확인했다.
+
+### 실계정과 운영 환경에서 남은 확인
+
+- [ ] [일반 Chrome 연결](../testing/integration.md#google-지도-pc-명령의-검증-범위)은 배포 전에 별도 시험 환경에서 실계정으로 검증한다.
 - [ ] [네이버 메모·댓글](../testing/integration.md#네이버-실계정에서-개인-저장까지)이 있는 실계정 표본을 확보하면 원문과 항목별 연결을 대조한다.
 - [ ] [네이버 공유 링크](../integrations/saved-place-web-import-feasibility.md#네이버에서-지금-가능한-범위)는 허용 범위를 확인하고 [수집 작업자](../operations/worker-runtime.md#웹-목록-수집)와 API로 전체 수·순서·개인 저장 결과를 대조한다.
 - [ ] [네이버 내보내기](../integrations/saved-place-web-import-feasibility.md#어떻게-내보내는가)는 개인 전용 목록에서 허용된 장소 링크만 내보내고 링크 열기와 외부 저장 확인을 분리한다.

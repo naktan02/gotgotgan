@@ -32,7 +32,10 @@ export const googleListV1Schema = z.object({
 const command = { schemaVersion: z.literal('personal-import.v1'), commandId: uuidSchema }
 export const personalImportV1Schema = z.discriminatedUnion('providerKey', [
   z.object({ ...command, providerKey: z.literal('naver'), lists: z.array(naverList).min(1).max(400) }).strict(),
-  z.object({ ...command, providerKey: z.literal('google'), lists: z.array(googleListV1Schema).min(1).max(400) }).strict(),
+  z.object({
+    ...command, providerKey: z.literal('google'), source: z.literal('maps-browser').optional(),
+    lists: z.array(googleListV1Schema).min(1).max(400),
+  }).strict(),
 ])
 
 export const googleExportV1Schema = z.object({

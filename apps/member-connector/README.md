@@ -2,7 +2,7 @@
 
 ## 회원 PC에서 한 번 가져오기
 
-`source-only` · 개발용 명령이다. 기존 브라우저나 확장 프로그램을 사용하지 않는다.
+`source-only` · 네이버는 임시 Chrome을 연다. Google은 파일이나 [별도 시험용 Chrome](#google-지도를-zip-없이-읽는-시험)을 쓴다. 두 경로 모두 확장 프로그램은 필요 없다.
 일반 웹에서 연 다른 사이트의 팝업은 [동일 출처 정책](https://developer.mozilla.org/ko/docs/Web/Security/Defenses/Same-origin_policy)의 적용을 받는다.
 
 1. 실제 사용 전 제공자 허용 범위를 확인한다. [DB와 저장 작업자](../../docs/operations/worker-runtime.md#승인한-항목-저장)를 준비한다.
@@ -34,9 +34,27 @@
 마지막에 신규·기존·변경·복원 후보 수와 반영할 변경 건수를 확인한다.
 복원 후보는 제외 상태로 남는다. [복원 규칙](../../docs/domain/personal-library.md#다시-가져올-때-누가-복원을-결정하는가)을 확인한다.
 
+## Google 지도를 ZIP 없이 읽는 시험
+
+`integration-gated` · [Chrome의 원격 디버깅 허용](https://developer.chrome.com/docs/devtools/agents/get-started/configuration/)은 브라우저 전체에 적용된다.
+다른 계정·탭이 없는 별도 시험 환경에서만 진행한다. 일상용 Chrome, 같은 브라우저의 새 창이나 게스트 창은 사용하지 않는다.
+
+1. 위의 곳곳간 회원 인증과 서버 설정을 준비한다. 별도 환경의 일반 Chrome에서 Google 지도에 직접 로그인한 뒤 한국어 **저장됨**에서 빈 목록을 포함해 전체 목록 수를 센다.
+2. Chrome 144 이상에서 `chrome://inspect/#remote-debugging`의 원격 디버깅을 직접 허용한다. 설정 탭을 닫고 `https://www.google.com/maps`의 저장 목록 화면만 남긴다.
+3. `PLACE_GOOGLE_TEST_ACTIVE_PORT_FILE`에 해당 시험 환경의 Chrome 사용자 데이터 폴더에 생성된 `DevToolsActivePort` 파일 절대 경로를 지정한다. 이 파일을 복사하거나 내용을 보내지 않는다.
+4. 저장소 루트에서 `npm run import:google-maps --workspace @place/member-connector -- <전체목록수>`를 실행한다. Chrome에서 이번 연결 요청만 직접 승인한다.
+5. 도구가 목록을 하나씩 열고 처음과 끝의 건수를 대조한다. 연결이 끝나면 전송 대상과 건수를 확인한다. 미리보기 전송과 저장 승인은 따로 선택한다.
+6. 성공·실패·취소 후 원격 디버깅을 끄고 시험 계정에서 로그아웃한다. 도구는 Chrome을 종료하지 않는다.
+
+| 중단 상황 | 확인할 조건 |
+|---|---|
+| 추가 탭 또는 로그인 만료 | 도구가 연결을 끊는다. 로그인과 본인 확인을 마친 후 저장 목록부터 다시 시작한다 |
+| 목록 이름 중복, 개수 불일치, 응답 해석 실패 | 부분 결과를 보내지 않는다. 전체 목록과 표시 언어를 확인한다. 진단을 위해 쿠키나 원본 응답을 보내지 않는다 |
+| 취소 | Ctrl+C로 중단한다. 이미 접수한 미리보기나 승인 작업은 [서버에서 확인](../../docs/api/public-http-v1.md#웹에서-외부-목록을-승인하는-경로)한다 |
+
 ## Google 파일 가져오기와 내보내기
 
-위와 같은 곳곳간 회원 인증 파일과 서버 설정을 사용한다. [파일 형식과 지점 대조](../../docs/integrations/saved-place-web-import-feasibility.md#google-목록은-파일로-먼저-받는다)를 먼저 확인한다.
+위와 같은 곳곳간 회원 인증 파일과 서버 설정을 사용한다. [파일 형식과 지점 대조](../../docs/integrations/saved-place-web-import-feasibility.md#google-지도와-파일에서-읽는-범위)를 먼저 확인한다.
 
 | 명령 | 준비할 값과 결과 |
 |---|---|

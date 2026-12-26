@@ -15,6 +15,14 @@ export type SavePersonalBatch = (memberId: string, batch: PersonalBatch) => Prom
 
 export class InvalidPersonalImport extends Error {}
 
+// Member-supplied provenance describes the parser, never account authority.
+function provenance(input: PersonalImportV1): PersonalBatch['provenance'] {
+  if (input.providerKey === 'naver') return { acquisitionKind: 'browser-network', parserVersion: 'naver-member.v1' }
+  return input.source === 'maps-browser'
+    ? { acquisitionKind: 'browser-network', parserVersion: 'google-maps-member.v1' }
+    : { acquisitionKind: 'account-export', parserVersion: 'google-takeout.v1' }
+}
+
 function memberLists(input: PersonalImportV1): List[] {
   return input.lists.map(({ listId, name, bookmarks }, sourcePosition) => {
     const seen = new Map<string, number>()
@@ -63,8 +71,6 @@ export function personalBatch(input: PersonalImportV1): PersonalBatch {
   }
   return {
     providerKey: input.providerKey, commandId: input.commandId, groups,
-    provenance: input.providerKey === 'google'
-      ? { acquisitionKind: 'account-export', parserVersion: 'google-takeout.v1' }
-      : { acquisitionKind: 'browser-network', parserVersion: 'naver-member.v1' },
+    provenance: provenance(input),
   }
 }

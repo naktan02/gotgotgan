@@ -2,14 +2,14 @@
 
 ## 어떤 경로부터 지원하는가
 
-2026-12-25 기준, 네이버와 Google 목록의 개인 저장은 `source-only`다.
+네이버와 Google 목록의 개인 저장은 `source-only`다. Google 지도 브라우저 수집은 `integration-gated`다.
 로그인한 환경에서 읽은 사례와 설치 없이 전체 계정을 가져올 수 있는 제품 기능을 구분한다.
 
 | 출처와 경로 | 확인한 범위 | 제품 판단 |
 |---|---|---|
 | 네이버 공유 링크 | 일부 공개 이상인 특정 목록에서 비로그인 조회와 다음 페이지 확인 | 여러 링크를 미리 보고 승인하는 일회성 경로. 비공식 응답 형식 변경·차단에 대비한다 |
 | 네이버 로그인 | [PC 도구](../../apps/member-connector/README.md#회원-pc에서-한-번-가져오기)가 임시 Chrome을 열고 전체 목록을 읽는다 | [비공개 포함 저장과 재승인](../testing/integration.md#네이버-실계정에서-개인-저장까지)을 확인했다. 원본 공개 범위와 무관하게 개인 비공개로 저장한다 |
-| Google 지도 | [회원 PC에서 파일을 읽고 전송](#google-목록은-파일로-먼저-받는다)한 뒤 승인한다 | [개인 목록 반출](#google-지도로-보낼-때)은 지도 링크와 CSV 생성까지다. 사용자가 Google에서 저장한다 |
+| Google 지도 | [회원 PC에서 지도나 파일을 읽어](#google-지도와-파일에서-읽는-범위) 승인한다 | [개인 목록 반출](#google-지도로-보낼-때)은 지도 링크와 CSV 생성까지다. 사용자가 Google에서 저장한다 |
 | 카카오맵 | 폴더 공유 화면 확인 | 구조화된 목록과 개인 즐겨찾기 읽기 범위를 확인할 때까지 비활성화한다 |
 
 ## 네이버에서 지금 가능한 범위
@@ -75,10 +75,28 @@ flowchart TD
 [회원 전용 반출](../../backend/src/modules/library/adapters/persistence/postgres-collection-transfer-reader.ts)은 목록 소유자와 현재 소속을 함께 확인한다.
 [공용 ID 전용 조회](../../backend/src/modules/library/adapters/persistence/canonical-items.ts)는 기존 공개 경로에 유지한다.
 
-## Google 목록은 파일로 먼저 받는다
+## Google 지도와 파일에서 읽는 범위
+
+```mermaid
+flowchart TD
+  subgraph pc["회원 PC"]
+    B["시험용 Chrome · 저장됨"] -->|"✅ 로그인과 연결 허용"| G["목록별 응답 대조"]
+    G -.->|"❌ 개수 불일치 · 세션 종료"| X["전송 중지"]
+    G -->|"✅ 전체 확인 후 연결 해제"| A["전송 동의"]
+    T["Takeout CSV · GeoJSON"] -->|"✅ 파일 검사 후 변환"| A
+  end
+  subgraph server[" "]
+    A -->|"✅ 개인 원본 전송"| D["곳곳간 미리보기"]
+    D -->|"✅ 변경 선택과 승인"| S["개인 목록 저장"]
+    D -.->|"❌ 승인 거절"| R["미리보기만 유지"]
+  end
+```
+
+[개인 원본 전송](../api/public-http-v1.md#회원-도구의-개인-원본-전송)은 두 경로 모두 `POST /v1/transfers/personal-imports`를 사용한다.
 
 | 입력 | 현재 처리 | 확인할 예외 |
 |---|---|---|
+| [시험용 Google 지도](../../apps/member-connector/README.md#google-지도를-zip-없이-읽는-시험) | 선택한 목록의 읽기 응답에서 지점 CID·좌표·메모를 추린다. 화면의 이름과 개수를 대조한다 | 한국어 목록 버튼과 일치하는 응답만 처리한다. 별표가 0건이면 빈 목록 문구도 확인한다. 같은 이름의 목록은 구분할 수 없어 중단한다 |
 | Takeout 저장 목록 | `저장됨`만 선택해 ZIP을 만든다. 이메일 다운로드에서 500이 뜨면 전송 대상을 `Google Drive에 추가`로 바꾼 뒤 Drive의 ZIP을 받는다. [Google Takeout 도움말](https://support.google.com/accounts/answer/3024190) | 압축을 푼 Saved CSV에서 장소 제목·URL과 메모·댓글을 읽는다. 빈 행과 목록 설명을 건너뛴다. 일반 웹 링크는 제외하고 건수를 알린다. 손상된 행은 전송 전에 거절한다. [Saved CSV 형식](https://developers.google.com/data-portability/schema-reference/save) |
 | [별표 표시 장소](https://developers.google.com/data-portability/schema-reference/local_actions) | GeoJSON 형식을 별도 판별한다. 좌표는 경도·위도 순이다 | `[0,0]`은 미확인이다. CSV와 같은 외부 키이면 개인 장소 하나에 양쪽 소속을 유지한다 |
 | 공유 목록 URL | 목록 자체의 공식 가져오기는 미확인이다 | 단일 장소 URL 변환이 목록 전체 조회 권한을 주지는 않는다 |
@@ -89,8 +107,9 @@ flowchart TD
 장소는 Google Place ID, CID, 정리한 지도 링크 순으로 구분한다. 링크가 없는 좌표 핀은 별도 키를 쓴다.
 단축 링크를 서버에서 따라가지 않는다. 서로 다른 형식의 링크가 같은 지점을 가리키는지는 보장할 수 없다.
 
-ZIP 없이도 [일반 Chrome 게스트 창에서 목록을 읽고 개인 저장까지 검증](../testing/integration.md#google-지도-게스트-창에서-zip-없이-가져오기)했다.
-현재 PC 도구에서 사용할 수 있는 Google 가져오기는 파일 방식이다.
+[지도 수집](../../apps/member-connector/src/adapters/providers/google/maps-capture.ts)은 제공자의 목록 식별자를 해시해 전송한다. 식별자가 없는 빈 기본 목록은 종류별로 구분한다.
+비어 있던 목록에 식별자가 생기거나 파일과 지도를 번갈아 쓰면 새 목록으로 보일 수 있다. 서로 다른 계정이나 출처의 목록을 이름만으로 합치지 않는다.
+[실계정 관찰과 자동화 시험의 범위](../testing/integration.md#google-지도-게스트-창에서-zip-없이-가져오기)를 구분한다.
 
 ### Google 지도로 보낼 때
 

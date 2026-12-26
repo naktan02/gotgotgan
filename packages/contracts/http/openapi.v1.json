@@ -32752,6 +32752,10 @@
                 "type": "string",
                 "const": "google"
               },
+              "source": {
+                "type": "string",
+                "const": "maps-browser"
+              },
               "lists": {
                 "minItems": 1,
                 "maxItems": 400,

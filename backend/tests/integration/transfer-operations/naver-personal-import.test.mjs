@@ -347,6 +347,50 @@ test('One-time member capture saves private lists, duplicate memberships and pin
   await assertPrivate(pool)
 })
 
+test('Google Maps browser and file submissions retain distinct provenance and require private approval', async t => {
+  const fixture = await startReadyTransferOperationsFixture('gotgotgan-maps-browser')
+  const { app, post, places, command, approve, run } = setup(fixture)
+  t.after(async () => { await app.close(); await fixture.close() })
+  const { pool } = fixture.database
+  const path = '/v1/transfers/personal-imports'
+  const point = { name: '한 곳', mapsUrl: 'https://maps.google.com/?cid=18446744073709551615', note: '메모\n두 줄' }
+  const input = { schemaVersion: 'personal-import.v1', providerKey: 'google', source: 'maps-browser',
+    commandId: randomUUID(), lists: [
+      { listId: 'maps-first', name: '여행', bookmarks: [point] },
+      { listId: 'maps-next', name: '서울', bookmarks: [{ ...point, note: '다른 메모' }] },
+      { listId: 'maps-empty', name: '빈 목록', bookmarks: [] },
+    ] }
+  await post(path, { ...input, source: 'verified' }, 400)
+  const draftFor = async body => {
+    const { snapshots: [snapshot] } = await post(path, body, 201)
+    const row = (await pool.query(`SELECT acquisition_kind, parser_version FROM transfers.source_snapshots
+      WHERE id = $1`, [snapshot.snapshotId])).rows[0]
+    assert.deepEqual(row, { acquisition_kind: 'browser-network', parser_version: 'google-maps-member.v1' })
+    return command({ kind: 'create', planId: randomUUID(), snapshotId: snapshot.snapshotId,
+      expectedSnapshotVersion: snapshot.snapshotVersion, mappings: snapshot.lists.map(l => ({
+        sourceListId: l.sourceListId, target: { kind: 'new', collectionId: randomUUID(), name: l.name },
+      })) })
+  }
+  const draft = await draftFor(input)
+  await post(path, { ...input, source: undefined }, 409)
+  assert.equal(await run(), 'idle')
+  await approve(draft)
+  assert.equal(await run(), 'completed')
+  const read = async plan => Promise.all(plan.mappings.map(m =>
+    places.list({ memberId, collectionId: m.target.collectionId })))
+  const lists = await read(draft)
+  assert.deepEqual(lists.map(l => l.items.length), [1, 1, 0])
+  assert.equal(lists[0].items[0].id, lists[1].items[0].id)
+  assert.deepEqual(lists[0].items[0].importedNotes.map(n => n.text).sort(), ['다른 메모', point.note])
+  const repeat = await draftFor({ ...input, commandId: randomUUID() })
+  assert.equal(repeat.personalPreview.existingCount, 2)
+  assert.equal(repeat.personalPreview.changedCount, 0)
+  await approve(repeat)
+  assert.equal(await run(), 'completed')
+  assert.deepEqual((await read(repeat)).map(l => l.items), lists.map(l => l.items))
+  await assertPrivate(pool)
+})
+
 test('Takeout CSV and GeoJSON reach only the private library after approval', async t => {
   const fixture = await startReadyTransferOperationsFixture('gotgotgan-personal-files')
   const { app, post, places, command, approve, run } = setup(fixture)

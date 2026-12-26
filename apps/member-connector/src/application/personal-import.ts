@@ -21,8 +21,18 @@ export async function submitLists(input: PersonalImportV1, send: Submit,
   queued: (planId: string) => void,
   choose?: (changes: readonly DisplayChange[]) => Promise<ReviewChoice[] | undefined>,
 ) {
-  const capture = personalImportResultV1Schema.parse(await send('/v1/transfers/personal-imports',
-    personalImportV1Schema.parse(input)))
+  const request = personalImportV1Schema.parse(input)
+  const expected = new Map(request.lists.map(list => [list.listId, list]))
+  if (expected.size !== request.lists.length) throw new Error('Duplicate source list')
+  const capture = personalImportResultV1Schema.parse(await send('/v1/transfers/personal-imports', request))
+  for (const list of capture.snapshots.flatMap(snapshot => snapshot.lists)) {
+    const original = expected.get(list.sourceListId)
+    if (!original || list.name !== original.name || list.itemCount !== original.bookmarks.length) {
+      throw new Error('Member capture mismatch')
+    }
+    expected.delete(list.sourceListId)
+  }
+  if (expected.size) throw new Error('Incomplete member capture')
   async function command(body: object) {
     const commandId = randomUUID()
     const result = importPlanCommandResultV4Schema.parse(await send('/v4/transfers/import-plan-commands',
@@ -43,6 +53,7 @@ export async function submitLists(input: PersonalImportV1, send: Submit,
     })
     const preview = plan.personalPreview
     if (!preview || !plan.approval.eligible || plan.snapshotId !== snapshot.snapshotId ||
+      new Set(plan.mappings.map(m => m.sourceListId)).size !== snapshot.lists.length ||
       plan.mappings.length !== snapshot.lists.length || plan.mappings.some(m =>
         m.preview.unresolvedCount || m.preview.skippedCount ||
         m.itemCount !== snapshot.lists.find(l => l.sourceListId === m.sourceListId)?.itemCount)) {

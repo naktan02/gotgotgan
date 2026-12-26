@@ -1,4 +1,5 @@
 import { exportGoogle } from './google-export.js'
+import { personalSources } from './personal-sources.js'
 import { importPersonal } from './personal-import.js'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
@@ -12,11 +13,11 @@ import { describeMemberConnector, runMemberConnectorCommand } from './run-comman
 
 const repositoryRoot = fileURLToPath(new URL('../../../../..', import.meta.url))
 
-function selectedCommand(): 'export-google' | 'import-google' | 'import-naver' | '--check' | 'login-naver' | 'observe-naver' | 'collect-naver' {
+function selectedCommand(): 'export-google' | { source: keyof typeof personalSources } | '--check' | 'login-naver' | 'observe-naver' | 'collect-naver' {
   if (process.argv[2] === '--export-google' && [5, 6].includes(process.argv.length)) return 'export-google'
-  if (process.argv[2] === '--import-google' && process.argv.length > 3 && process.argv.length <= 403) return 'import-google'
+  const source = (Object.keys(personalSources) as (keyof typeof personalSources)[]).find(key => '--' + key === process.argv[2])
+  if (source) return { source }
   if (process.argv.length !== 3) throw new Error('Unsupported command')
-  if (process.argv[2] === '--import-naver') return 'import-naver'
   if (process.argv[2] === '--check') return '--check'
   if (process.argv[2] === '--login-naver') return 'login-naver'
   if (process.argv[2] === '--observe-naver') return 'observe-naver'
@@ -36,8 +37,9 @@ async function main(): Promise<void> {
   process.once('SIGTERM', stop)
   try {
     if (command === 'export-google') return await exportGoogle(repositoryRoot, process.argv.slice(3), controller.signal)
-    if (command === 'import-google') return await importPersonal(repositoryRoot, controller.signal, process.argv.slice(3))
-    if (command === 'import-naver') return await importPersonal(repositoryRoot, controller.signal)
+    if (typeof command === 'object') {
+      return await importPersonal(repositoryRoot, controller.signal, command.source, process.argv.slice(3))
+    }
     const config = loadMemberConnectorConfig(command, process.env, repositoryRoot)
     const browser = config.command === 'collect-naver'
       ? undefined
@@ -89,6 +91,11 @@ async function main(): Promise<void> {
 }
 
 const safeFailureMessages = new Set([
+  'Expected Google Maps list count required',
+  'A dedicated test Chrome session is required',
+  'Google Maps list verification failed',
+  'Incomplete member capture',
+  'Member capture mismatch',
   'NAVER saved-place collection requires user action',
   'NAVER saved-place collection is temporarily unavailable',
   'NAVER saved-place response schema changed',
