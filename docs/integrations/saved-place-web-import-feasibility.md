@@ -8,7 +8,7 @@
 | 출처와 경로 | 확인한 범위 | 제품 판단 |
 |---|---|---|
 | 네이버 공유 링크 | 일부 공개 이상인 특정 목록에서 비로그인 조회와 다음 페이지 확인 | 여러 링크를 미리 보고 승인하는 일회성 경로. 비공식 응답 형식 변경·차단에 대비한다 |
-| 네이버 로그인 | [PC 도구](../../apps/member-connector/README.md#회원-pc에서-한-번-가져오기)가 임시 Chrome을 열고 전체 목록을 읽는다 | 확장 프로그램과 원격 브라우저는 쓰지 않는다. 현재 실제 계정의 비공개 목록 대조는 남았다 |
+| 네이버 로그인 | [PC 도구](../../apps/member-connector/README.md#회원-pc에서-한-번-가져오기)가 임시 Chrome을 열고 전체 목록을 읽는다 | [비공개 포함 저장과 재승인](../testing/integration.md#네이버-실계정에서-개인-저장까지)을 확인했다. 원본 공개 범위와 무관하게 개인 비공개로 저장한다 |
 | Google 지도 | [회원 PC에서 파일을 읽고 전송](#google-목록은-파일로-먼저-받는다)한 뒤 승인한다 | [개인 목록 반출](#google-지도로-보낼-때)은 지도 링크와 CSV 생성까지다. 사용자가 Google에서 저장한다 |
 | 카카오맵 | 폴더 공유 화면 확인 | 구조화된 목록과 개인 즐겨찾기 읽기 범위를 확인할 때까지 비활성화한다 |
 
@@ -42,7 +42,7 @@ flowchart TD
 | [로그인 진단](../../apps/member-connector/src/entrypoints/cli/run-command.ts) | 네이버 안에서 목록을 읽은 뒤 합계만 반환한다 | [웹 일회성 가져오기 결정](../adr/0025-web-one-shot-saved-place-imports.md)에 따라 개인 PC의 쿠키를 서버로 옮기지 않는다 |
 | [PC 일회성 로그인](../../apps/member-connector/src/entrypoints/cli/personal-import.ts) | [실계정 수집부터 개인 저장까지 대조](../testing/integration.md#네이버-실계정에서-개인-저장까지)했다. 두 목록까지 병렬로 읽되 페이지 순서를 지킨다. 총수나 ID가 다르면 중단한다 | 실계정 취소·만료는 따로 확인한다. [격리 서버 브라우저](../operations/remote-browser-import-beta.md)는 비활성이다 |
 | [공유 목록 수집](../operations/worker-runtime.md#웹-목록-수집) | [외부 응답을 대체한 DB 검사](../testing/integration.md#가져오기에서-어디까지-확인하는가)에서 중단 후 복구와 전체 순서를 대조했다 | 기본 배포에 수집 작업자가 없다. 실제 링크에서 마지막 페이지와 총수 대조가 필요하다 |
-| [재가져오기](../domain/personal-library.md#다시-가져온-내용이-다르면) | PC 도구에서 신규·기존·변경·복원 후보를 확인한다. [실제 Takeout 재처리](../testing/integration.md#한국어-google-takeout-저장-대조)도 확인했다 | 네이버 실계정 재처리는 별도로 대조한다 |
+| [재가져오기](../domain/personal-library.md#다시-가져온-내용이-다르면) | PC 도구에서 신규·기존·변경·복원 후보를 확인한다. [실제 Takeout 재처리](../testing/integration.md#한국어-google-takeout-저장-대조)도 확인했다 | 네이버 재승인 표본에는 메모나 댓글이 없었다 |
 | [선택 복원](../api/public-http-v1.md#웹에서-외부-목록을-승인하는-경로) | 서버가 이번 승인 계획의 제외 항목을 돌려준다 | [기존 검토 화면](../../apps/web/src/features/data-transfer-settings/import-review/ImportReview.tsx)에서는 계획별 복원과 대상 변경을 확인할 수 없다. 화면 작업은 보류한다 |
 
 ## 어떻게 내보내는가
