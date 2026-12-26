@@ -1,5 +1,6 @@
 import {
   InvalidCollectionFirstInputError,
+  maximumCopiedPlaceCount,
   type CollectionOrderMove,
   type CollectionLifecycleCommand,
   type CollectionPublicationChange,
@@ -294,8 +295,8 @@ export function normalizePublishedCollectionCopy(
   const selection = input.selection.kind === 'all'
     ? input.selection
     : (() => {
-        if (input.selection.placeIds.length < 1 || input.selection.placeIds.length > 500) {
-          invalid('selection.placeIds', 'placeIds must contain between 1 and 500 entries')
+        if (input.selection.placeIds.length < 1 || input.selection.placeIds.length > maximumCopiedPlaceCount) {
+          invalid('selection.placeIds', `placeIds must contain between 1 and ${maximumCopiedPlaceCount} entries`)
         }
         const placeIds = input.selection.placeIds.map((placeId, index) => (
           requireIdentifier(placeId, `selection.placeIds[${index}]`)

@@ -1,6 +1,8 @@
 import type { CollectionColorToken } from './collection-color.js'
 import type { LibraryMapBounds, LibraryMapFeature, LibraryPlaceSummary, LibraryTagMatch } from './queries.js'
 
+export const maximumCopiedPlaceCount = 10_000
+
 declare const opaqueVersionBrand: unique symbol
 
 /**

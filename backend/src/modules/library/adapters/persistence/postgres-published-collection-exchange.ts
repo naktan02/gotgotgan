@@ -2,6 +2,7 @@ import type { Pool } from 'pg'
 import { copySharedLabels, sharedSourceSql, sharedItemsSql } from './personal-places/shared.js'
 
 import { canonicalItemsSql } from './canonical-items.js'
+import { maximumCopiedPlaceCount } from '../../domain/collection-first.js'
 import { collectionVersion, readCollectionRevision } from '../../application/collection-version.js'
 import { collectionColorForId } from '../../application/collection-color.js'
 import type { PublishedCollectionExchange } from '../../application/ports/collection-first.js'
@@ -28,8 +29,6 @@ type SourcePlaceRow = Readonly<{
   label: string | null
   position: number
 }>
-
-const maximumCopiedPlaceCount = 1_000
 
 // The projection selected by the preview version also bounds the subsequent copy.
 export class PostgresPublishedCollectionExchange implements PublishedCollectionExchange {

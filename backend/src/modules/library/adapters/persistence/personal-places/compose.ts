@@ -3,14 +3,12 @@ import type { Pool, PoolClient } from 'pg'
 import { collectionColorForId } from '../../../application/collection-color.js'
 import { collectionVersion } from '../../../application/collection-version.js'
 import type { ComposeLists, PersonalPlaceReceipt } from '../../../application/personal-places/commands.js'
-import type { LibraryWriteRejection } from '../../../domain/collection-first.js'
+import { maximumCopiedPlaceCount as limit, type LibraryWriteRejection } from '../../../domain/collection-first.js'
 import {
   recordAppliedLibraryOperation, recordRejectedLibraryOperation, runLibraryOperation,
 } from '../postgres-library-operation-receipts.js'
 import { detailsJoin } from './details.js'
 import { placeConditions } from './find.js'
-
-const limit = 10_000
 
 async function selection(client: PoolClient, input: ComposeLists, sources: string[]) {
   const values: unknown[] = [input.context.memberId, sources]

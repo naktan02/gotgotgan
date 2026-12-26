@@ -124,7 +124,7 @@ const publishedCollectionCopySelectionV2Schema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('all') }).strict(),
   z.object({
     kind: z.literal('places'),
-    placeIds: z.array(uuidSchema).min(1).max(500).refine(
+    placeIds: z.array(uuidSchema.toLowerCase()).min(1).max(10000).refine(
       (placeIds) => new Set(placeIds).size === placeIds.length,
       'placeIds must be unique',
     ),

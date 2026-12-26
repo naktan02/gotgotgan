@@ -15,12 +15,14 @@ test('private search combines lists, metadata, menu, tags, distance, visits and 
   const authorizer = async (auth, permission) => auth === 'write-only' && permission === 'library.share'
     ? { status: 'access-denied' }
     : { status: 'authorized', memberId: auth === 'b' ? memberB : memberA }
+  const exchange = new library.PostgresPublishedCollectionExchange(pool)
   const app = buildHttpApplication({ visits: {
     authorizer, now: () => new Date(at), store: new visits.PostgresVisitStore(pool),
     queries: new visits.PostgresVisitQueries(pool),
   }, library: {
     authorizer,
     now: () => new Date(at), store: libraryStore, queries, personalPlaces: new library.PostgresPersonalPlaces(pool),
+    publicCollections: { exchange, discovery: new library.PostgresPublicCollectionDiscovery(pool, async () => []) },
   } })
   async function request(path, payload, expected, auth = 'a') {
     const response = await app.inject({ method: 'POST', url: '/v1/library/personal-places/' + path,
@@ -140,7 +142,6 @@ test('private search combines lists, metadata, menu, tags, distance, visits and 
     assert.equal((await list(merge.collectionId)).items.length, 6)
 
     // A shared projection is separate from the owner's place IDs, labels and notes.
-    const exchange = new library.PostgresPublishedCollectionExchange(pool)
     const context = memberId => ({ memberId, operationId: randomUUID(), occurredAt: at })
     const publication = await exchange.setPublication({ context: context(memberA),
       collectionId: merge.collectionId, expectedVersion: merged.collectionRevision, visibility: 'unlisted' })
@@ -211,6 +212,30 @@ test('private search combines lists, metadata, menu, tags, distance, visits and 
       expectedCollectionRevision: otherList.collectionRevision }, 409)
     assert.equal((await find({ text: '주말만', region: '종로', menu: '시오라멘' })).items.length, 1)
     assert.equal((await find({ text: '주말만' }, {}, 200, 'b')).items.length, 0)
+
+    // Copying all visible entries is independent of the preview page size.
+    const batch = n => Array.from({ length: n }, (_, i) => ({ name: '원본 ' + i }))
+    const firstBatch = await write({ kind: 'save', items: batch(1000), expectedCollectionRevision: (await list()).collectionRevision })
+    const secondBatch = await write({ kind: 'save', items: batch(1000), expectedCollectionRevision: firstBatch.collectionRevision })
+    const large = await exchange.setPublication({ context: context(memberA),
+      collectionId: collectionA2, expectedVersion: secondBatch.collectionRevision, visibility: 'unlisted' })
+    const link = large.value.publicationId
+    await write({ kind: 'share-labels', publicationId: link, expectedCollectionRevision: large.value.version,
+      labels: [...firstBatch.added, ...secondBatch.added].map((placeId, i) => ({ placeId, label: '외부 ' + i })) })
+    const largePage = await query({ scope: 'shared', publicationId: link }, 200, 'b')
+    assert.equal(largePage.items.length, 20)
+    const target = { collectionId: randomUUID(), name: '이천 곳' }
+    const copiedLarge = await app.inject({ method: 'POST', url: '/v1/library/publication-copy-commands',
+      headers: { authorization: 'b' }, payload: {
+        schemaVersion: 'published-collection-copy-command.v2', commandId: randomUUID(), sourcePublicationId: link,
+        expectedPublicationVersion: largePage.publicationVersion, target, selection: { kind: 'all' },
+      } })
+    assert.equal(copiedLarge.statusCode, 201, copiedLarge.body.slice(0, 300))
+    assert.equal(copiedLarge.json().copiedPlaceCount, 2000)
+    const actual = await pool.query(`SELECT p.display_name FROM library.collection_items i
+      JOIN library.personal_places p ON p.id = i.personal_place_id AND p.membership_id = i.membership_id
+      WHERE i.collection_id = $1 AND i.membership_id = $2 ORDER BY i.position`, [target.collectionId, memberB])
+    assert.deepEqual(actual.rows.map(row => row.display_name), Array.from({ length: 2000 }, (_, i) => '외부 ' + i))
   } finally {
     await app.close()
     await fixture.close()

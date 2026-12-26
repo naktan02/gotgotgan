@@ -60,7 +60,7 @@ export function registerPersonalPlacesHttpRoutes(application: FastifyInstance, d
     }
   })
 
-  application.post('/v1/library/personal-places/commands', async (request, reply) => {
+  application.post('/v1/library/personal-places/commands', { bodyLimit: 16 * 1024 * 1024 }, async (request, reply) => {
     const parsed = personalPlaceCommandSchema.safeParse(request.body)
     const permission = parsed.success && parsed.data.kind === 'share-labels' ? 'library.share' : 'library.write'
     const memberId = await requireProductMember(request, reply, deps.authorizer, permission)
