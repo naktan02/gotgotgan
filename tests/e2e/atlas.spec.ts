@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/api/library/personal-places/query', route => route.fulfill({ json: {
     schemaVersion: 'personal-place-page.v1', scope: 'list', collectionRevision: 'revision1',
     items: [{ id: place, name: '연남 식당', note: null, canonicalPlaceId: null, privateRevision: id,
-      address: '서울 마포구', category: '일식', menus: ['시오라멘'], providers: ['naver'],
+      address: '서울 마포구', category: '일식', menus: ['시오라멘'], menuPrices: [{ label: '시오라멘', priceKrw: 12000 }], providers: ['naver'],
       importedNotes: [{ provider: 'naver', kind: 'note', text: '창가 자리' }],
       location: { latitude: 37.56, longitude: 126.98 } }],
   } }))
@@ -34,6 +34,11 @@ test('one map persists across selection, search, detail and export', async ({ pa
   await page.getByRole('button', { name: '메모 1' }).click()
   await page.getByText('네이버 메모').click()
   await expect(page.getByText('창가 자리')).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: '저장한 목록 2' }).click()
+  await expect(page.locator('aside section[aria-label="저장한 목록"] button[aria-pressed=true]')).toHaveCount(2)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.getByLabel('패널 닫기').click()
   await page.getByLabel('패널 열기').click()
@@ -70,7 +75,7 @@ test('keeps account writes separate from opening a shortlist', async ({ page }) 
 test('sends a menu command using the list revision and no actor', async ({ page }) => {
   await page.route('**/api/library/personal-places/commands', route => {
     const command = route.request().postDataJSON()
-    expect(command).toMatchObject({ kind: 'confirm-menu', label: '지로라멘', placeId: place,
+    expect(command).toMatchObject({ kind: 'confirm-menu', label: '지로라멘', priceKrw: 13500, placeId: place,
       collectionId: id, expectedCollectionRevision: 'revision1' })
     expect(command).not.toHaveProperty('memberId')
     return route.fulfill({ status: 201, json: {
@@ -82,6 +87,28 @@ test('sends a menu command using the list revision and no actor', async ({ page 
   await page.goto('/places/' + place)
   await page.getByRole('button', { name: '추가', exact: true }).click()
   await page.getByLabel('이름', { exact: true }).fill('지로라멘')
+  await page.getByLabel('가격 (원)').fill('13500')
   await page.getByRole('button', { name: '저장', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+})
+
+test('opens one list directly and keeps the list scope across filter changes', async ({ page }, info) => {
+  await page.goto('/library')
+  if (info.project.name.startsWith('mobile')) await page.getByLabel('라멘 목록 열기').click()
+  else await page.locator('button.single').first().dblclick()
+  await expect(page).toHaveURL(/\/browse$/)
+  await expect(page.getByRole('heading', { name: '라멘', exact: true })).toBeVisible()
+  await page.getByLabel('내 장소 검색').fill('시오')
+  await page.getByLabel('필터 열기').click()
+  await page.getByRole('button', { name: '서울 마포구' }).click()
+  await page.getByRole('button', { name: '일식' }).click()
+  await page.getByRole('button', { name: '시오라멘' }).click()
+  await page.getByLabel('최고가 (원)').fill('11000')
+  await expect(page.getByRole('button', { name: '0곳 보기' })).toBeVisible()
+  await page.getByLabel('최고가 (원)').fill('12000')
+  await page.getByRole('button', { name: '1곳 보기' }).click()
+  await expect(page.locator('.rows button')).toHaveCount(1)
+  await page.getByText('검색·필터 초기화').click()
+  await page.locator('.scopeTitle').click()
+  await expect(page.getByText('1개 목록 선택')).toBeVisible()
 })

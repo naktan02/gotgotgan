@@ -48,7 +48,7 @@ export type PersonalPlaceChange = Readonly<{
     }>
 )
 export type PersonalPlaceSelection = Readonly<{ kind: 'include' | 'remove' | 'restore'; placeIds: readonly string[] }>
-export type PersonalMenuChange = Readonly<{ kind: 'confirm-menu' | 'remove-menu'; placeId: string; label: string }>
+export type PersonalMenuChange = Readonly<{ kind: 'confirm-menu' | 'remove-menu'; placeId: string; label: string; priceKrw?: number }>
 
 export type PersonalPlaceReceipt = Readonly<{
   added: readonly string[]
@@ -62,6 +62,9 @@ export type PersonalPlace = PlaceDetails & Readonly<{
   name: string | null
   canonicalPlaceId: string | null
   note: string | null
+  providers?: readonly string[]
+  menus?: readonly string[]
+  menuPrices?: readonly { label: string; priceKrw: number }[]
   importedNotes?: readonly { provider: 'google' | 'naver'; kind: 'note' | 'comment'; text: string }[]
   privateRevision?: string
   privateRating?: number | null

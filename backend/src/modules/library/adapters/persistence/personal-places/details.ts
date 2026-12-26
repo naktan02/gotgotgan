@@ -12,9 +12,10 @@ export const ownerFields = `p.id, coalesce(p.display_name, d.display_name) AS na
   CASE WHEN p.canonical_place_id IS NULL THEN p.private_revision END AS "privateRevision"`
 
 export function ownerPlace(row: PersonalPlace): PersonalPlace {
-  const { address, category, location, privateRevision, ...place } = row
+  const { address, category, location, privateRevision, menus, menuPrices, providers, ...place } = row
   return {
-    ...place, ...(privateRevision ? { privateRevision } : {}),
+    ...place, ...(menus?.length ? { menus } : {}), ...(menuPrices?.length ? { menuPrices } : {}),
+    ...(providers?.length ? { providers } : {}), ...(privateRevision ? { privateRevision } : {}),
     ...(address ? { address } : {}), ...(category ? { category } : {}), ...(location ? { location } : {}),
   }
 }

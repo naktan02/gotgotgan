@@ -26,12 +26,13 @@ export async function changePersonalMenu(client: PoolClient, input: PersonalPlac
   const identity = [memberId, input.placeId, key]
   if (input.kind === 'confirm-menu') {
     await client.query(
-      `INSERT INTO library.personal_place_menus (membership_id, personal_place_id, label_key, label, confirmed_at)
-       VALUES ($1,$2,$3,$4,$5)
+      `INSERT INTO library.personal_place_menus (membership_id, personal_place_id, label_key, label, confirmed_at, price_krw)
+       VALUES ($1,$2,$3,$4,$5,$6)
        ON CONFLICT (membership_id, label_key, personal_place_id)
-       DO UPDATE SET label = EXCLUDED.label, confirmed_at = EXCLUDED.confirmed_at
+       DO UPDATE SET label = EXCLUDED.label, confirmed_at = EXCLUDED.confirmed_at,
+         price_krw = coalesce(EXCLUDED.price_krw, personal_place_menus.price_krw)
        WHERE personal_place_menus.confirmed_at <= EXCLUDED.confirmed_at`,
-      [...identity, label, occurredAt],
+      [...identity, label, occurredAt, input.priceKrw ?? null],
     )
   } else {
     await client.query(

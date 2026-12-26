@@ -9,6 +9,7 @@ import {
 const placeId = uuidSchema.toLowerCase()
 const selection = z.array(placeId).min(1).max(1000).refine(ids => new Set(ids).size === ids.length)
 const validText = (value: string) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\ud800-\udfff]/u.test(value)
+const priceKrw = z.number().int().min(0).max(2147483647)
 const menuLabel = z.string().trim().min(1).max(160).refine(validText)
 const detail = (max: number) => z.string().trim().min(1).max(max).refine(validText)
 const location = z.object({
@@ -49,6 +50,7 @@ const personalPlace = z.object({
   privateRevision: uuidSchema.optional(), privateRating: rating.optional(), privateTagIds: tagSet.optional(),
   ...placeDetails,
   menus: z.array(menuLabel).optional(),
+  menuPrices: z.array(z.object({ label: menuLabel, priceKrw }).strict()).optional(),
   providers: z.array(z.enum(['naver', 'google'])).optional(),
   naverPlaceId: z.string().regex(/^[0-9]{1,32}$/).optional(),
   importedNotes: z.array(z.object({
@@ -115,7 +117,8 @@ export const personalPlaceCommandSchema = z.discriminatedUnion('kind', [
     category: detail(300).nullable(), location: location.nullable(),
   }).strict(),
   z.object({ ...command, kind: z.literal('classify'), placeId, expectedPlaceRevision: placeId, tagIds: tagSet, rating }).strict(),
-  z.object({ ...command, kind: z.enum(['confirm-menu', 'remove-menu']), placeId, label: menuLabel }).strict(),
+  z.object({ ...command, kind: z.literal('confirm-menu'), placeId, label: menuLabel, priceKrw: priceKrw.optional() }).strict(),
+  z.object({ ...command, kind: z.literal('remove-menu'), placeId, label: menuLabel }).strict(),
 ])
 const resultVersion = z.literal('personal-place-command-result.v1')
 const ids = z.array(uuidSchema).max(10000)

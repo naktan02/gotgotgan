@@ -89,7 +89,8 @@ export function registerPersonalPlacesHttpRoutes(application: FastifyInstance, d
             ? { kind: input.kind, placeId: input.placeId, expectedPlaceRevision: input.expectedPlaceRevision,
                 tagIds: input.tagIds, rating: input.rating }
           : 'placeIds' in input ? { kind: input.kind, placeIds: input.placeIds }
-            : { kind: input.kind, placeId: input.placeId, label: input.label }),
+            : { kind: input.kind, placeId: input.placeId, label: input.label,
+                ...(input.kind === 'confirm-menu' && input.priceKrw !== undefined ? { priceKrw: input.priceKrw } : {}) }),
       })
       const schemaVersion = 'personal-place-command-result.v1'
       const response = personalPlaceCommandResultSchema.parse(result.status === 'rejected'

@@ -7,15 +7,22 @@ export type Mode = '목록 만들기' | '장소 추가' | '메모' | '저장한 
 export function Editor({ mode, groups, place, close, refresh }: {
   mode: Mode; groups: Group[]; place?: Place; close: () => void; refresh: () => void
 }) {
+  const inline = mode === '메모' || mode === '저장한 목록'
+  const panel = useRef<HTMLElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [dirty, setDirty] = useState(false)
   useEffect(() => {
+    if (inline) {
+      panel.current?.focus({ preventScroll: true })
+      panel.current?.scrollIntoView({ block: 'nearest' })
+      return
+    }
     const node = dialog.current!
     node.showModal()
     return () => node.close()
-  }, [])
+  }, [inline])
   useEffect(() => {
     function protect(event: BeforeUnloadEvent) {
       event.preventDefault()
@@ -53,7 +60,8 @@ export function Editor({ mode, groups, place, close, refresh }: {
       })
     }
     if (!place) return
-    if (mode === '메뉴 추가') return change(place.groups[0]!, { kind: 'confirm-menu', placeId: place.id, label: name })
+    if (mode === '메뉴 추가') return change(place.groups[0]!, { kind: 'confirm-menu', placeId: place.id, label: name,
+      ...(value('price') ? { priceKrw: Number(value('price')) } : {}) })
     return change(place.groups[0]!, { kind: 'edit', placeId: place.id, expectedPlaceRevision: place.privateRevision,
       name: place.name, note: value('note') || null, address: place.address ?? null,
       category: place.category ?? null, location: place.location ?? null })
@@ -81,6 +89,8 @@ export function Editor({ mode, groups, place, close, refresh }: {
     {mode === '장소 추가' && <label>목록<select name="group">{groups.map(g =>
       <option key={g.collectionId} value={g.collectionId}>{g.name}</option>)}</select></label>}
     <label>이름<input required name="name" maxLength={mode === '목록 만들기' ? 120 : mode === '메뉴 추가' ? 160 : 200} /></label>
+    {mode === '메뉴 추가' && <label>가격 (원)<input type="number" name="price" min="0" max="2147483647"
+      inputMode="numeric" placeholder="선택 입력" /></label>}
     {mode === '장소 추가' && <>
       <label>주소<input name="address" maxLength={500} /></label><label>분류<input name="category" maxLength={300} /></label>
       <div className="line"><label>위도<input name="latitude" type="number" min="-90" max="90" step="any" /></label>
@@ -88,7 +98,7 @@ export function Editor({ mode, groups, place, close, refresh }: {
       <small>좌표를 입력하면 지도에도 표시됩니다.</small>
     </>}
   </>
-  return <dialog ref={dialog} aria-label={mode} onCancel={event => { event.preventDefault(); dismiss() }}>
+  const content = <>
     <div className="line"><h2>{mode}</h2><button onClick={dismiss} aria-label="닫기"><Icon name="x" /></button></div>
     <form onChange={() => setDirty(true)} onSubmit={event => {
       event.preventDefault()
@@ -100,5 +110,10 @@ export function Editor({ mode, groups, place, close, refresh }: {
         {mode !== '저장한 목록' && (mode !== '메모' || place?.privateRevision) && <button className="primary">저장</button>}
       </fieldset>
     </form>
+  </>
+  if (inline) return <section className="inlineEditor" tabIndex={-1} ref={panel} aria-label={mode}
+    onKeyDown={event => { if (event.key === 'Escape') dismiss() }}>{content}</section>
+  return <dialog ref={dialog} aria-label={mode} onCancel={event => { event.preventDefault(); dismiss() }}>
+    {content}
   </dialog>
 }

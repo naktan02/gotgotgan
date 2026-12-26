@@ -36,8 +36,7 @@ export async function listPersonalPlaces(pool: Pool, input: Parameters<PersonalP
   // Read the revision and a bounded page from one snapshot, including for an empty list.
   const result = await pool.query<PersonalPlace & { naverPlaceId: string | null; revision: string; key: string | number }>(
     `SELECT c.revision::text, page.key, ${ownerFields}, ${notesField},
-       ARRAY(SELECT m.label FROM library.personal_place_menus m
-         WHERE m.membership_id = p.membership_id AND m.personal_place_id = p.id ORDER BY m.label) AS menus,
+       menu.menus, menu.prices AS "menuPrices",
        ARRAY(SELECT DISTINCT s.provider_key FROM library.personal_place_sources s
          WHERE s.membership_id = p.membership_id AND s.personal_place_id = p.id
            AND s.provider_key IN ('naver','google') ORDER BY s.provider_key) AS providers,
@@ -54,6 +53,13 @@ export async function listPersonalPlaces(pool: Pool, input: Parameters<PersonalP
      LEFT JOIN library.personal_places p
        ON p.membership_id = c.owner_membership_id AND p.id = page.personal_place_id
      ${detailsJoin}
+     LEFT JOIN LATERAL (
+       SELECT coalesce(array_agg(m.label ORDER BY m.label), '{}') AS menus,
+         coalesce(json_agg(json_build_object('label', m.label, 'priceKrw', m.price_krw) ORDER BY m.label)
+           FILTER (WHERE m.price_krw IS NOT NULL), '[]') AS prices
+       FROM library.personal_place_menus m
+       WHERE m.membership_id = p.membership_id AND m.personal_place_id = p.id
+     ) menu ON true
      WHERE c.id = $1::uuid AND c.owner_membership_id = $2::uuid
      ORDER BY page.key`,
     [collectionId, memberId, page.after, page.limit + 1, ...(review ? [ids, importPlanId ?? null] : [])],

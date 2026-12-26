@@ -7,8 +7,8 @@ import { SignInLink } from '@/platform/auth/login-return/login-link'
 import { MapLibrePlaceMap } from '@/platform/maps/public'
 import { Icon } from '@/shared/atlas/Icon'
 import { LibraryFailure, readLibrary, type Group } from './client'
-import { matches, mergePlaces } from './selection'
-import { Directory, clear } from './Directory'
+import { clear, matches, mergePlaces } from './selection'
+import { Directory } from './Directory'
 import { Editor, type Mode } from './Editor'
 import { Detail } from './Detail'
 import { ExportPanel } from './ExportPanel'
@@ -58,8 +58,8 @@ export function SavedMap({ path, onSession, dark, theme, onExpand, expanded, onO
   const selectedSet = useMemo(() => new Set(selected), [selected])
   const all = useMemo(() => mergePlaces(groups), [groups])
   const detail = all.find(p => p.id === active)
-  const places = useMemo(() => all.filter(p => p.groups.some(g => selectedSet.has(g.collectionId))
-    && matches(p, filter.query, filter.category, filter.source)), [all, filter, selectedSet])
+  const scope = useMemo(() => all.filter(p => p.groups.some(g => selectedSet.has(g.collectionId))), [all, selectedSet])
+  const places = useMemo(() => scope.filter(p => matches(p, filter)), [scope, filter])
   const markers = useMemo(() => (detail && !places.includes(detail) ? [detail, ...places] : places)
     .flatMap(p => p.location ? [{
       id: p.id, label: p.name || '이름 없는 장소', location: p.location,
@@ -102,10 +102,11 @@ export function SavedMap({ path, onSession, dark, theme, onExpand, expanded, onO
       <Link className="row" href="/catalog">공용 장소 찾기<Icon name="right" /></Link>
     </div>
     if (path.startsWith('/exports')) return <div className="scroll"><ExportPanel key={path} path={path} groups={groups} /></div>
-    if (active) return detail ? <Detail place={detail} edit={edit} back={back.current} /> :
+    if (active) return detail ? <Detail key={detail.id} groups={groups} refresh={() => reload(n => n + 1)} place={detail} edit={edit} back={back.current} /> :
       <div className="scroll"><p>내 목록에 없는 장소입니다.</p><Link href="/library">즐겨찾기 보기</Link></div>
-    return <Directory path={path} groups={groups} selected={selected} select={ids => {
+    return <Directory key={path} scope={scope} path={path} groups={groups} selected={selected} select={ids => {
       select(ids)
+      update(clear)
       if (ids.length === 1) {
         const first = groups.find(g => g.collectionId === ids[0])?.items.find(p => p.location)
         if (first?.location) move({ ...first.location, zoom: 11 })
@@ -130,7 +131,7 @@ export function SavedMap({ path, onSession, dark, theme, onExpand, expanded, onO
         <button aria-label="어두운 화면" title="어두운 화면" aria-pressed={dark} onClick={theme}><Icon name="sun" /></button>
       </div>
     </main>
-    {editor && <Editor mode={editor} groups={groups} place={detail} close={() => edit(undefined)}
+    {editor && <Editor mode={editor} groups={editor === '장소 추가' && selected.length ? groups.filter(g => selectedSet.has(g.collectionId)) : groups} place={detail} close={() => edit(undefined)}
       refresh={() => { if (editor === '목록 만들기') select(null); reload(n => n + 1) }} />}
   </>
 }
