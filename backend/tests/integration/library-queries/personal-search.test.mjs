@@ -11,8 +11,13 @@ test('private search combines lists, metadata, menu, tags, distance, visits and 
   { timeout: 120_000 }, async () => {
   const fixture = await startLibraryQueriesPostgresFixture('place-private-search')
   const { database: { pool }, library, libraryStore, queries } = fixture
-  const app = buildHttpApplication({ library: {
-    authorizer: async auth => ({ status: 'authorized', memberId: auth === 'b' ? memberB : memberA }),
+  const visits = await import('../../../dist/modules/visits/index.js')
+  const authorizer = async auth => ({ status: 'authorized', memberId: auth === 'b' ? memberB : memberA })
+  const app = buildHttpApplication({ visits: {
+    authorizer, now: () => new Date(at), store: new visits.PostgresVisitStore(pool),
+    queries: new visits.PostgresVisitQueries(pool),
+  }, library: {
+    authorizer,
     now: () => new Date(at), store: libraryStore, queries, personalPlaces: new library.PostgresPersonalPlaces(pool),
   } })
   async function request(path, payload, expected, auth = 'a') {
@@ -70,9 +75,17 @@ test('private search combines lists, metadata, menu, tags, distance, visits and 
     assert.notEqual(next.items[0].id, page.items[0].id)
     await find({ text: '개인' }, { ...lists, cursor: page.nextCursor }, 400)
     await find({}, { ...lists, cursor: page.nextCursor }, 400, 'b')
-    await pool.query(`INSERT INTO visits.visit_occurrences
-      (id, membership_id, personal_place_id, visited_at, recorded_at, fingerprint)
-      VALUES (gen_random_uuid(),$1,$2,$3,$3,repeat('1',64))`, [memberA, one, at])
+    const visitBody = { id: randomUUID(), placeId: one, placeKind: 'personal', visitedAt: at }
+    const visit = (auth, payload) => app.inject({ method: 'POST', url: '/v1/visits', headers: { authorization: auth }, payload })
+    assert.equal((await visit('b', { ...visitBody, id: randomUUID() })).statusCode, 400)
+    assert.equal((await visit('a', visitBody)).statusCode, 201)
+    assert.equal((await visit('a', visitBody)).statusCode, 201)
+    const history = async (endpoint, auth = 'a') => (await app.inject({
+      method: 'GET', url: '/v1/places/' + one + '/' + endpoint + '?placeKind=personal', headers: { authorization: auth },
+    })).json()
+    assert.equal((await history('visits')).items[0].visitId, visitBody.id)
+    assert.equal((await history('visit-summary')).count, 1)
+    assert.equal((await history('visit-summary', 'b')).count, 0)
     assert.deepEqual((await find({ visited: true, minVisits: 1 })).items.map(p => p.id), [one])
     assert.deepEqual((await find({ minVisits: 2 })).items, [])
     assert.deepEqual((await find(filters)).items, [])

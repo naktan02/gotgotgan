@@ -6,6 +6,7 @@ import {
 import {
   visitRecordResultSchema,
   visitSummaryResponseSchema,
+  visitTargetQuerySchema,
 } from '@place/contracts/visits'
 
 import { requireProductMember, sendProductProblem, type ProductAuthorizer } from '../../../../platform/http/product-authorization.js'
@@ -33,7 +34,11 @@ export function registerVisitsHttpRoutes(application: FastifyInstance, dependenc
     const parsed = visitRecordRequestSchema.safeParse(request.body)
     if (!parsed.success) return sendProductProblem(request, reply, 400, 'PLACE_VISIT_INVALID', 'Visit is invalid')
     try {
-      const result = await recordVisit({ ...parsed.data, memberId, recordedAt: dependencies.now().toISOString(), store: dependencies.store })
+      const { placeKind, ...visit } = parsed.data
+      const result = await recordVisit({
+        ...visit, ...(placeKind ? { placeKind } : {}), memberId,
+        recordedAt: dependencies.now().toISOString(), store: dependencies.store,
+      })
       return reply.header('cache-control', 'no-store').status(201).send(
         visitRecordResultSchema.parse({ schemaVersion: 'visit-record-result.v1', ...result }),
       )
@@ -52,8 +57,11 @@ export function registerVisitsHttpRoutes(application: FastifyInstance, dependenc
     const memberId = await requireProductMember(request, reply, dependencies.authorizer, 'library.read')
     if (memberId === undefined) return
     const parsed = placeIdentifierParamsSchema.safeParse(request.params)
-    if (!parsed.success) return sendProductProblem(request, reply, 400, 'PLACE_VISIT_QUERY_INVALID', 'Visit query is invalid')
-    const result = await dependencies.store.summarize(memberId, parsed.data.placeId)
+    const target = visitTargetQuerySchema.safeParse(request.query)
+    if (!parsed.success || !target.success) {
+      return sendProductProblem(request, reply, 400, 'PLACE_VISIT_QUERY_INVALID', 'Visit query is invalid')
+    }
+    const result = await dependencies.store.summarize(memberId, parsed.data.placeId, target.data.placeKind)
     return reply.header('cache-control', 'no-store').status(200).send(
       visitSummaryResponseSchema.parse({
         schemaVersion: 'visit-summary.v1', placeId: parsed.data.placeId, ...result,

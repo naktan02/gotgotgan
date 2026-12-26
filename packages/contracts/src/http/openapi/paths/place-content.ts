@@ -7,6 +7,7 @@ import {
   writingPlaceIdParameter,
 } from '../parameters.js'
 
+const placeKind = { name: 'placeKind', in: 'query', required: false, schema: { type: 'string', enum: ['personal'] } }
 export const placeContentPaths = {
   '/v1/visits': { post: operation('recordPlaceVisit', {
     '201': described('Record an immutable visit occurrence', 'VisitRecordResult'),
@@ -33,7 +34,7 @@ export const placeContentPaths = {
       '400': ref('responses', 'ProductRequestInvalid'),
       '401': ref('responses', 'AuthenticationRequired'),
       '403': ref('responses', 'AccessDenied'),
-    }, { security: bearer }),
+    }, { security: bearer, parameters: [placeKind] }),
   },
   '/v2/places/{placeId}': {
     parameters: [pathParameters.placeId],
@@ -54,7 +55,7 @@ export const placeContentPaths = {
       '401': ref('responses', 'AuthenticationRequired'),
       '403': ref('responses', 'AccessDenied'),
       '503': ref('responses', 'VisitQueryUnavailable'),
-    }, { security: bearer, parameters: [boundedCursorParameter, boundedLimitParameter] }),
+    }, { security: bearer, parameters: [placeKind, boundedCursorParameter, boundedLimitParameter] }),
   },
   '/v1/writing': {
     get: operation('listCurrentMemberPlaceWriting', {

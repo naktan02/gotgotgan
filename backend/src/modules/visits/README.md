@@ -1,6 +1,6 @@
 # Visits 모듈
 
-서버 내부의 `placeKind`가 `personal`이면 회원 소유 개인 ID로 방문을 남긴다. 기존 HTTP는 공용 ID를 쓴다. [개인 장소와의 관계](../../../../docs/data/personal-places.md)를 참고한다.
+방문 기록과 이력·요약 조회에서 `placeKind=personal`을 지정하면 본인의 [개인 장소](../../../../docs/data/personal-places.md)를 사용한다. 생략하면 공용 ID를 쓴다.
 
 Visits는 변경 불가능하고 반복 가능한 Visit occurrence를 소유한다. `visited`, 최초·최근
 방문, 방문 횟수는 occurrence에서 파생하는 query projection이다. 다른 모듈은 Visits

@@ -117,6 +117,16 @@ sequenceDiagram
 
 ## 개인 보관함과 기록
 
+### 개인 장소에 방문을 기록하는 방법
+
+| HTTP | 개인 장소를 지정하는 위치 |
+|---|---|
+| `POST /v1/visits` | 본문의 `placeKind`에 `personal`을 쓰고 `placeId`에 내 개인 장소 ID를 보낸다 |
+| `GET /v1/places/{placeId}/visits` | `?placeKind=personal`로 본인 방문만 이어 읽는다 |
+| `GET /v1/places/{placeId}/visit-summary` | 같은 조건으로 횟수와 처음·마지막 방문을 확인한다 |
+
+종류를 생략하면 공용 ID를 사용한다. 목록을 나누거나 이동해도 개인 장소 ID는 바뀌지 않는다.
+
 ### 개인 장소를 저장하고 다시 선택하는 순서
 
 ```mermaid

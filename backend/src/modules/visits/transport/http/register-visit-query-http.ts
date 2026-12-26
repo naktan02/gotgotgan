@@ -42,6 +42,7 @@ export function registerVisitQueryHttpRoutes(
         await dependencies.queries.listPlaceVisits({
           memberId,
           placeId: params.data.placeId,
+          ...(query.data.placeKind ? { placeKind: query.data.placeKind } : {}),
           limit: query.data.limit,
           ...(query.data.cursor === undefined ? {} : { cursor: query.data.cursor }),
         }),

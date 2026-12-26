@@ -156,13 +156,14 @@ export const browserLibraryCommandRequestSchema = z.object({
 }).strict()
 
 export const visitRecordRequestSchema = z.object({
+  placeKind: z.literal('personal').optional(),
   id: uuidSchema,
   placeId: uuidSchema,
   visitedAt: z.iso.datetime(),
   evidence: z.record(z.string(), z.unknown()).optional(),
 }).strict()
 
-export const browserVisitRecordRequestSchema = visitRecordRequestSchema.omit({ evidence: true })
+export const browserVisitRecordRequestSchema = visitRecordRequestSchema.omit({ evidence: true, placeKind: true })
 
 const publicationFields = {
   visibility: visibilitySchema,

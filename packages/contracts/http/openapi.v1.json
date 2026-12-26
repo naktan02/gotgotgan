@@ -7740,6 +7740,19 @@
             "placeBearer": []
           }
         ],
+        "parameters": [
+          {
+            "name": "placeKind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "personal"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Return the current-member Visit summary",
@@ -7833,6 +7846,17 @@
           }
         ],
         "parameters": [
+          {
+            "name": "placeKind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "personal"
+              ]
+            }
+          },
           {
             "name": "cursor",
             "in": "query",
@@ -17312,6 +17336,10 @@
       "VisitRecordRequest": {
         "type": "object",
         "properties": {
+          "placeKind": {
+            "type": "string",
+            "const": "personal"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
