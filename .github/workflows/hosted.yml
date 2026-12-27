@@ -1,0 +1,44 @@
+name: Hosted quality
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hosted-quality-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  linux:
+    name: hosted-quality
+    runs-on: ubuntu-22.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Prepare pinned Debian browser environment
+        run: |
+          profile="$RUNNER_TEMP/chromium.json"
+          curl --fail --silent --show-error --retry 2 \
+            https://raw.githubusercontent.com/moby/profiles/9ee3204f0d0cfa19ca2c6a7b0fcf5a2b353954ae/seccomp/default.json -o "$profile"
+          echo "3320527d4568265ac97a077609b1bfd4cfd0d789eeb9239b7e094b1526675406  $profile" | sha256sum -c -
+          # Chromium creates its own user and PID namespaces. Retain zero container capabilities.
+          jq '.syscalls += [{"names":["clone","setns","unshare","chroot"],"action":"SCMP_ACT_ALLOW"}]' "$profile" > "$RUNNER_TEMP/browser.json"
+          mkdir "$RUNNER_TEMP/source"
+          git archive HEAD | tar -xf - -C "$RUNNER_TEMP/source"
+          docker build --iidfile "$RUNNER_TEMP/tool.id" -f ci/Dockerfile "$RUNNER_TEMP/source"
+      - name: Run complete quality suite with Chromium sandbox
+        run: |
+          run_check() {
+            docker run --init --network none --cap-drop ALL --security-opt no-new-privileges \
+            --security-opt "seccomp=$RUNNER_TEMP/browser.json" --shm-size 1g --pids-limit 1024 \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=true \
+            --mount "type=bind,source=$RUNNER_TEMP/source,target=/work" \
+            --entrypoint "$1" "$(cat "$RUNNER_TEMP/tool.id")" "${@:2}"
+          }
+          run_check node -e 'process.env.PLAYWRIGHT_BROWSERS_PATH="/tools/browsers"; require("/tools/source/node_modules/playwright").chromium.launch({chromiumSandbox:true}).then(b=>b.close())'
+          run_check python ci/check.py linux
