@@ -1,4 +1,10 @@
-# 곳곳간 Jenkins 검사
+# 곳곳간 품질 검사
+
+[Actions 병행 검사](../.github/workflows/hosted.yml)는 PR과 수동 실행에서 같은 Debian 도구와 화면 기준을 사용한다.
+[Playwright의 Chromium 격리 설정](https://playwright.dev/docs/docker)을 고정해 비관리자로 실행한다.
+외부 통신은 검사 컨테이너에서 차단한다. 릴리스 인수와 복원 검증은 기존 Jenkins가 맡는다.
+
+## 기존 Jenkins 경로
 
 고정 소스를 검사하고, 같은 소스에서 만든 산출물을 인수한 뒤 Controller에 등록한다.
 

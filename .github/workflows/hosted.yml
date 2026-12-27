@@ -1,8 +1,6 @@
 name: Hosted quality
 on:
   pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -22,19 +20,21 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
-        with:
-          python-version-file: .python-version
-      - run: python -m unittest discover -s ci -p 'test_*.py' -v
-      - run: node --test ci/database-resources.test.mjs scripts/run-e2e.test.mjs
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: node node_modules/playwright/cli.js install --with-deps chromium
-      - run: npm run check
-        env:
-          NEXT_TELEMETRY_DISABLED: '1'
-          PLACE_WEB_E2E_BASE_URL: http://127.0.0.1:4177
-          PLACE_E2E_DISPOSABLE_WORKSPACE: 'true'
+      - name: Prepare pinned Debian browser environment
+        run: |
+          profile="$RUNNER_TEMP/chromium.json"
+          curl --fail --silent --show-error --retry 2 \
+            https://raw.githubusercontent.com/microsoft/playwright/ae935a43d9e376e4759548f6b3c6905c7b282333/utils/docker/seccomp_profile.json -o "$profile"
+          echo "cc3e61cabda6bbc1e53e54d27ba4d55a9d3be829b6dd1a596f4a7b31b1cc7849  $profile" | sha256sum -c -
+          # Match Docker's ENOSYS response so glibc can fall back to clone.
+          jq '.syscalls += [{"names":["clone3"],"action":"SCMP_ACT_ERRNO","errnoRet":38}]' "$profile" > "$RUNNER_TEMP/browser.json"
+          mkdir "$RUNNER_TEMP/source"
+          git archive HEAD | tar -xf - -C "$RUNNER_TEMP/source"
+          docker build --iidfile "$RUNNER_TEMP/tool.id" -f ci/Dockerfile "$RUNNER_TEMP/source"
+      - name: Run complete quality suite with Chromium sandbox
+        run: |
+          docker run --init --network none --cap-drop ALL --security-opt no-new-privileges \
+            --security-opt "seccomp=$RUNNER_TEMP/browser.json" --shm-size 1g --pids-limit 1024 \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=true \
+            --mount "type=bind,source=$RUNNER_TEMP/source,target=/work" \
+            "$(cat "$RUNNER_TEMP/tool.id")" ci/check.py linux
