@@ -44,7 +44,7 @@ DB migration을 애플리케이션 rollback과 자동으로 같이 되돌리지 
 - Backend
 - Worker / migration entrypoint
 
-[Jenkins 검사와 게시](../ci/README.md)는 신뢰한 `main`의 검사 결과와 수집한 이미지를 사용한다.
+[릴리스 검사와 게시](../ci/README.md)는 신뢰한 `main`의 검사 결과와 수집한 이미지를 사용한다.
 수동 게시 도구는 [세 이미지 정책](../ci/publication-policy.json)에 따라 해시·구성 명세서·출처 증명을 확인한다.
 같은 태그를 덮어쓰지 않는다. 일부 게시 후 실패하면 [같은 자료로 재개](../docs/operations/incident-and-rollback.md)한다.
 

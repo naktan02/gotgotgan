@@ -169,4 +169,4 @@ node scripts/prepare-application-release.mjs verify-source --repository-root .
 npm run test:deployment
 ```
 
-[Jenkins 검사와 수동 게시](../../ci/README.md)에서 검증한 자료를 사용한다. 로컬 빌드와 Compose 검증은 게시 근거에 포함하지 않는다.
+[릴리스 검사와 수동 게시](../../ci/README.md)에서 검증한 자료를 사용한다. 로컬 빌드와 Compose 검증은 게시 근거에 포함하지 않는다.
